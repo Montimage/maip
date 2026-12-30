@@ -150,6 +150,8 @@ function parseSecurityCsvLine(line) {
   const attrMap = new Map(attrs.map(x => [x.k, x.v]));
   const srcIp = attrMap.get('ip.src') || null;
   const dstIp = attrMap.get('ip.dst') || null;
+  // Distinguishing target for HTTP/app rules (probed path or response code)
+  const target = attrMap.get('http.uri') || attrMap.get('http.response') || null;
 
   return {
     probeId: Number(sev),
@@ -160,6 +162,7 @@ function parseSecurityCsvLine(line) {
     description: (desc || '').replace(/"/g, ''),
     srcIp,
     dstIp,
+    target,
     raw: line,
     details,
   };
@@ -200,27 +203,74 @@ function parseRuleVerdictsFromText(text) {
   }
 }
 
-function dedupeAlerts(list) {
-  try {
-    const seen = new Set();
-    const out = [];
-    for (const a of list || []) {
-      const code = a && typeof a.code !== 'undefined' ? String(a.code) : '';
-      const category = String((a && a.category) || '').trim().toLowerCase();
-      const desc = String((a && a.description) || '').trim().toLowerCase();
-      const src = String((a && a.srcIp) || '').trim().toLowerCase();
-      const dst = String((a && a.dstIp) || '').trim().toLowerCase();
-      // Group by stable identity ignoring timestamp and probe
-      const key = [code, category, desc, src, dst].join('|');
-      if (!seen.has(key)) {
-        seen.add(key);
-        out.push(a);
-      }
+const TARGET_CAP = 20; // max distinct targets listed per aggregated alert
+const MAX_SESSION_ALERTS = 200000; // safety cap on raw alerts read per session
+
+/**
+ * Aggregate raw alerts into one entry per signature: (code, category, srcIp, dstIp).
+ * The target (path / response code) is not part of the key, otherwise scans and
+ * brute force would explode into thousands of rows; each entry instead carries
+ * count, firstSeen/lastSeen and a capped list of distinct targets.
+ */
+function aggregateAlerts(list) {
+  const groups = new Map();
+  for (const a of list || []) {
+    if (!a) continue;
+    const key = [
+      typeof a.code !== 'undefined' ? String(a.code) : '',
+      String(a.category || '').trim().toLowerCase(),
+      String(a.srcIp || '').trim().toLowerCase(),
+      String(a.dstIp || '').trim().toLowerCase(),
+    ].join('|');
+    let g = groups.get(key);
+    if (!g) {
+      // Seed from the first alert (keeps a representative raw/details sample)
+      g = {
+        probeId: a.probeId, code: a.code, status: a.status, category: a.category,
+        description: a.description, srcIp: a.srcIp, dstIp: a.dstIp,
+        timestamp: a.timestamp, count: 0, firstSeen: a.timestamp, lastSeen: a.timestamp,
+        targets: [], distinctTargets: 0, raw: a.raw, details: a.details,
+        seenTargets: new Set(),
+      };
+      groups.set(key, g);
     }
-    return out;
-  } catch (_) {
-    return Array.isArray(list) ? list : [];
+    g.count += 1;
+    if (Number.isFinite(a.timestamp)) {
+      if (!Number.isFinite(g.firstSeen) || a.timestamp < g.firstSeen) g.firstSeen = a.timestamp;
+      if (!Number.isFinite(g.lastSeen) || a.timestamp > g.lastSeen) g.lastSeen = a.timestamp;
+    }
+    if (a.target && !g.seenTargets.has(a.target)) {
+      g.seenTargets.add(a.target);
+      if (g.targets.length < TARGET_CAP) g.targets.push(a.target);
+    }
   }
+  return [...groups.values()].map(({ seenTargets, ...g }) => ({ ...g, distinctTargets: seenTargets.size }));
+}
+
+/** Raw alerts from every CSV in a session dir (oldest first), or from a single file. */
+function readSessionAlerts(outputDir, file, limit = MAX_SESSION_ALERTS) {
+  let files = [];
+  if (outputDir && fs.existsSync(outputDir)) {
+    files = fs.readdirSync(outputDir)
+      .filter((f) => f.endsWith('.csv'))
+      .map((f) => ({ full: path.join(outputDir, f), mtime: fs.statSync(path.join(outputDir, f)).mtimeMs }))
+      .sort((a, b) => a.mtime - b.mtime)
+      .map((x) => x.full);
+  }
+  if (files.length === 0 && file) files = [file];
+  // Newest files first so the cap keeps the most recent alerts; no spread (large arrays)
+  let all = [];
+  for (const f of files.reverse()) {
+    all = parseSecurityCsv(f, MAX_SESSION_ALERTS).concat(all);
+    if (all.length >= limit) break;
+  }
+  return all.slice(-limit);
+}
+
+/** Response payload: aggregated signatures by default, individual alerts when raw. */
+function alertsPayload(rawAlerts, raw = false, rawLimit = 500) {
+  const alerts = raw ? rawAlerts.slice(-rawLimit) : aggregateAlerts(rawAlerts);
+  return { count: alerts.length, total: rawAlerts.length, aggregated: !raw, alerts };
 }
 
 router.get('/rule-based/status', async (req, res) => {
@@ -288,10 +338,11 @@ router.get('/rule-based/alerts', async (req, res) => {
       outputDir = secState.outputDir;
     }
     
-    if (!file) return res.send({ ok: true, alerts: [] });
-    const alerts = parseSecurityCsv(file, limit);
-    const uniqueAlerts = dedupeAlerts(alerts);
-    res.send({ ok: true, file, count: uniqueAlerts.length, alerts: uniqueAlerts });
+    // Covers every rotated CSV of the session. ?raw=true returns individual alerts.
+    const raw = req.query.raw === 'true';
+    const rawAlerts = readSessionAlerts(outputDir, file);
+    if (rawAlerts.length === 0) return res.send({ ok: true, count: 0, total: 0, aggregated: !raw, alerts: [] });
+    res.send({ ok: true, file, ...alertsPayload(rawAlerts, raw, limit) });
   } catch (e) {
     res.status(500).send(e.message || 'Failed to read alerts');
   }
@@ -622,15 +673,13 @@ router.post('/rule-based/offline', async (req, res) => {
           
           // Parse and return alerts
           const file = status.result?.outputFile;
-          const alerts = file ? parseSecurityCsv(file, 2000) : [];
-          const uniqueAlerts = dedupeAlerts(alerts);
+          const rawAlerts = file ? parseSecurityCsv(file, MAX_SESSION_ALERTS) : [];
           
           return res.send({ 
             ok: true, 
             sessionId, 
             file, 
-            count: uniqueAlerts.length, 
-            alerts: uniqueAlerts, 
+            ...alertsPayload(rawAlerts), 
             ruleVerdicts: status.result?.ruleVerdicts || [],
             queued: true,
             jobId: jobId
@@ -691,23 +740,21 @@ router.post('/rule-based/offline', async (req, res) => {
         return res.status(500).send(stderr || error.message);
       }
       const file = findLatestSecurityCsv(outDir);
-      const alerts = parseSecurityCsv(file, 2000);
-      const uniqueAlerts = dedupeAlerts(alerts);
+      const payload = alertsPayload(parseSecurityCsv(file, MAX_SESSION_ALERTS));
       const ruleVerdicts = parseRuleVerdictsFromText(`${stdout}\n${stderr}`);
       
       sessionManager.updateSession('attacks', sessionId, {
         isRunning: false,
         outputFile: file,
         ruleVerdicts,
-        alertCount: uniqueAlerts.length
+        alertCount: payload.count
       });
       
       res.send({ 
         ok: true, 
         sessionId, 
         file, 
-        count: uniqueAlerts.length, 
-        alerts: uniqueAlerts, 
+        ...payload, 
         ruleVerdicts 
       });
     });

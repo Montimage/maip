@@ -2472,7 +2472,7 @@
       "get" : {
         "tags" : [ "security" ],
         "summary" : "Get rule-based alerts",
-        "description" : "Get security alerts from rule-based detection",
+        "description" : "Get security alerts from rule-based detection. By default alerts are aggregated by signature (rule code + category + srcIp + dstIp); each entry has count, firstSeen, lastSeen, targets (distinct probed paths / response codes, capped at 20) and distinctTargets. Use raw=true for individual alerts.",
         "operationId" : "getRuleBasedAlerts",
         "parameters" : [ {
           "name" : "sessionId",
@@ -2483,13 +2483,21 @@
         }, {
           "name" : "limit",
           "in" : "query",
+          "description" : "Max individual alerts returned when raw=true (most recent). Default 500.",
           "schema" : {
             "type" : "number"
+          }
+        }, {
+          "name" : "raw",
+          "in" : "query",
+          "description" : "If true, return individual alerts instead of aggregated signatures.",
+          "schema" : {
+            "type" : "boolean"
           }
         } ],
         "responses" : {
           "200" : {
-            "description" : "Successful operation"
+            "description" : "{ ok, file, total (raw alert count), count (entries returned), aggregated, alerts: [...] }"
           }
         }
       }

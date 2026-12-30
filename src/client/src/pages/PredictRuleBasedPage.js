@@ -422,19 +422,21 @@ class PredictRuleBasedPage extends Component {
 
   pollAlerts = async () => {
     try {
-      const { alerts } = await requestRuleAlerts(500);
+      const { alerts, total } = await requestRuleAlerts(500);
       const unique = this.dedupeAlerts(alerts || []);
+      const alertCount = (a) => (a && Number.isFinite(a.count) ? a.count : 1);
       this.setState(prev => {
         const now = Date.now();
         const bin = Math.floor(now / 5000) * 5000; // 5-second bins
         // Total count series
-        const nextTotal = [...(prev.alertSeries || []), { time: now, count: (unique || []).length }].slice(-100);
+        const totalNow = Number.isFinite(total) ? total : (unique || []).reduce((sum, a) => sum + alertCount(a), 0);
+        const nextTotal = [...(prev.alertSeries || []), { time: now, count: totalNow }].slice(-100);
         // Per-rule counts
         const byRule = new Map();
         (unique || []).forEach((a) => {
           const code = String(a && typeof a.code !== 'undefined' ? a.code : '');
           if (!code) return;
-          byRule.set(code, (byRule.get(code) || 0) + 1);
+          byRule.set(code, (byRule.get(code) || 0) + alertCount(a));
         });
         const prevSeries = Array.isArray(prev.alertSeriesByRule) ? prev.alertSeriesByRule : [];
         // Replace entries for this bin
@@ -450,6 +452,8 @@ class PredictRuleBasedPage extends Component {
 
   // Collapse redundant alerts: group by stable identity (description+src+dst) and keep the newest
   dedupeAlerts = (list) => {
+    // Server already aggregates alerts by signature (each entry has a count)
+    if (Array.isArray(list) && list.length > 0 && list.every(a => a && Number.isFinite(a.count))) return list;
     try {
       const map = new Map();
       (Array.isArray(list) ? list : []).forEach((a) => {
@@ -630,7 +634,7 @@ class PredictRuleBasedPage extends Component {
       const data = await requestRuleOffline({ pcapFile, userRole: this.props.userRole, excludeRules: this.computeExcludeRules() });
       notification.success({
         message: 'Success',
-        description: `Offline detection finished: ${data.count} alerts`,
+        description: Number.isFinite(data.total) ? `Offline detection finished: ${data.total} alerts (${data.count} unique)` : `Offline detection finished: ${data.count} alerts`,
         placement: 'topRight',
       });
       const unique = this.dedupeAlerts(data.alerts || []);
@@ -646,7 +650,7 @@ class PredictRuleBasedPage extends Component {
         (Array.isArray(data.alerts) ? data.alerts : []).forEach((a) => {
           const key = String(typeof a?.code !== 'undefined' ? a.code : '');
           if (!key) return;
-          mapCounts.set(key, (mapCounts.get(key) || 0) + 1);
+          mapCounts.set(key, (mapCounts.get(key) || 0) + (Number.isFinite(a?.count) ? a.count : 1));
         });
       }
       const ruleCountsByCode = Object.fromEntries(mapCounts.entries());
@@ -671,12 +675,18 @@ class PredictRuleBasedPage extends Component {
     }
   }
 
+  formatAlertTime = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? new Date(n * 1000).toLocaleString() : '';
+  }
+
   columns = [
     { title: 'Rule', dataIndex: 'code', key: 'code', width: 80 },
     { title: 'Probe ID', dataIndex: 'probeId', key: 'probeId', width: 100 },
-    { title: 'Timestamp', dataIndex: 'timestamp', key: 'timestamp', width: 180, render: (v) => {
-      try { return new Date(Number(v) * 1000).toLocaleString(); } catch { return String(v); }
-    }},
+    { title: 'First seen', dataIndex: 'firstSeen', key: 'firstSeen', width: 180, render: (v, row) => this.formatAlertTime(v ?? row.timestamp) },
+    { title: 'Last seen', dataIndex: 'lastSeen', key: 'lastSeen', width: 180, defaultSortOrder: 'descend',
+      sorter: (a, b) => Number(a.lastSeen ?? a.timestamp) - Number(b.lastSeen ?? b.timestamp),
+      render: (v, row) => this.formatAlertTime(v ?? row.timestamp) },
     { title: 'Category', dataIndex: 'category', key: 'category', width: 140, render: (v) => {
       const t = String(v || '');
       const isAttack = t.trim().toLowerCase() === 'attack';
@@ -686,7 +696,9 @@ class PredictRuleBasedPage extends Component {
     { title: 'Description', dataIndex: 'description', key: 'description' },
     { title: 'Src IP', dataIndex: 'srcIp', key: 'srcIp', width: 140 },
     { title: 'Dst IP', dataIndex: 'dstIp', key: 'dstIp', width: 140 },
-    { title: 'Alerts', key: 'verdicts', width: 120, render: (_, row) => {
+    { title: 'Count', dataIndex: 'count', key: 'count', width: 90, sorter: (a, b) => (a.count || 0) - (b.count || 0), render: (_, row) => {
+      // Aggregated alerts: occurrences of this signature (rule + src + dst)
+      if (Number.isFinite(row?.count)) return row.count;
       try {
         const verdicts = (this.state.status?.ruleVerdicts || []).find(r => Number(r.rule) === Number(row.code));
         const val = verdicts ? Number(verdicts.verdicts) : undefined;
@@ -698,6 +710,17 @@ class PredictRuleBasedPage extends Component {
       } catch {
         return '';
       }
+    }},
+    { title: 'Targets', key: 'targets', width: 160, render: (_, row) => {
+      const targets = Array.isArray(row?.targets) ? row.targets : [];
+      if (targets.length === 0) return '';
+      const n = row.distinctTargets || targets.length;
+      const more = n > targets.length ? `\n… and ${n - targets.length} more` : '';
+      return (
+        <Tooltip title={<pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{targets.join('\n') + more}</pre>}>
+          <span>{n === 1 ? targets[0] : `${n} distinct`}</span>
+        </Tooltip>
+      );
     }},
     { title: 'Actions', key: 'actions', width: 140, fixed: 'right', align: 'center', render: (_, row) => {
       try {
@@ -908,7 +931,7 @@ class PredictRuleBasedPage extends Component {
       rulesCount = uniqueRules.size;
     }
     if ((verdictsTotal === 0 || isNaN(verdictsTotal)) && Array.isArray(alerts)) {
-      verdictsTotal = alerts.length;
+      verdictsTotal = alerts.reduce((sum, a) => sum + (Number.isFinite(a?.count) ? a.count : 1), 0);
     }
     const timesArr = (this.state.alertSeries || []).map(p => Number(p.time) || 0);
     const minTime = timesArr.length ? timesArr.reduce((a, b) => (b < a ? b : a)) : null;
