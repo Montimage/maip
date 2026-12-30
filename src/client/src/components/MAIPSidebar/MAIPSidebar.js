@@ -26,9 +26,9 @@ class MAIPSidebar extends Component {
         icon: <ApartmentOutlined />,
         children: [
           {
-            key: MENU_OPTIONS[20].key,
+            key: MENU_OPTIONS[19].key,
             label: 'Deep Packet Inspection',
-            link: MENU_OPTIONS[20].link,
+            link: MENU_OPTIONS[19].link,
           },
           {
             key: 'network-analysis',
@@ -98,18 +98,6 @@ class MAIPSidebar extends Component {
             key: 'predict-unified',
             label: 'Anomaly Prediction',
             link: '/predict',
-          },
-          {
-            key: MENU_OPTIONS[19].key,
-            label: (
-              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                <span>Early Prediction</span>
-                {isLoaded && !isAdmin && <LockOutlined style={{ fontSize: '12px', color: '#ff4d4f', marginLeft: '8px' }} />}
-              </span>
-            ),
-            link: MENU_OPTIONS[19].link,
-            protected: false,
-            requireAuth: false,
           },
         ],
       },
@@ -184,8 +172,8 @@ class MAIPSidebar extends Component {
       selectedKeys.push('network-analysis');
     }
     
-    // Special handling for Anomaly Prediction - only if not rule-based or early
-    if (pathname.includes('/predict') && !pathname.includes('/rule-based') && !pathname.includes('/early') && !selectedKeys.includes('predict-unified')) {
+    // Special handling for Anomaly Prediction - only if not rule-based
+    if (pathname.includes('/predict') && !pathname.includes('/rule-based') && !selectedKeys.includes('predict-unified')) {
       selectedKeys.push('predict-unified');
     }
     

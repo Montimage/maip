@@ -79,4 +79,4 @@ jobs:
         with:
           python-version: '3.8'
       - name: Compile check
-        run: python -m compileall -q src/server/deep-learning src/server/early-prediction src/server/python_logger.py
+        run: python -m compileall -q src/server/deep-learning src/server/python_logger.py

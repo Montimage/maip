@@ -12,8 +12,7 @@ const {
   queuePrediction,
   queueAttack,
   getJobStatus,
-  cancelJob,
-  getQueueStats
+  getQueueStats,
 } = require('../queue/job-queue');
 
 /**
@@ -148,27 +147,6 @@ router.get('/status/:queueName/:jobId', async (req, res) => {
     
   } catch (error) {
     console.error('[Queue API] Status check error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-  }
-});
-
-/**
- * @route DELETE /api/queue/cancel/:queueName/:jobId
- * @desc Cancel a queued job
- */
-router.delete('/cancel/:queueName/:jobId', async (req, res) => {
-  try {
-    const { queueName, jobId } = req.params;
-    
-    const result = await cancelJob(jobId, queueName);
-    
-    res.json(result);
-    
-  } catch (error) {
-    console.error('[Queue API] Cancel error:', error);
     res.status(500).json({
       success: false,
       message: error.message
