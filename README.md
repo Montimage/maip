@@ -57,7 +57,7 @@ All settings live in `.env`. Defaults below are the values in `env.example`:
 | `CLERK_SECRET_KEY` / `CLERK_JWT_KEY` | | Server-side verification of Clerk session tokens (secret key, or PEM public key for offline verification) |
 | `REACT_APP_CLERK_PUBLISHABLE_KEY` | | Clerk key for the client build |
 | `REACT_APP_ADMIN_USER_IDS`, `REACT_APP_ADMIN_EMAILS`, `REACT_APP_ADMIN_ORG_ID` | | Who is admin; read by both client and server |
-| `RATE_LIMIT_API` / `RATE_LIMIT_JOBS` | `3000` / `60` | Requests / analysis jobs and uploads per 15 min per user or IP (admins are not limited) |
+| `RATE_LIMIT_API` / `RATE_LIMIT_JOBS` | `3000` / `30` | Requests / analysis jobs and uploads per 15 min per user or IP (admins are not limited) |
 | `REACT_APP_API_URL` | `http://localhost:31057` | API URL used by the browser |
 | `CORS_ALLOWED_ORIGINS` | | Extra allowed origins, comma separated |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | | AI assistant via OpenAI |
@@ -69,9 +69,9 @@ With `AUTH_MODE=clerk` the client sends its Clerk session token (`Authorization:
 
 | Who | Can do |
 | --- | --- |
-| Anonymous visitor | Browse, run offline analysis (DPI, rule-based detection, feature extraction, prediction, XAI, attacks) on the sample pcaps |
-| Signed-in user | The above, plus upload pcaps |
-| Admin | Everything: build/retrain/rename/delete models, live capture on server interfaces, rule editing (`ENABLE_RULE_EDITING`), AI assistant, queue stats |
+| Anonymous visitor | Read-only: browse models, sample pcaps, demo reports and metrics |
+| Signed-in user | Upload pcaps; run offline DPI, network analysis, rule-based detection, feature extraction, prediction and XAI. Results are private to the user (and admins) |
+| Admin | Everything: adversarial attacks, build/retrain/rename/delete models, live capture on server interfaces, rule editing (`ENABLE_RULE_EDITING`), AI assistant, queue stats, analysing server-side file paths |
 
 The rules are in `src/server/middleware/accessPolicy.js`. Local installs use `AUTH_MODE=none`, where everyone is admin.
 

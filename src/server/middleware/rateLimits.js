@@ -1,7 +1,7 @@
 /**
  * Rate limits for /api. Admins (and every request when AUTH_MODE=none) are not limited.
  *   RATE_LIMIT_API   requests per 15 min per client, all endpoints (default 3000; the UI polls)
- *   RATE_LIMIT_JOBS  analysis jobs and uploads per 15 min per client (default 60)
+ *   RATE_LIMIT_JOBS  analysis jobs and uploads per 15 min per client (default 30)
  * Signed-in users are counted per account, anonymous visitors per IP.
  */
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
@@ -43,7 +43,7 @@ const apiLimiter = rateLimit({
 
 const jobLimiter = rateLimit({
   ...common,
-  limit: num(process.env.RATE_LIMIT_JOBS, 60),
+  limit: num(process.env.RATE_LIMIT_JOBS, 30),
   skip: (req) => !!req.isAdmin || req.method !== 'POST' || !JOB_ROUTES.some((re) => re.test(req.path)),
 });
 

@@ -1,10 +1,11 @@
 /**
- * Who may call what. Mirrors the client: anonymous visitors can browse and run offline
- * analysis on the sample pcaps, signed-in users can also upload pcaps,
- * admins can also build/retrain/edit models, use live network capture and the AI assistant
- * (it spends OpenAI credits).
- * Anything not listed here is open to everyone (subject to rate limits).
- * Paths are relative to /api.
+ * Who may call what (paths are relative to /api):
+ *   Anonymous visitors  read-only: browse models, metrics, rules, demo reports, API docs.
+ *   Signed-in users     run offline analyses (DPI, network analysis, feature extraction,
+ *                       rule-based detection, prediction, SHAP/LIME) and upload pcaps.
+ *                       Their uploads and results are private (see utils/ownership.js).
+ *   Admins              everything, including the entries below.
+ * Any request other than GET needs a signed-in user; ADMIN entries need an admin.
  */
 const { requireAuth, requireAdmin } = require('./userAuth');
 
@@ -12,31 +13,34 @@ const ADMIN = [
   // Models
   ['POST', /^\/build\/?$/],
   ['POST', /^\/retrain(\/|$)/],
+  ['GET', /^\/retrain\/(job|predictions)\//],
   ['PUT', /^\/models\/[^/]+$/],
   ['DELETE', /^\/models\//],
+  // Adversarial attacks (CPU-heavy, write datasets next to the shared models)
+  ['POST', /^\/attacks\//],
+  ['POST', /^\/queue\/attack$/],
   ['DELETE', /^\/attacks\/[^/]+\/datasets$/],
   // Live capture on the server's network interfaces
   ['POST', /^\/online\/(start|stop)$/],
-  ['GET', /^\/online\/files$/],
-  ['POST', /^\/dpi\/start\/online$/],
+  ['GET', /^\/online\/(status|files)$/],
+  ['POST', /^\/dpi\/(start\/online|stop)$/],
   ['POST', /^\/security\/rule-based\/online\/(start|stop)$/],
   ['GET', /^\/(predict|dpi)\/interfaces$/],
-  // Operations
-  ['GET', /^\/queue\/(stats|health)$/],
+  // Legacy prediction endpoint with one global predictor (the UI uses /predict/offline)
+  ['POST', /^\/predict\/?$/],
+  // AI assistant (spends OpenAI credits) and operations
   ['POST', /^\/assistant\/(explain\/|tokens\/reset$)/],
+  ['GET', /^\/queue\/(stats|health)$/],
 ];
 
-const SIGNED_IN = [
-  ['POST', /^\/pcaps\/?$/],
-];
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 const matches = (rules, method, path) => rules.some(([m, re]) => m === method && re.test(path));
 
 function accessPolicy(req, res, next) {
-  const path = req.path;
-  if (matches(ADMIN, req.method, path)) return requireAdmin(req, res, next);
-  if (matches(SIGNED_IN, req.method, path)) return requireAuth(req, res, next);
+  if (matches(ADMIN, req.method, req.path)) return requireAdmin(req, res, next);
+  if (!READ_METHODS.has(req.method)) return requireAuth(req, res, next);
   return next();
 }
 
-module.exports = { accessPolicy, ADMIN, SIGNED_IN };
+module.exports = { accessPolicy, ADMIN };

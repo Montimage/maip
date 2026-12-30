@@ -28,7 +28,7 @@ const useClerkUserRole = () => {
       isSignedIn: false,
       isAdmin: false,
       canPerformOnlineActions: false,
-      canPerformOfflineActions: true,
+      canPerformOfflineActions: false, // anonymous visitors are read-only
       userId: null,
       userEmail: null,
     };
@@ -40,7 +40,7 @@ const useClerkUserRole = () => {
       isSignedIn: false,
       isAdmin: false,
       canPerformOnlineActions: false,
-      canPerformOfflineActions: true,
+      canPerformOfflineActions: false, // anonymous visitors are read-only
       userId: null,
       userEmail: null,
     };

@@ -11,6 +11,7 @@ process.env.AUTH_MODE = 'clerk';
 process.env.CLERK_JWT_KEY = publicKey.export({ type: 'spki', format: 'pem' });
 process.env.ADMIN_USER_IDS = 'user_admin';
 process.env.ADMIN_ORG_ID = 'org_admins';
+process.env.OWNERSHIP_FILE = require('path').join(require('os').tmpdir(), `maip-ownership-test-${process.pid}.json`);
 delete process.env.CLERK_SECRET_KEY;
 delete process.env.ADMIN_EMAILS;
 delete process.env.REACT_APP_ADMIN_EMAILS;
@@ -18,6 +19,7 @@ delete process.env.REACT_APP_ADMIN_EMAILS;
 const express = require('express');
 const { authenticate } = require('../middleware/userAuth');
 const { accessPolicy } = require('../middleware/accessPolicy');
+const { setOwner, canAccess, filterAccessible, ownsSession, publicJobStatus } = require('../utils/ownership');
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 function sign(sub, { expIn = 300, org, key = privateKey } = {}) {
@@ -40,6 +42,7 @@ test.before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
 });
 test.after(() => server.close());
+process.on('exit', () => require('fs').rmSync(process.env.OWNERSHIP_FILE, { force: true }));
 
 async function call(method, path, token, headers = {}) {
   const h = { ...headers };
@@ -48,9 +51,11 @@ async function call(method, path, token, headers = {}) {
   return { status: res.status, body: await res.json() };
 }
 
-test('anonymous visitors can read and run offline analysis, nothing more', async () => {
+test('anonymous visitors are read-only', async () => {
   assert.strictEqual((await call('GET', '/api/models')).status, 200);
-  assert.strictEqual((await call('POST', '/api/security/rule-based/offline')).status, 200);
+  assert.strictEqual((await call('GET', '/api/reports')).status, 200);
+  assert.strictEqual((await call('POST', '/api/security/rule-based/offline')).status, 401);
+  assert.strictEqual((await call('POST', '/api/features/extract')).status, 401);
   assert.strictEqual((await call('POST', '/api/pcaps')).status, 401);
   assert.strictEqual((await call('POST', '/api/build')).status, 401);
   assert.strictEqual((await call('POST', '/api/assistant/explain/flow')).status, 401);
@@ -61,13 +66,21 @@ test('client-supplied identity headers are ignored', async () => {
   assert.strictEqual(r.status, 401);
 });
 
-test('signed-in users can upload but not use admin endpoints', async () => {
+test('signed-in users run offline analyses but not admin endpoints', async () => {
   const t = sign('user_abc');
   const r = await call('POST', '/api/pcaps', t);
   assert.deepStrictEqual([r.status, r.body.userId, r.body.isAdmin], [200, 'user_abc', false]);
+  for (const [m, p] of [['POST', '/api/mmt/offline'], ['POST', '/api/dpi/start/offline'],
+    ['POST', '/api/security/rule-based/offline'], ['POST', '/api/features/extract'],
+    ['POST', '/api/predict/offline'], ['POST', '/api/xai/shap']]) {
+    assert.strictEqual((await call(m, p, t)).status, 200, `${m} ${p}`);
+  }
   for (const [m, p] of [['POST', '/api/build'], ['DELETE', '/api/models/m1'], ['PUT', '/api/models/m1'],
     ['POST', '/api/online/start'], ['POST', '/api/dpi/start/online'], ['GET', '/api/predict/interfaces'],
-    ['POST', '/api/assistant/explain/xai'], ['GET', '/api/queue/stats'], ['POST', '/api/retrain/offline']]) {
+    ['POST', '/api/assistant/explain/xai'], ['GET', '/api/queue/stats'], ['POST', '/api/retrain/offline'],
+    ['POST', '/api/attacks/poisoning/gan'], ['POST', '/api/queue/attack'], ['POST', '/api/dpi/stop'],
+    ['POST', '/api/online/stop'], ['GET', '/api/online/status'], ['POST', '/api/predict'],
+    ['POST', '/api/security/rule-based/online/stop']]) {
     assert.strictEqual((await call(m, p, t)).status, 403, `${m} ${p}`);
   }
 });
@@ -85,4 +98,34 @@ test('expired, forged and malformed tokens are rejected', async () => {
   assert.strictEqual((await call('GET', '/api/models', sign('user_admin', { expIn: -60 }))).status, 401);
   assert.strictEqual((await call('GET', '/api/models', sign('user_admin', { key: otherKey }))).status, 401);
   assert.strictEqual((await call('GET', '/api/models', 'not.a.token')).status, 401);
+});
+
+test('users only see their own reports, predictions and jobs', () => {
+  const alice = { userId: 'user_alice', isAdmin: false };
+  const bob = { userId: 'user_bob', isAdmin: false };
+  const admin = { userId: 'user_admin', isAdmin: true };
+  setOwner('report', 'report-a', 'user_alice');
+  setOwner('prediction', 'p1', 'user_alice');
+
+  assert.ok(canAccess(alice, 'report', 'report-a'));
+  assert.ok(!canAccess(bob, 'report', 'report-a'));
+  assert.ok(canAccess(admin, 'report', 'report-a'));
+  assert.ok(!canAccess(bob, 'prediction', 'p1'));
+  assert.ok(canAccess(bob, 'report', 'demo-report'), 'unowned demo items stay public');
+  assert.deepStrictEqual(filterAccessible(bob, 'report', ['report-a', 'demo-report']), ['demo-report']);
+
+  assert.ok(ownsSession(alice, { ownerId: 'user_alice' }));
+  assert.ok(!ownsSession(bob, { ownerId: 'user_alice' }));
+  assert.ok(ownsSession(admin, { ownerId: 'user_alice' }));
+  assert.ok(!ownsSession(bob, null));
+});
+
+test('job status hides input data and server paths from non-admins', () => {
+  const status = { jobId: '1', data: { ownerId: 'user_alice', pcapFile: 'a.pcap' },
+    result: { sessionId: 's1', outputDir: '/srv/maip/outputs/s1', count: 3 } };
+  const user = publicJobStatus({ userId: 'user_alice', isAdmin: false }, status);
+  assert.deepStrictEqual(user, { jobId: '1', result: { sessionId: 's1', count: 3 } });
+  const admin = publicJobStatus({ userId: 'user_admin', isAdmin: true }, status);
+  assert.strictEqual(admin.result.outputDir, '/srv/maip/outputs/s1');
+  assert.strictEqual(admin.data, undefined);
 });
