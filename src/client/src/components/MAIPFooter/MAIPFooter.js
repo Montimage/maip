@@ -3,12 +3,22 @@ import { Layout } from "antd";
 import VERSION from "../../version";
 
 const { Footer } = Layout;
+
+// Light footer at the end of the page content; only the header uses the dark theme
 const MAIPFooter = () => (
-  <Footer style={{ textAlign: "center", background: "#001529", color: "#fff", fontSize: "16px", position: "fixed", left: 0, bottom: 0, width: "100%" }}>
-    <span style={{ display: "inline-block", textAlign: "center"}}>
-      MAIP©{new Date().getFullYear()} developed by{" "}
-      <a href="https://www.montimage.com">Montimage</a>. Version {VERSION}
-    </span>
+  <Footer
+    style={{
+      textAlign: "center",
+      background: "#fff",
+      color: "#8c8c8c",
+      fontSize: 13,
+      padding: "12px 24px",
+      borderTop: "1px solid #f0f0f0",
+    }}
+  >
+    MAIP © {new Date().getFullYear()} · Developed by{" "}
+    <a href="https://www.montimage.com" target="_blank" rel="noopener noreferrer">Montimage</a>
+    {" "}· Version {VERSION}
   </Footer>
 );
 
