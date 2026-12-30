@@ -423,6 +423,10 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
     const SECURITY_OUT_DIR = path.join(__dirname, '../mmt/outputs');
     const outDir = path.join(SECURITY_OUT_DIR, `offline-${sessionId}`);
     fs.mkdirSync(outDir, { recursive: true, mode: 0o777 });
+
+    // mmt_security cannot inspect TCP/UDP in LINUX_SLL captures: convert them to Ethernet first
+    const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConverter');
+    const pcap = await ensureEthernetPcap(inputPath, outDir, '[Worker][pcap-preprocess]');
     
     await job.progress(10);
     
@@ -444,7 +448,7 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
     
     const bin = resolveSecurityBin();
     const args = [];
-    args.push('-t', inputPath);
+    args.push('-t', pcap.path);
     if (verbose) args.push('-v');
     const rules = normalizeExcludeRules(excludeRules);
     const nCores = parseIntInRange(cores, 1, 1024);
@@ -460,7 +464,13 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
     await job.progress(20);
     
     // Execute mmt_security
-    const { stdout, stderr } = await runFile(bin, args);
+    let stdout;
+    let stderr;
+    try {
+      ({ stdout, stderr } = await runFile(bin, args));
+    } finally {
+      cleanupConvertedPcap(pcap);
+    }
     
     await job.progress(80);
     

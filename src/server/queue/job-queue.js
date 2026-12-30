@@ -50,6 +50,12 @@ const ruleBasedQueue = new Queue('rule-based-detection', REDIS_URL, {
     },
     removeOnComplete: 100,
     removeOnFail: 50
+  },
+  // Large pcaps (plus SLL conversion) can take several minutes
+  settings: {
+    lockDuration: 10 * 60 * 1000,
+    stalledInterval: 5 * 60 * 1000,
+    maxStalledCount: 2
   }
 });
 
@@ -163,7 +169,7 @@ const queuePrediction = async (data) => {
 const queueRuleBasedDetection = async (data) => {
   const job = await ruleBasedQueue.add('detect', data, {
     priority: data.priority || 5,
-    timeout: 5 * 60 * 1000 // 5 minutes timeout
+    timeout: 10 * 60 * 1000 // 10 minutes for large pcaps
   });
   
   // Get position - handle both Bull v3 and v4 API

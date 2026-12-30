@@ -10,6 +10,7 @@ const { PCAP_PATH } = require('../constants');
 const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
 const { resolveInside } = require('../utils/safePath');
+const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConverter');
 const {
   privileged, formatCommand, runFile,
   isValidIface, normalizeExcludeRules, parseIntInRange,
@@ -588,10 +589,12 @@ router.post('/rule-based/offline', async (req, res) => {
     
     const outDir = path.join(SECURITY_OUT_DIR, `offline-${sessionId}`);
     ensureDir(outDir);
+    // mmt_security cannot inspect TCP/UDP in LINUX_SLL captures: convert them to Ethernet first
+    const pcap = await ensureEthernetPcap(inputPath, outDir, '[SECURITY][pcap-preprocess]');
     const bin = resolveSecurityBin();
 
     const args = [];
-    args.push('-t', inputPath);
+    args.push('-t', pcap.path);
     if (verbose) args.push('-v');
     if (excludeRules) args.push('-x', String(excludeRules));
     if (cores) args.push('-c', String(cores));
@@ -610,6 +613,7 @@ router.post('/rule-based/offline', async (req, res) => {
     });
 
     execFile(bin, args, { maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+      cleanupConvertedPcap(pcap);
       if (error) {
         console.error('mmt_security offline error:', stderr || error.message);
         sessionManager.updateSession('attacks', sessionId, {

@@ -16,7 +16,9 @@ const {
   getUniqueId,
   interfaceExist,
 } = require('../utils/utils');
+const os = require('os');
 const { resolvePcapPath } = require('../utils/pcapResolver');
+const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConverter');
 
 /**
  * mmtStatus contains the information of the last analysing session
@@ -42,9 +44,12 @@ const runOnDataset = (pcapFiles, datasetPath, outputDir, logFilePath, onFinishCa
     const newPcapFiles = [...pcapFiles];
     const currentPcapFile = newPcapFiles.pop();
     const inputPcapFilePath = `${datasetPath}/${currentPcapFile}`;
-    spawnCommand('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-t', inputPcapFilePath, '-X', `file-output.output-dir=${outputDir}`, '-X', `file-output.output-file=${currentPcapFile}.csv`], logFilePath, () => {
-      logInfo('Finished analysing file: ', currentPcapFile);
-      return runOnDataset(newPcapFiles, datasetPath, outputDir, logFilePath, onFinishCallback);
+    ensureEthernetPcap(inputPcapFilePath, os.tmpdir(), '[MMT][pcap-preprocess]').then((pcap) => {
+      spawnCommand('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-t', pcap.path, '-X', `file-output.output-dir=${outputDir}`, '-X', `file-output.output-file=${currentPcapFile}.csv`], logFilePath, () => {
+        cleanupConvertedPcap(pcap);
+        logInfo('Finished analysing file: ', currentPcapFile);
+        return runOnDataset(newPcapFiles, datasetPath, outputDir, logFilePath, onFinishCallback);
+      });
     });
   }
 };
@@ -88,9 +93,13 @@ const startMMTOffline = (pcapFileName, callback, overrideOutputSessionId = null,
         startedAt: Date.now(),
         isOnlineMode: false,
       };
-      spawnCommand('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-t', inputPcapFilePath, '-X', `file-output.output-dir=${outputDir}`, '-X', `file-output.output-file=${pcapFileName}.csv`], logFilePath, () => {
-        mmtStatus.isRunning = false;
-      }, { suppressOutput: true });  // Suppress verbose mmt-probe output
+      // mmt-probe cannot parse TCP/UDP in LINUX_SLL captures: convert them to Ethernet first
+      ensureEthernetPcap(inputPcapFilePath, os.tmpdir(), '[MMT][pcap-preprocess]').then((pcap) => {
+        spawnCommand('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-t', pcap.path, '-X', `file-output.output-dir=${outputDir}`, '-X', `file-output.output-file=${pcapFileName}.csv`], logFilePath, () => {
+          cleanupConvertedPcap(pcap);
+          mmtStatus.isRunning = false;
+        }, { suppressOutput: true });  // Suppress verbose mmt-probe output
+      });
     }
     return callback(mmtStatus);
   });
