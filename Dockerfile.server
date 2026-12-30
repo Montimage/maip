@@ -19,6 +19,8 @@ RUN apt-get update -y && apt-get install -y \
     libcap2-bin \
     sudo \
     tcpreplay \
+    tcpdump \
+    xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python 3.8.10
@@ -31,11 +33,14 @@ RUN add-apt-repository ppa:deadsnakes/ppa -y && \
 RUN curl https://bootstrap.pypa.io/pip/3.8/get-pip.py -o get-pip.py && \
     python3.8 get-pip.py pip==20.0.2
 
-# Install NodeJS
-RUN curl -sL https://deb.nodesource.com/setup_19.x | bash && \
-    apt-get install -y nodejs && \
-    npm install pm2 -g && \
-    rm -rf /var/lib/apt/lists/*
+# Install Node.js 22 LTS from the official binaries (pinned, checksum-verified)
+ARG NODE_VERSION=22.24.0
+ARG NODE_SHA256=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
+RUN curl -fsSLo /tmp/node.tar.xz https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz && \
+    echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - && \
+    tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 && \
+    rm /tmp/node.tar.xz && \
+    npm install pm2 -g
 
 # Create app directory and set working directory
 WORKDIR /ndr-app
