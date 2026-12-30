@@ -24,5 +24,3 @@ src/server/mmt-rules/rules/
 src/server/mmt-rules/rules.building/
 src/server/mmt-rules/user-rules.json
 
-# Stress test output
-scripts/stress-test-results/
