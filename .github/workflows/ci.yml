@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-22.04
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    env:
+      REDIS_URL: redis://127.0.0.1:6379
+      SERVER_PORT: 31057
+      USE_SUDO: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Syntax check
+        run: find src/server scripts -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
+      - name: Install MMT
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxml2-dev libpcap-dev libconfuse-dev gcc tcpreplay
+          sudo dpkg -i src/server/mmt-packages/mmt-dpi*.deb src/server/mmt-packages/mmt-security*.deb
+      - name: Smoke test
+        run: |
+          node src/server/app.js > server.log 2>&1 &
+          for i in $(seq 1 60); do
+            grep -q 'rules ready' server.log && break
+            sleep 2
+          done
+          cat server.log
+          curl -fsS http://127.0.0.1:31057/health
+          curl -fsS http://127.0.0.1:31057/api/models | head -c 300; echo
+          curl -fsS http://127.0.0.1:31057/api/security/rule-based/rules | grep -q '"ok":true'
+          grep -E 'rules ready, 0 failed' server.log
+
+  client:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: src/client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/client/package-lock.json
+      # Same as the Docker build (npm install -f): @ant-design/charts 1.x has stale peer deps
+      - run: npm ci --legacy-peer-deps
+      - name: Lint
+        run: npx eslint src --ext .js,.jsx --quiet
+      - name: Build
+        run: npm run build
+        env:
+          CI: 'false'
+
+  python:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'
+      - name: Compile check
+        run: python -m compileall -q src/server/deep-learning src/server/early-prediction src/server/python_logger.py

@@ -15,7 +15,6 @@ import {
 } from "../constants";
 import { getUserHeaders, fetchWithAuth } from '../utils/fetchWithAuth';
 import {
-  requestApp,
   requestBuildConfigModel,
   requestAllReports,
   requestAllModels,
@@ -187,7 +186,6 @@ class PredictPage extends Component {
     if (isModelIdPresent && path !== 'online' && path !== 'offline' && path !== 'predict') {
       this.setState({ modelId: path });
     }
-    this.props.fetchApp();
     this.props.fetchAllReports();
     this.props.fetchAllModels();
     this.fetchInterfacesAndSetOptions();
@@ -643,10 +641,6 @@ class PredictPage extends Component {
     if (!prevProps.isAuthLoaded && this.props.isAuthLoaded) {
       this.fetchPcapFiles();
     }
-    if (this.props.app !== prevProps.app && !isModelIdPresent) {
-      this.setState({ modelId: null });
-    }
-
     const prevPS = prevProps && prevProps.predictStatus ? prevProps.predictStatus : {};
     const currPS = this.props && this.props.predictStatus ? this.props.predictStatus : {};
     if ((prevPS.isRunning || false) !== (currPS.isRunning || false)) {
@@ -1080,7 +1074,7 @@ class PredictPage extends Component {
   }
 
   render() {
-    const { app, models, reports } = this.props;
+    const { models, reports } = this.props;
     const { mode, modelId, isRunning, predictStats, isCapturing, aggregateNormal, aggregateMalicious, lastSliceStats } = this.state;
 
     const reportsOptions = reports ? reports.map(report => ({
@@ -1088,7 +1082,7 @@ class PredictPage extends Component {
       label: report,
     })) : [];
 
-    const modelsOptions = getFilteredModelsOptions(app, models);
+    const modelsOptions = getFilteredModelsOptions(models);
 
     const subTitle = 'Offline and online prediction using models';
 
@@ -1786,12 +1780,11 @@ class PredictPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, models, mmtStatus, reports, predictStatus }) => ({
-  app, models, mmtStatus, reports, predictStatus,
+const mapPropsToStates = ({ models, mmtStatus, reports, predictStatus }) => ({
+  models, mmtStatus, reports, predictStatus,
 });
 
 const mapDispatchToProps = (dispatch) => ({
-  fetchApp: () => dispatch(requestApp()),
   fetchAllModels: () => dispatch(requestAllModels()),
   fetchBuildConfigModel: (modelId) => dispatch(requestBuildConfigModel(modelId)),
   fetchMMTStatus: () => dispatch(requestMMTStatus()),

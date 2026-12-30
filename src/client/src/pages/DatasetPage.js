@@ -1,6 +1,5 @@
 import React, { Component } from "react";
 import LayoutPage from "./LayoutPage";
-import { connect } from "react-redux";
 // import { QuestionOutlined } from "@ant-design/icons";
 import { 
   getBeforeLastPath,
@@ -13,7 +12,6 @@ import {
   requestViewModelDatasets,
 } from "../api";
 import {
-  requestApp,
 } from "../actions";
 import { Col, Row, Table, Card, Statistic } from 'antd';
 import { ClockCircleOutlined, DatabaseOutlined, FileTextOutlined, AppstoreOutlined } from '@ant-design/icons';
@@ -55,26 +53,9 @@ class DatasetPage extends Component {
   }
 
   componentDidMount() {
-    this.props.fetchApp();
     const modelId = getBeforeLastPath(2);
     const datasetType = getLastPath();
     this.fetchCSVData(modelId, datasetType);
-  }
-
-  componentDidUpdate(prevProps) {
-    const modelId = getBeforeLastPath(2);
-    const datasetType = getLastPath(); 
- 
-    if (this.props.app !== prevProps.app) {
-      this.setState({
-        selectedFeature: null,
-        xScatterFeature: null,
-        yScatterFeature: null,
-        barFeature: null,
-      }, () => {
-        this.fetchCSVData(modelId, datasetType);
-      });
-    }
   }
 
   render() {
@@ -215,12 +196,4 @@ class DatasetPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app }) => ({
-  app,
-});
-
-const mapDispatchToProps = (dispatch) => ({
-  fetchApp: () => dispatch(requestApp()),
-});
-
-export default connect(mapPropsToStates, mapDispatchToProps)(DatasetPage);
+export default DatasetPage;

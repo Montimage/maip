@@ -8,7 +8,6 @@ import { QuestionOutlined, CameraOutlined, InfoCircleOutlined, WarningOutlined }
 import { Bar } from '@ant-design/plots';
 import { useUserRole } from '../hooks/useUserRole';
 import {
-  requestApp,
   requestAllModels,
   requestRunShap,
   requestXAIStatus,
@@ -43,7 +42,7 @@ class XAIShapPage extends Component {
     super(props);
     this.state = {
       modelId: null,
-      label: getLabelsListAppXAI(this.props.app)[1],
+      label: getLabelsListAppXAI()[1],
       numberBackgroundSamples: 20,
       numberExplainedSamples: 1,
       maxDisplay: 10,
@@ -139,7 +138,6 @@ class XAIShapPage extends Component {
         await this.handleShapFlow(modelId, predictionIdParam, sampleIdParam);
       }
     }
-    this.props.fetchApp();
     this.props.fetchAllModels();
   }
 
@@ -151,24 +149,7 @@ class XAIShapPage extends Component {
 
   async componentDidUpdate(prevProps, prevState) {
     const { modelId, label, shapValues, isRunning, maxDisplay } = this.state;
-    const { app, xaiStatus } = this.props;
-
-    if (app !== prevProps.app && !isModelIdPresent) {
-      const defaultLabel = isModelIdPresent ?
-                            getLabelsListXAI(modelId)[1] : getLabelsListAppXAI(app)[1];
-      this.setState({
-        modelId: null,
-        label: defaultLabel,
-        numberBackgroundSamples: 10,
-        numberExplainedSamples: 10,
-        maxDisplay: 10,
-        positiveChecked: true,
-        negativeChecked: true,
-        maskedFeatures: [],
-        isRunning: false,
-        isLabelEnabled: false,
-      });
-    }
+    const { xaiStatus } = this.props;
 
     if (prevState.label !== label && prevState.modelId === modelId) {
       await this.fetchNewValues(modelId, label);
@@ -207,11 +188,10 @@ class XAIShapPage extends Component {
 
   // Pay attention to re-render
   shouldComponentUpdate(nextProps, nextState) {
-    const { app, models, xaiStatus } = this.props;
+    const { models, xaiStatus } = this.props;
     const { modelId, label, shapValues, positiveChecked, negativeChecked, maxDisplay, maskedFeatures, assistantModalVisible, assistantLoading, assistantText } = this.state;
 
     return (
-      app !== nextProps.app ||
       models !== nextProps.models ||
       modelId !== nextState.modelId ||
       label !== nextState.label ||
@@ -286,20 +266,20 @@ class XAIShapPage extends Component {
       isRunning,
       shapValues,
     } = this.state;
-    const { app, models } = this.props;
+    const { models } = this.props;
 
-    const modelsOptions = getFilteredModelsOptions(app, models);
+    const modelsOptions = getFilteredModelsOptions(models);
     const params = new URLSearchParams(window.location.search);
     // Check if this is from prediction context (either has predictionId or fromPrediction flag)
     const isFlowBased = !!(params.get('predictionId') || params.get('fromPrediction'));
     const sampleIdParam = params.get('sampleId');
     const features = isModelIdPresent ?
-                      getFilteredFeaturesModel(modelId) : getFilteredFeatures(app);
-    getFilteredFeatures(app);
-    const selectFeaturesOptions = getFilteredFeaturesOptions(app);
-    const numberFeatures = getNumberFeatures(app);
+                      getFilteredFeaturesModel(modelId) : getFilteredFeatures();
+    getFilteredFeatures();
+    const selectFeaturesOptions = getFilteredFeaturesOptions();
+    const numberFeatures = getNumberFeatures();
     const labelsList = isModelIdPresent ?
-                        getLabelsListXAI(modelId) : getLabelsListAppXAI(app);
+                        getLabelsListXAI(modelId) : getLabelsListAppXAI();
     const labelsOptions = labelsList
       .filter(label => label.trim() !== "")  // filter out empty or whitespace-only labels
       .map(label => ({
@@ -391,7 +371,7 @@ class XAIShapPage extends Component {
                     if (value) {
                       this.setState({ label: getLabelsListXAI(value)[1] });
                     } else {
-                      this.setState({ label: getLabelsListAppXAI(this.props.app)[1] });
+                      this.setState({ label: getLabelsListAppXAI()[1] });
                     }
                     this.setState({
                       modelId: value,
@@ -635,12 +615,11 @@ class XAIShapPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, models, xaiStatus }) => ({
-  app, models, xaiStatus,
+const mapPropsToStates = ({ models, xaiStatus }) => ({
+  models, xaiStatus,
 });
 
 const mapDispatchToProps = (dispatch) => ({
-  fetchApp: () => dispatch(requestApp()),
   fetchAllModels: () => dispatch(requestAllModels()),
   fetchRunShap: (modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay) =>
     dispatch(requestRunShap({ modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay })),

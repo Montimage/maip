@@ -290,8 +290,8 @@ class MAIPSidebar extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, requesting }) => ({
-  app, requesting,
+const mapPropsToStates = ({ requesting }) => ({
+  requesting,
 });
 
 // HOC to inject user role into class component

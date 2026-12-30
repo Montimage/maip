@@ -11,9 +11,9 @@
  * - Model Retraining
  *
  * Usage:
- *   node stress-test-multi-queue.js --all
- *   node stress-test-multi-queue.js --feature-extraction --users 20
- *   node stress-test-multi-queue.js --prediction --model model-1
+ *   node scripts/stress-test-multi-queue.js --all
+ *   node scripts/stress-test-multi-queue.js --feature-extraction --users 20
+ *   node scripts/stress-test-multi-queue.js --prediction --model model-1
  *
  * Environment Variables:
  *   NUM_USERS=30                    # Total users to simulate
@@ -546,13 +546,13 @@ function displayUsage() {
 🔧 Comprehensive Queue Stress Test - Usage:
 
 Basic Commands:
-  node stress-test-multi-queue.js                    # Test all functionalities (30 users)
-  NUM_USERS=20 node stress-test-multi-queue.js       # Test with 20 users
+  node scripts/stress-test-multi-queue.js                    # Test all functionalities (30 users)
+  NUM_USERS=20 node scripts/stress-test-multi-queue.js       # Test with 20 users
 
 Specific Functionality Testing:
-  TEST_FUNCTIONALITY=feature-extraction NUM_USERS=10 node stress-test-multi-queue.js
-  TEST_FUNCTIONALITY=prediction MODEL_ID=botnet_model NUM_USERS=15 node stress-test-multi-queue.js
-  TEST_FUNCTIONALITY=attacks ATTACK_TYPE=ctgan NUM_USERS=5 node stress-test-multi-queue.js
+  TEST_FUNCTIONALITY=feature-extraction NUM_USERS=10 node scripts/stress-test-multi-queue.js
+  TEST_FUNCTIONALITY=prediction MODEL_ID=botnet_model NUM_USERS=15 node scripts/stress-test-multi-queue.js
+  TEST_FUNCTIONALITY=attacks ATTACK_TYPE=ctgan NUM_USERS=5 node scripts/stress-test-multi-queue.js
 
 Available Functionalities:
   - all                    # All functionalities (default)
@@ -573,13 +573,13 @@ Configuration Options:
 
 Examples:
   # Test feature extraction only
-  TEST_FUNCTIONALITY=feature-extraction NUM_USERS=25 node stress-test-multi-queue.js
+  TEST_FUNCTIONALITY=feature-extraction NUM_USERS=25 node scripts/stress-test-multi-queue.js
 
   # Test prediction workload
-  TEST_FUNCTIONALITY=prediction MODEL_ID=botnet_model NUM_USERS=20 node stress-test-multi-queue.js
+  TEST_FUNCTIONALITY=prediction MODEL_ID=botnet_model NUM_USERS=20 node scripts/stress-test-multi-queue.js
 
   # Mixed workload (all functionalities)
-  NUM_USERS=30 node stress-test-multi-queue.js
+  NUM_USERS=30 node scripts/stress-test-multi-queue.js
 
 Prerequisites:
   1. Redis server running: redis-cli ping
@@ -588,7 +588,7 @@ Prerequisites:
   4. PCAP files in src/server/mmt/pcaps/samples/
   5. Models in src/server/deep-learning/models/
 
-Results are saved to: stress-test-results/stress-test-multi-queue-*.json
+Results are saved to: scripts/stress-test-results/stress-test-multi-queue-*.json
 `);
 }
 

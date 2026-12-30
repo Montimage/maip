@@ -9,8 +9,6 @@ import {
   HourglassOutlined, RestOutlined, CopyOutlined, EditOutlined, LockOutlined
 } from '@ant-design/icons';
 import {
-  requestApp,
-  setApp,
   requestAllModels,
   requestDeleteAllModels,
   requestDeleteModel,
@@ -46,7 +44,6 @@ class ModelListPage extends Component {
   }
 
   componentDidMount() {
-    this.props.fetchApp();
     this.props.fetchAllModels();
   }
 
@@ -57,7 +54,7 @@ class ModelListPage extends Component {
       okType: 'danger',
       cancelText: 'No',
       onOk: () => {
-        this.props.deleteAllModels(this.props.app);
+        this.props.deleteAllModels();
       },
       onCancel: () => {
         console.log('Cancelled');
@@ -65,18 +62,8 @@ class ModelListPage extends Component {
     });
   };
 
-  async componentDidUpdate(prevProps, prevState) {
-    const { app } = this.props;
-
-    if (app !== prevProps.app) {
-      this.props.setApp(app);
-    }
-    console.log(`app is changed from ${prevProps.app} to ${app}`);
-  }
-
   render() {
     const {
-      app,
       models,
       downloadModel,
       downloadDatasets,
@@ -87,7 +74,6 @@ class ModelListPage extends Component {
       selectedOption,
     } = this.state;
     //console.log(models);
-    console.log(`Selected app from ModelListPage: ${app}`);
 
     if (!models) {
       console.error("No models")
@@ -101,7 +87,7 @@ class ModelListPage extends Component {
       this.setState({ selectedOption: null });
     };
 
-    const filteredModels = getFilteredModels(app, models);
+    const filteredModels = getFilteredModels(models);
     const dataSource = filteredModels.length ?
                     filteredModels.map((model, index) => ({ ...model, key: index })) :
                     [];
@@ -469,7 +455,7 @@ class ModelListPage extends Component {
           size="middle"
           expandable={{
             expandedRowRender: (model) => {
-              const buildConfig = convertBuildConfigStrToJson(this.props.app, model.buildConfig);
+              const buildConfig = convertBuildConfigStrToJson(model.buildConfig);
               let parsedConfig;
               let formattedJson;
               
@@ -559,15 +545,13 @@ class ModelListPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ models, app }) => ({
-  models, app,
+const mapPropsToStates = ({ models }) => ({
+  models,
 });
 
 const mapDispatchToProps = (dispatch) => ({
-  fetchApp: () => dispatch(requestApp()),
-  setApp: (app) => dispatch(setApp(app)),
   fetchAllModels: () => dispatch(requestAllModels()),
-  deleteAllModels: (app) => dispatch(requestDeleteAllModels(app)),
+  deleteAllModels: () => dispatch(requestDeleteAllModels()),
   downloadModel: (modelId) => dispatch(requestDownloadModel(modelId)),
   downloadDatasets: (modelId, datasetType) => {
     dispatch(requestDownloadDatasets({modelId, datasetType}))

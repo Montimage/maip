@@ -183,15 +183,15 @@ export const getBeforeLastPath = (id) => {
   return array[array.length - id];
 }
 
-export const getFilteredModels = (app, models = []) => {
+export const getFilteredModels = (models = []) => {
   if (!Array.isArray(models)) {
     return [];
  }
   return models;
 }
 
-export const getFilteredModelsOptions = (app, models = []) => {
-  const filteredModels = getFilteredModels(app, models);
+export const getFilteredModelsOptions = (models = []) => {
+  const filteredModels = getFilteredModels(models);
 
   if (!filteredModels.length) {
     return [];
@@ -203,21 +203,21 @@ export const getFilteredModelsOptions = (app, models = []) => {
   }));
 }
 
-export const getColumnsPerfStats = (app) => AD_COLUMNS_PERF_STATS;
+export const getColumnsPerfStats = () => AD_COLUMNS_PERF_STATS;
 
-export const getFilteredFeatures = (app) => AD_FEATURES_DESCRIPTIONS;
+export const getFilteredFeatures = () => AD_FEATURES_DESCRIPTIONS;
 
 export const getFilteredFeaturesModel = (modelId) => AD_FEATURES_DESCRIPTIONS;
 
 // TODO: remove the first two keys and the last one
-export const getFilteredFeaturesOptions = (app) => {
+export const getFilteredFeaturesOptions = () => {
   const features = Object.keys(AD_FEATURES_DESCRIPTIONS).sort();
   return features.map((label, index) => ({
     value: label, label,
   }));
 }
 
-export const getNumberFeatures = (app) => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
+export const getNumberFeatures = () => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
 
 export const getNumberFeaturesModel = (modelId) => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
 
@@ -289,11 +289,11 @@ export const getConfigScatterPlot = (modelId, csvData, xScatterFeature, yScatter
 
 export const getLabelsList = (modelId) => AD_OUTPUT_LABELS;
 
-export const getLabelsListApp = (app) => AD_OUTPUT_LABELS;
+export const getLabelsListApp = () => AD_OUTPUT_LABELS;
 
 export const getLabelsListXAI = (modelId) => AD_OUTPUT_LABELS_XAI;
 
-export const getLabelsListAppXAI = (app) => AD_OUTPUT_LABELS_XAI;
+export const getLabelsListAppXAI = () => AD_OUTPUT_LABELS_XAI;
 
 export const computeAccuracy = (confusionMatrix) => {
   const correctPredictions = confusionMatrix.reduce((sum, row, i) => sum + row[i], 0);
@@ -345,7 +345,7 @@ export const removeCsvPath = (buildConfig) => {
   };
 }
 
-export const convertBuildConfigStrToJson = (app, buildConfig) => {
+export const convertBuildConfigStrToJson = (buildConfig) => {
   return JSON.stringify(removeCsvPath(buildConfig), null, 2);
 };
 
@@ -439,16 +439,14 @@ export const getTablePerformanceStats = (modelId, stats, confusionMatrix) => {
   return dataStats;
 }
 
-export const calculateImpactMetric = (app, confusionMatrix, attacksConfusionMatrix) => {
+export const calculateImpactMetric = (confusionMatrix, attacksConfusionMatrix) => {
   let impact = 0;
   if (confusionMatrix && attacksConfusionMatrix) {
     let errors = 0;
     let errorsAttack = 0;
 
-    if (app === 'ad') {
-      errors = confusionMatrix[0][1] + confusionMatrix[1][0];
-      errorsAttack = attacksConfusionMatrix[0][1] + attacksConfusionMatrix[1][0];
-    }
+    errors = confusionMatrix[0][1] + confusionMatrix[1][0];
+    errorsAttack = attacksConfusionMatrix[0][1] + attacksConfusionMatrix[1][0];
 
     //console.log(errors);
     //console.log(errorsAttack);
@@ -457,9 +455,9 @@ export const calculateImpactMetric = (app, confusionMatrix, attacksConfusionMatr
   return impact;
 }
 
-export const isRunningApp = (app, retrainStatus) => retrainStatus.isRunning;
+export const isRunningApp = (retrainStatus) => retrainStatus.isRunning;
 
-export const updateConfusionMatrix = (app, predictions, cutoffProb) => {
+export const updateConfusionMatrix = (predictions, cutoffProb) => {
   // TODO: use highCutoff and lowCutoff
   // let highCutoff = cutoffProb;
   // let lowCutoff = 0.33;

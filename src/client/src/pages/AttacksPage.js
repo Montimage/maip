@@ -2,7 +2,6 @@ import React, { Component } from "react";
 import { connect } from "react-redux";
 import LayoutPage from "./LayoutPage";
 import {
-  requestApp,
   requestAllModels,
   requestPerformAttack,
   requestAttacksStatus,
@@ -58,7 +57,6 @@ class AttacksPage extends Component {
     if (isModelIdPresent) {
       this.setState({ modelId });
     }
-    this.props.fetchApp();
     this.props.fetchAllModels();
   }
 
@@ -334,11 +332,10 @@ class AttacksPage extends Component {
       progress,
     } = this.state;
     const {
-      app,
       models,
     } = this.props;
     
-    const modelsOptions = getFilteredModelsOptions(app, models);
+    const modelsOptions = getFilteredModelsOptions(models);
     const targetOptions = getLabelsList(modelId);
     const dataLabelsColumn = this.updateData(modelId, csvDataOriginal, csvDataPoisoned);
     const configLabelsColumn = getConfigLabelsColumn(dataLabelsColumn); 
@@ -564,12 +561,11 @@ class AttacksPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, models, attacksStatus }) => ({
-  app, models, attacksStatus,
+const mapPropsToStates = ({ models, attacksStatus }) => ({
+  models, attacksStatus,
 });
 
 const mapDispatchToProps = (dispatch) => ({
-  fetchApp: () => dispatch(requestApp()),
   fetchAllModels: () => dispatch(requestAllModels()),
   fetchAttacksStatus: () => dispatch(requestAttacksStatus()),
   fetchPerformAttack: (modelId, selectedAttack, poisoningRate, targetClass) =>

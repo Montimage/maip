@@ -8,7 +8,6 @@ import { QuestionOutlined, CameraOutlined, InfoCircleOutlined } from '@ant-desig
 import { Bar, Pie } from '@ant-design/plots';
 import { useUserRole } from '../hooks/useUserRole';
 import {
-  requestApp,
   requestAllModels,
   requestRunLime,
   requestXAIStatus,
@@ -40,7 +39,7 @@ class XAILimePage extends Component {
     super(props);
     this.state = {
       modelId: null,
-      label: getLabelsListAppXAI(this.props.app)[1],
+      label: getLabelsListAppXAI()[1],
       sampleId: 5,
       numberSamples: 10,
       maxDisplay: 15,
@@ -135,7 +134,6 @@ class XAILimePage extends Component {
         });
       }
     }
-    this.props.fetchApp();
     this.props.fetchAllModels();
   }
 
@@ -147,27 +145,7 @@ class XAILimePage extends Component {
 
   async componentDidUpdate(prevProps, prevState) {
     const { modelId, label, limeValues, sampleId } = this.state;
-    const { app, xaiStatus } = this.props;
-
-    if (app !== prevProps.app && !isModelIdPresent) {
-      const defaultLabel = isModelIdPresent ?
-                            getLabelsListXAI(modelId)[1] : getLabelsListAppXAI(app)[1];
-      this.setState({
-        modelId: null,
-        label: defaultLabel,
-        sampleId: 5,
-        maxDisplay: 15,
-        positiveChecked: true,
-        negativeChecked: true,
-        maskedFeatures: [],
-        pieData: [],
-        dataTableProbs: [],
-        limeValues: [],
-        isRunning: false,
-        isLabelEnabled: false,
-        predictions: null,
-      });
-    }
+    const { xaiStatus } = this.props;
 
     if (prevState.label !== label && prevState.modelId === modelId) {
       await this.fetchNewValues(modelId, label);
@@ -227,10 +205,9 @@ class XAILimePage extends Component {
 
   // Pay attention to re-render
   shouldComponentUpdate(nextProps, nextState) {
-    const { app, models, xaiStatus } = this.props;
+    const { models, xaiStatus } = this.props;
     const { modelId, label, limeValues, positiveChecked, negativeChecked, maxDisplay, maskedFeatures, assistantLoading, assistantText } = this.state;
     return (
-      app !== nextProps.app ||
       models !== nextProps.models ||
       modelId !== nextState.modelId ||
       label !== nextState.label ||
@@ -354,13 +331,12 @@ class XAILimePage extends Component {
       dataTableProbs,
       predictions,
     } = this.state;
-    const { app, models, } = this.props;
-    console.log(app);
+    const { models, } = this.props;
 
-    const modelsOptions = getFilteredModelsOptions(app, models);
-    const selectFeaturesOptions = getFilteredFeaturesOptions(app);
+    const modelsOptions = getFilteredModelsOptions(models);
+    const selectFeaturesOptions = getFilteredFeaturesOptions();
     const labelsList = isModelIdPresent ?
-                        getLabelsListXAI(modelId) : getLabelsListAppXAI(app);
+                        getLabelsListXAI(modelId) : getLabelsListAppXAI();
     const labelsOptions = labelsList
       .filter(label => label.trim() !== "")  // filter out empty or whitespace-only labels
       .map(label => ({
@@ -489,7 +465,7 @@ class XAILimePage extends Component {
                   if (value) {
                     this.setState({ label: getLabelsListXAI(value)[1] });
                   } else {
-                    this.setState({ label: getLabelsListAppXAI(this.props.app)[1] });
+                    this.setState({ label: getLabelsListAppXAI()[1] });
                   }
                   this.setState({
                     modelId: value,
@@ -704,12 +680,11 @@ class XAILimePage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, models, xaiStatus }) => ({
-  app, models, xaiStatus,
+const mapPropsToStates = ({ models, xaiStatus }) => ({
+  models, xaiStatus,
 });
 
 const mapDispatchToProps = (dispatch) => ({
-  fetchApp: () => dispatch(requestApp()),
   fetchAllModels: () => dispatch(requestAllModels()),
   fetchRunLime: (modelId, sampleId, numberFeatures) =>
     dispatch(requestRunLime({ modelId, sampleId, numberFeatures })),
