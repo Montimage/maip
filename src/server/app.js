@@ -65,6 +65,7 @@ require('./queue/workers');
 const app = express();
 var compression = require('compression');
 var helmet = require('helmet');
+const { rejectUnsafePaths } = require('./utils/safePath');
 
 app.use(compression()); //Compress all routes
 app.use(helmet());
@@ -151,6 +152,8 @@ app.use(expressCspHeader({
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', uptime: process.uptime() });
 });
+
+app.use('/api', rejectUnsafePaths);
 
 app.use('/api/mmt', mmtRouter);
 app.use('/api/pcaps', pcapRouter);

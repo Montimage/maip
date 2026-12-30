@@ -407,12 +407,14 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
   logInfo(`[Worker] Processing rule-based detection job ${job.id} for session ${sessionId}`);
   
   try {
-    const { exec } = require('child_process');
-    const { promisify } = require('util');
-    const execAsync = promisify(exec);
+    const { runFile, formatCommand, normalizeExcludeRules, parseIntInRange } = require('../utils/safeExec');
+
     
     // Resolve input path
-    let inputPath = filePath || path.join(PCAP_PATH, pcapFile);
+    let inputPath = filePath || resolvePcapPath(pcapFile);
+    if (!inputPath) {
+      throw new Error(`PCAP not found: ${pcapFile}`);
+    }
     if (!fs.existsSync(inputPath)) {
       throw new Error(`PCAP not found: ${inputPath}`);
     }
@@ -421,6 +423,10 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
     const SECURITY_OUT_DIR = path.join(__dirname, '../mmt/outputs');
     const outDir = path.join(SECURITY_OUT_DIR, `offline-${sessionId}`);
     fs.mkdirSync(outDir, { recursive: true, mode: 0o777 });
+
+    // mmt_security cannot inspect TCP/UDP in LINUX_SLL captures: convert them to Ethernet first
+    const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConverter');
+    const pcap = await ensureEthernetPcap(inputPath, outDir, '[Worker][pcap-preprocess]');
     
     await job.progress(10);
     
@@ -442,19 +448,30 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
     
     const bin = resolveSecurityBin();
     const args = [];
-    args.push('-t', inputPath);
+    args.push('-t', pcap.path);
     if (verbose) args.push('-v');
-    if (excludeRules) args.push('-x', String(excludeRules));
-    if (cores) args.push('-c', String(cores));
+    const rules = normalizeExcludeRules(excludeRules);
+    const nCores = parseIntInRange(cores, 1, 1024);
+    if (rules === null || nCores === null) {
+      throw new Error('Invalid excludeRules or cores');
+    }
+    if (rules) args.push('-x', rules);
+    if (nCores) args.push('-c', String(nCores));
     args.push('-f', `${outDir}/`);
-    
-    const cmd = `${bin} ${args.map(a => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`;
-    logInfo(`[Worker] Executing rule-based detection: ${cmd}`);
+
+    logInfo(`[Worker] Executing rule-based detection: ${formatCommand(bin, args)}`);
     
     await job.progress(20);
     
     // Execute mmt_security
-    const { stdout, stderr } = await execAsync(cmd);
+    let stdout;
+    let stderr;
+    try {
+      // cwd: mmt_security loads ./rules compiled from mmt-rules/xml
+      ({ stdout, stderr } = await runFile(bin, args, { cwd: require('../utils/ruleManager').WORKSPACE }));
+    } finally {
+      cleanupConvertedPcap(pcap);
+    }
     
     await job.progress(80);
     

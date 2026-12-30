@@ -1,22 +1,24 @@
 const express = require('express');
 const router = express.Router();
-const { connect, StringCodec } = require('nats');
-const readline = require('readline');
-const { spawn, exec } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const {
-  NATS_URL,
-  NATS_USER_INGESTOR,
-  NATS_PASS_INGESTOR,
-  NATS_SUBJECT,
-  USE_SUDO,
-} = process.env;
+const { USE_SUDO } = process.env;
 
-const { LOCAL_NATS_URL, TRAINING_PATH, REPORT_PATH, PCAP_PATH } = require('../constants');
-const { identifyUser } = require('../middleware/userAuth');
+const { PCAP_PATH } = require('../constants');
+const { identifyUser, requireAdmin } = require('../middleware/userAuth');
+const ruleManager = require('../utils/ruleManager');
+
+// Compile rule XMLs in the background at startup
+ruleManager.bootstrap().catch((e) => console.error('[ruleManager] bootstrap error:', e.message));
 const { resolvePcapPath } = require('../utils/pcapResolver');
+const { resolveInside } = require('../utils/safePath');
+const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConverter');
+const {
+  privileged, formatCommand, runFile,
+  isValidIface, normalizeExcludeRules, parseIntInRange,
+} = require('../utils/safeExec');
 // Output folder for mmt_security CSVs
 const SECURITY_OUT_DIR = path.join(__dirname, '../mmt/outputs');
 // Import unified session manager
@@ -25,26 +27,16 @@ const sessionManager = require('../utils/sessionManager');
 const { queueRuleBasedDetection, getJobStatus } = require('../queue/job-queue');
 
 // Default to sudo unless explicitly disabled; use non-interactive to avoid blocking
-const SUDO = USE_SUDO === 'false' ? '' : 'sudo -n ';
+const SUDO_ENABLED = USE_SUDO !== 'false';
+const sudoCmd = (bin, args) => privileged(bin, args, SUDO_ENABLED);
 
-async function getNatsConnection() {
-  const servers = NATS_URL || LOCAL_NATS_URL;
-  const userIngestor = NATS_USER_INGESTOR || undefined;
-  const passIngestor = NATS_PASS_INGESTOR || undefined;
-  const opts = userIngestor && passIngestor
-    ? { servers, user: userIngestor, pass: passIngestor }
-    : { servers };
-  return connect(opts);
-}
-
-function isValidIPv4(ip) {
-  if (typeof ip !== 'string') return false;
-  const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!m) return false;
-  return m.slice(1).every(o => {
-    const n = Number(o);
-    return n >= 0 && n <= 255 && String(n) === String(Number(o));
-  });
+// Validates common mmt_security options; returns { error } or normalized values
+function parseSecurityOptions({ excludeRules, cores }) {
+  const rules = normalizeExcludeRules(excludeRules);
+  if (rules === null) return { error: 'Invalid excludeRules (digits and commas only)' };
+  const c = parseIntInRange(cores, 1, 1024);
+  if (c === null) return { error: 'Invalid cores (1-1024)' };
+  return { excludeRules: rules, cores: c };
 }
 
 // ------------------------------
@@ -158,6 +150,8 @@ function parseSecurityCsvLine(line) {
   const attrMap = new Map(attrs.map(x => [x.k, x.v]));
   const srcIp = attrMap.get('ip.src') || null;
   const dstIp = attrMap.get('ip.dst') || null;
+  // Distinguishing target for HTTP/app rules (probed path or response code)
+  const target = attrMap.get('http.uri') || attrMap.get('http.response') || null;
 
   return {
     probeId: Number(sev),
@@ -168,6 +162,7 @@ function parseSecurityCsvLine(line) {
     description: (desc || '').replace(/"/g, ''),
     srcIp,
     dstIp,
+    target,
     raw: line,
     details,
   };
@@ -208,27 +203,74 @@ function parseRuleVerdictsFromText(text) {
   }
 }
 
-function dedupeAlerts(list) {
-  try {
-    const seen = new Set();
-    const out = [];
-    for (const a of list || []) {
-      const code = a && typeof a.code !== 'undefined' ? String(a.code) : '';
-      const category = String((a && a.category) || '').trim().toLowerCase();
-      const desc = String((a && a.description) || '').trim().toLowerCase();
-      const src = String((a && a.srcIp) || '').trim().toLowerCase();
-      const dst = String((a && a.dstIp) || '').trim().toLowerCase();
-      // Group by stable identity ignoring timestamp and probe
-      const key = [code, category, desc, src, dst].join('|');
-      if (!seen.has(key)) {
-        seen.add(key);
-        out.push(a);
-      }
+const TARGET_CAP = 20; // max distinct targets listed per aggregated alert
+const MAX_SESSION_ALERTS = 200000; // safety cap on raw alerts read per session
+
+/**
+ * Aggregate raw alerts into one entry per signature: (code, category, srcIp, dstIp).
+ * The target (path / response code) is not part of the key, otherwise scans and
+ * brute force would explode into thousands of rows; each entry instead carries
+ * count, firstSeen/lastSeen and a capped list of distinct targets.
+ */
+function aggregateAlerts(list) {
+  const groups = new Map();
+  for (const a of list || []) {
+    if (!a) continue;
+    const key = [
+      typeof a.code !== 'undefined' ? String(a.code) : '',
+      String(a.category || '').trim().toLowerCase(),
+      String(a.srcIp || '').trim().toLowerCase(),
+      String(a.dstIp || '').trim().toLowerCase(),
+    ].join('|');
+    let g = groups.get(key);
+    if (!g) {
+      // Seed from the first alert (keeps a representative raw/details sample)
+      g = {
+        probeId: a.probeId, code: a.code, status: a.status, category: a.category,
+        description: a.description, srcIp: a.srcIp, dstIp: a.dstIp,
+        timestamp: a.timestamp, count: 0, firstSeen: a.timestamp, lastSeen: a.timestamp,
+        targets: [], distinctTargets: 0, raw: a.raw, details: a.details,
+        seenTargets: new Set(),
+      };
+      groups.set(key, g);
     }
-    return out;
-  } catch (_) {
-    return Array.isArray(list) ? list : [];
+    g.count += 1;
+    if (Number.isFinite(a.timestamp)) {
+      if (!Number.isFinite(g.firstSeen) || a.timestamp < g.firstSeen) g.firstSeen = a.timestamp;
+      if (!Number.isFinite(g.lastSeen) || a.timestamp > g.lastSeen) g.lastSeen = a.timestamp;
+    }
+    if (a.target && !g.seenTargets.has(a.target)) {
+      g.seenTargets.add(a.target);
+      if (g.targets.length < TARGET_CAP) g.targets.push(a.target);
+    }
   }
+  return [...groups.values()].map(({ seenTargets, ...g }) => ({ ...g, distinctTargets: seenTargets.size }));
+}
+
+/** Raw alerts from every CSV in a session dir (oldest first), or from a single file. */
+function readSessionAlerts(outputDir, file, limit = MAX_SESSION_ALERTS) {
+  let files = [];
+  if (outputDir && fs.existsSync(outputDir)) {
+    files = fs.readdirSync(outputDir)
+      .filter((f) => f.endsWith('.csv'))
+      .map((f) => ({ full: path.join(outputDir, f), mtime: fs.statSync(path.join(outputDir, f)).mtimeMs }))
+      .sort((a, b) => a.mtime - b.mtime)
+      .map((x) => x.full);
+  }
+  if (files.length === 0 && file) files = [file];
+  // Newest files first so the cap keeps the most recent alerts; no spread (large arrays)
+  let all = [];
+  for (const f of files.reverse()) {
+    all = parseSecurityCsv(f, MAX_SESSION_ALERTS).concat(all);
+    if (all.length >= limit) break;
+  }
+  return all.slice(-limit);
+}
+
+/** Response payload: aggregated signatures by default, individual alerts when raw. */
+function alertsPayload(rawAlerts, raw = false, rawLimit = 500) {
+  const alerts = raw ? rawAlerts.slice(-rawLimit) : aggregateAlerts(rawAlerts);
+  return { count: alerts.length, total: rawAlerts.length, aggregated: !raw, alerts };
 }
 
 router.get('/rule-based/status', async (req, res) => {
@@ -296,19 +338,90 @@ router.get('/rule-based/alerts', async (req, res) => {
       outputDir = secState.outputDir;
     }
     
-    if (!file) return res.send({ ok: true, alerts: [] });
-    const alerts = parseSecurityCsv(file, limit);
-    const uniqueAlerts = dedupeAlerts(alerts);
-    res.send({ ok: true, file, count: uniqueAlerts.length, alerts: uniqueAlerts });
+    // Covers every rotated CSV of the session. ?raw=true returns individual alerts.
+    const raw = req.query.raw === 'true';
+    const rawAlerts = readSessionAlerts(outputDir, file);
+    if (rawAlerts.length === 0) return res.send({ ok: true, count: 0, total: 0, aggregated: !raw, alerts: [] });
+    res.send({ ok: true, file, ...alertsPayload(rawAlerts, raw, limit) });
   } catch (e) {
     res.status(500).send(e.message || 'Failed to read alerts');
   }
 });
 
+// ------------------------------
+// Rule catalog and management
+// ------------------------------
+
+// Rule editing is off unless ENABLE_RULE_EDITING=true (and the caller is an admin)
+function requireRuleEditing(req, res, next) {
+  if (!ruleManager.isEditingEnabled()) return res.status(403).send('Rule editing is disabled on this server');
+  return requireAdmin(req, res, next);
+}
+
+// List available rules (catalog for the selection table)
+router.get('/rule-based/rules', async (req, res) => {
+  try {
+    const refresh = req.query.refresh === 'true';
+    res.json({ ok: true, editingEnabled: ruleManager.isEditingEnabled(), rules: await ruleManager.listRules({ refresh }) });
+  } catch (e) {
+    res.status(500).send(e.message || 'Failed to list rules');
+  }
+});
+
+// Raw XML source of a single rule
+router.get('/rule-based/rules/:id/xml', (req, res) => {
+  const xml = ruleManager.getRuleXml(req.params.id);
+  if (!xml) return res.status(404).send('No XML source for this rule');
+  res.type('application/xml').send(xml);
+});
+
+// Add a user rule: { filename, xml }. Compiled before it is accepted.
+router.post('/rule-based/rules', requireRuleEditing, async (req, res) => {
+  try {
+    const { filename, xml } = req.body || {};
+    if (!filename || !xml) return res.status(400).send('Missing filename or xml');
+    const r = await ruleManager.addRule(filename, xml);
+    if (!r.ok) return res.status(400).send(r.error);
+    res.json({ ok: true, id: r.id, rules: await ruleManager.listRules({ refresh: true }) });
+  } catch (e) {
+    res.status(500).send(e.message || 'Failed to add rule');
+  }
+});
+
+// Edit a user-added rule's XML. Predefined rules are protected.
+router.put('/rule-based/rules/:id', requireRuleEditing, async (req, res) => {
+  try {
+    const { xml } = req.body || {};
+    if (!xml) return res.status(400).send('Missing xml');
+    const r = await ruleManager.updateRule(req.params.id, xml);
+    if (!r.ok) return res.status(400).send(r.error);
+    res.json({ ok: true, id: r.id, rules: await ruleManager.listRules({ refresh: true }) });
+  } catch (e) {
+    res.status(500).send(e.message || 'Failed to update rule');
+  }
+});
+
+// Remove a user-added rule. Predefined rules are protected.
+router.delete('/rule-based/rules/:id', requireRuleEditing, async (req, res) => {
+  try {
+    const r = await ruleManager.deleteRule(req.params.id);
+    if (!r.ok) return res.status(400).send(r.error);
+    res.json({ ok: true, rules: await ruleManager.listRules({ refresh: true }) });
+  } catch (e) {
+    res.status(500).send(e.message || 'Failed to remove rule');
+  }
+});
+
 router.post('/rule-based/online/start', async (req, res) => {
   try {
-    const { iface, intervalSec = 5, verbose = true, excludeRules, cores } = req.body || {};
+    const { iface, intervalSec = 5, verbose = true } = req.body || {};
     if (!iface) return res.status(400).send('Missing iface');
+    if (!isValidIface(iface)) return res.status(400).send('Invalid iface');
+    const interval = parseIntInRange(intervalSec, 0, 86400);
+    if (interval === null) return res.status(400).send('Invalid intervalSec (0-86400)');
+    const opts = parseSecurityOptions(req.body || {});
+    if (opts.error) return res.status(400).send(opts.error);
+    const { excludeRules, cores } = opts;
     
     // Check if online rule-based detection is already running
     if (secState.running && secState.mode === 'online') {
@@ -321,13 +434,9 @@ router.post('/rule-based/online/start', async (req, res) => {
     }
 
     // If sudo is enabled, verify non-interactive sudo works; otherwise return guidance
-    if (SUDO && SUDO.trim().length > 0) {
+    if (SUDO_ENABLED) {
       try {
-        await new Promise((resolve, reject) => {
-          exec(`${SUDO.trim()} -v`, (err) => {
-            if (err) reject(err); else resolve();
-          });
-        });
+        await runFile('sudo', ['-n', '-v']);
       } catch (e) {
         return res.status(403).send(
           'sudo is configured but requires a password. Either set USE_SUDO=false and grant capabilities to mmt_security (setcap cap_net_raw,cap_net_admin+eip), or configure sudoers NOPASSWD for the binary.'
@@ -347,13 +456,14 @@ router.post('/rule-based/online/start', async (req, res) => {
     if (excludeRules) args.push('-x', String(excludeRules));
     if (cores) args.push('-c', String(cores));
     // ensure trailing slash and include rotation interval so files are created under the run folder
-    args.push('-f', `${runDir}/:${Number(intervalSec)}`);
+    args.push('-f', `${runDir}/:${interval === undefined ? 5 : interval}`);
 
-    const cmd = `${SUDO}${bin} ${args.map(a => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`;
+    const [runCmd, runArgs] = sudoCmd(bin, args);
+    const cmd = formatCommand(runCmd, runArgs);
     console.log('[SECURITY][rule-based][online] Executing:', cmd);
 
-    // Spawn via bash so sudo can prompt non-interactively (assume configured). We do not pipe stdin.
-    const child = spawn('bash', ['-lc', cmd], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // No shell: arguments are passed directly to the binary
+    const child = spawn(runCmd, runArgs, { stdio: ['ignore', 'pipe', 'pipe'], cwd: ruleManager.WORKSPACE });
     const verdictMap = new Map();
     let combinedLog = '';
     const parseAndUpdate = (txt) => {
@@ -452,7 +562,9 @@ router.post('/rule-based/online/stop', async (req, res) => {
       process.kill(stoppedPid, 'SIGINT');
     } catch (e) {
       console.warn('[SECURITY] Failed SIGINT by PID, trying pkill');
-      exec(`${SUDO}pkill -f mmt_security || ${SUDO}pkill -f mmt-security`, () => {});
+      execFile(...sudoCmd('pkill', ['-f', 'mmt_security']), (err) => {
+        if (err) execFile(...sudoCmd('pkill', ['-f', 'mmt-security']), () => {});
+      });
     }
     // Wait briefly for the process to exit so ruleVerdicts can be finalized
     if (child && typeof child.once === 'function') {
@@ -486,11 +598,16 @@ router.post('/rule-based/online/stop', async (req, res) => {
 
 router.post('/rule-based/offline', async (req, res) => {
   try {
-    const { pcapFile, filePath, verbose = false, excludeRules, cores, useQueue } = req.body || {};
+    const { pcapFile, filePath, verbose = false, useQueue } = req.body || {};
     const userId = req.userId;
+    const opts = parseSecurityOptions(req.body || {});
+    if (opts.error) return res.status(400).send(opts.error);
+    const { excludeRules, cores } = opts;
     let inputPath = null;
     if (filePath) {
-      inputPath = filePath;
+      // Only files under the pcap directory (e.g. online capture slices)
+      inputPath = resolveInside(PCAP_PATH, String(filePath));
+      if (!inputPath) return res.status(400).send('Invalid filePath');
     }
     if (!inputPath && pcapFile) {
       // Use unified resolver: checks user uploads -> samples -> legacy PCAP_PATH
@@ -556,15 +673,13 @@ router.post('/rule-based/offline', async (req, res) => {
           
           // Parse and return alerts
           const file = status.result?.outputFile;
-          const alerts = file ? parseSecurityCsv(file, 2000) : [];
-          const uniqueAlerts = dedupeAlerts(alerts);
+          const rawAlerts = file ? parseSecurityCsv(file, MAX_SESSION_ALERTS) : [];
           
           return res.send({ 
             ok: true, 
             sessionId, 
             file, 
-            count: uniqueAlerts.length, 
-            alerts: uniqueAlerts, 
+            ...alertsPayload(rawAlerts), 
             ruleVerdicts: status.result?.ruleVerdicts || [],
             queued: true,
             jobId: jobId
@@ -591,17 +706,18 @@ router.post('/rule-based/offline', async (req, res) => {
     
     const outDir = path.join(SECURITY_OUT_DIR, `offline-${sessionId}`);
     ensureDir(outDir);
+    // mmt_security cannot inspect TCP/UDP in LINUX_SLL captures: convert them to Ethernet first
+    const pcap = await ensureEthernetPcap(inputPath, outDir, '[SECURITY][pcap-preprocess]');
     const bin = resolveSecurityBin();
 
     const args = [];
-    args.push('-t', inputPath);
+    args.push('-t', pcap.path);
     if (verbose) args.push('-v');
     if (excludeRules) args.push('-x', String(excludeRules));
     if (cores) args.push('-c', String(cores));
     args.push('-f', `${outDir}/`);
 
-    const cmd = `${bin} ${args.map(a => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`;
-    console.log('[SECURITY][rule-based][offline] Executing:', cmd);
+    console.log('[SECURITY][rule-based][offline] Executing:', formatCommand(bin, args));
 
     // Create session in session manager
     sessionManager.createSession('attacks', sessionId, 'offline', {
@@ -613,7 +729,8 @@ router.post('/rule-based/offline', async (req, res) => {
       cores,
     });
 
-    exec(cmd, (error, stdout, stderr) => {
+    execFile(bin, args, { cwd: ruleManager.WORKSPACE, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+      cleanupConvertedPcap(pcap);
       if (error) {
         console.error('mmt_security offline error:', stderr || error.message);
         sessionManager.updateSession('attacks', sessionId, {
@@ -623,381 +740,26 @@ router.post('/rule-based/offline', async (req, res) => {
         return res.status(500).send(stderr || error.message);
       }
       const file = findLatestSecurityCsv(outDir);
-      const alerts = parseSecurityCsv(file, 2000);
-      const uniqueAlerts = dedupeAlerts(alerts);
+      const payload = alertsPayload(parseSecurityCsv(file, MAX_SESSION_ALERTS));
       const ruleVerdicts = parseRuleVerdictsFromText(`${stdout}\n${stderr}`);
       
       sessionManager.updateSession('attacks', sessionId, {
         isRunning: false,
         outputFile: file,
         ruleVerdicts,
-        alertCount: uniqueAlerts.length
+        alertCount: payload.count
       });
       
       res.send({ 
         ok: true, 
         sessionId, 
         file, 
-        count: uniqueAlerts.length, 
-        alerts: uniqueAlerts, 
+        ...payload, 
         ruleVerdicts 
       });
     });
   } catch (e) {
     res.status(500).send(e.message || 'Failed to run offline rule-based detection');
-  }
-});
-
-router.post('/block-ip', async (req, res) => {
-  try {
-    const { ip, direction } = req.body || {};
-    if (!isValidIPv4(ip)) {
-      return res.status(400).send('Invalid IPv4 address');
-    }
-
-    const cmds = [];
-    const quotedIp = ip.replace(/"/g, '');
-    if (!direction || direction === 'in' || direction === 'both') {
-      cmds.push(`${SUDO}iptables -I INPUT -s ${quotedIp} -j DROP`);
-    }
-    if (!direction || direction === 'out' || direction === 'both') {
-      cmds.push(`${SUDO}iptables -I OUTPUT -d ${quotedIp} -j DROP`);
-    }
-
-    const fullCmd = cmds.join(' && ');
-    console.log('[SECURITY] Executing:', fullCmd);
-    exec(fullCmd, (error, stdout, stderr) => {
-      if (error) {
-        console.error('iptables error:', stderr || error.message);
-        return res.status(500).send(stderr || error.message);
-      }
-      res.send({ ok: true, command: fullCmd, stdout });
-    });
-  } catch (e) {
-    console.error('block-ip error:', e);
-    res.status(500).send(e.message || 'block-ip failed');
-  }
-});
-
-// Stream extracted flows (features CSV) to NATS in chunks
-// Body: { sessionId?: string, reportId?: string, fileName: string, chunkLines?: number, subject?: string }
-router.post('/nats-publish/flows', async (req, res) => {
-  try {
-    const { sessionId, reportId, fileName, chunkLines = 1000, subject } = req.body || {};
-    if (!fileName) return res.status(400).send('Missing fileName');
-    const baseDir = reportId ? path.join(REPORT_PATH, reportId) : (sessionId ? path.join(REPORT_PATH, `report-${sessionId}`) : null);
-    if (!baseDir) return res.status(400).send('Missing sessionId or reportId');
-    let filePath = path.join(baseDir, fileName);
-    if (!fs.existsSync(filePath)) {
-      console.warn(`[NATS flows] File not found at expected path: ${filePath}. Attempting fallback search under ${REPORT_PATH}`);
-      // Fallback: recursive search for fileName under REPORT_PATH
-      const stack = [REPORT_PATH];
-      let foundPath = null;
-      while (stack.length) {
-        const dir = stack.pop();
-        let entries = [];
-        try {
-          entries = fs.readdirSync(dir, { withFileTypes: true });
-        } catch (e) {
-          continue;
-        }
-        for (const ent of entries) {
-          const p = path.join(dir, ent.name);
-          if (ent.isDirectory()) {
-            // Only descend a few levels to avoid huge scans
-            if ((p.match(/\//g) || []).length - (REPORT_PATH.match(/\//g) || []).length <= 6) {
-              stack.push(p);
-            }
-          } else if (ent.isFile() && ent.name === fileName) {
-            foundPath = p;
-            break;
-          }
-        }
-        if (foundPath) break;
-      }
-      if (!foundPath) {
-        return res.status(404).send(`Flows CSV file not found. Tried: ${path.join(baseDir, fileName)} and no fallback match under ${REPORT_PATH}`);
-      }
-      console.log(`[NATS flows] Using fallback match for flows file: ${foundPath}`);
-      filePath = foundPath;
-    }
-
-    const nc = await getNatsConnection();
-    const sc = StringCodec();
-    const subj = (process.env.NATS_SUBJECT && process.env.NATS_SUBJECT.trim()) || subject;
-    if (!subj) {
-      await nc.close();
-      return res.status(400).send('Missing NATS subject (set NATS_SUBJECT env or pass subject)');
-    }
-
-    let published = 0;
-    let headerLine = null;
-    let buffer = [];
-    let seq = 0;
-    let headerSent = false;
-
-    const publishChunk = async (lines) => {
-      if (!lines || lines.length === 0) return;
-      const includeHeader = !headerSent && !!headerLine;
-      const columns = includeHeader ? headerLine.split(',').map(s => String(s).trim()) : undefined;
-      const payload = {
-        type: 'flows',
-        reportId: reportId || (sessionId ? `report-${sessionId}` : undefined),
-        sessionId,
-        fileName,
-        seq,
-        hasHeader: includeHeader,
-        header: includeHeader ? headerLine : undefined,
-        columns,
-        lines,
-      };
-      const data = JSON.stringify(payload);
-      await nc.publish(subj, sc.encode(data));
-      published += 1;
-      seq += 1;
-      if (includeHeader) headerSent = true;
-    };
-
-    const rl = readline.createInterface({ input: fs.createReadStream(filePath), crlfDelay: Infinity });
-    let lineIndex = 0;
-    for await (const line of rl) {
-      if (lineIndex === 0) {
-        headerLine = line;
-      } else {
-        buffer.push(line);
-        if (buffer.length >= Number(chunkLines)) {
-          await publishChunk(buffer);
-          buffer = [];
-        }
-      }
-      lineIndex += 1;
-    }
-    if (buffer.length > 0) {
-      await publishChunk(buffer);
-    }
-    await nc.flush();
-    await nc.close();
-    res.send({ ok: true, published, chunks: published, fileName });
-  } catch (e) {
-    console.error('NATS flows publish error:', e);
-    res.status(500).send(e.message || 'NATS flows publish failed');
-  }
-});
-
-// Stream a model dataset to NATS in chunks to avoid large HTTP payloads
-// Body: { modelId: string, datasetType: 'train'|'test', chunkLines?: number, subject?: string }
-router.post('/nats-publish/dataset', async (req, res) => {
-  try {
-    const { modelId, datasetType = 'train', chunkLines = 500, subject } = req.body || {};
-    if (!modelId || !datasetType) return res.status(400).send('Missing modelId or datasetType');
-
-    const datasetName = `${String(datasetType).charAt(0).toUpperCase() + String(datasetType).slice(1)}_samples.csv`;
-    const datasetFilePath = path.join(TRAINING_PATH, modelId.replace('.h5', ''), 'datasets', datasetName);
-    if (!fs.existsSync(datasetFilePath)) {
-      return res.status(404).send(`Dataset file not found: ${datasetFilePath}`);
-    }
-
-    const nc = await getNatsConnection();
-    const sc = StringCodec();
-    const subj = (process.env.NATS_SUBJECT && process.env.NATS_SUBJECT.trim()) || subject;
-    if (!subj) {
-      await nc.close();
-      return res.status(400).send('Missing NATS subject (set NATS_SUBJECT env or pass subject)');
-    }
-
-    let published = 0;
-    let headerLine = null;
-    let buffer = [];
-    let seq = 0;
-    let headerSent = false;
-
-    const publishChunk = async (lines) => {
-      if (!lines || lines.length === 0) return;
-      const includeHeader = !headerSent && !!headerLine;
-      const columns = includeHeader ? headerLine.split(',').map(s => String(s).trim()) : undefined;
-      const payload = {
-        type: 'dataset',
-        modelId,
-        datasetType,
-        seq,
-        hasHeader: includeHeader,
-        header: includeHeader ? headerLine : undefined,
-        columns,
-        lines,
-      };
-      const data = JSON.stringify(payload);
-      await nc.publish(subj, sc.encode(data));
-      published += 1;
-      seq += 1;
-      if (includeHeader) headerSent = true;
-    };
-
-    const rl = readline.createInterface({ input: fs.createReadStream(datasetFilePath), crlfDelay: Infinity });
-    let lineIndex = 0;
-    for await (const line of rl) {
-      if (lineIndex === 0) {
-        headerLine = line;
-      } else {
-        buffer.push(line);
-        if (buffer.length >= Number(chunkLines)) {
-          await publishChunk(buffer);
-          buffer = [];
-        }
-      }
-      lineIndex += 1;
-    }
-    if (buffer.length > 0) {
-      await publishChunk(buffer);
-    }
-    await nc.flush();
-    await nc.close();
-    res.send({ ok: true, published, chunks: published, modelId, datasetType });
-  } catch (e) {
-    console.error('NATS dataset publish error:', e);
-    res.status(500).send(e.message || 'NATS dataset publish failed');
-  }
-});
-
-router.post('/block-port', async (req, res) => {
-  try {
-    const { port, protocol = 'tcp' } = req.body || {};
-    const p = Number(port);
-    if (!p || p < 1 || p > 65535) return res.status(400).send('Invalid port');
-    const proto = ['tcp', 'udp'].includes(String(protocol).toLowerCase()) ? String(protocol).toLowerCase() : 'tcp';
-    const cmd = `${SUDO}iptables -I INPUT -p ${proto} --dport ${p} -j DROP && ${SUDO}iptables -I OUTPUT -p ${proto} --sport ${p} -j DROP`;
-    console.log('[SECURITY] Executing:', cmd);
-    exec(cmd, (error, stdout, stderr) => {
-      if (error) {
-        console.error('iptables error:', stderr || error.message);
-        return res.status(500).send(stderr || error.message);
-      }
-      res.send({ ok: true, command: cmd, stdout });
-    });
-  } catch (e) {
-    console.error('block-port error:', e);
-    res.status(500).send(e.message || 'block-port failed');
-  }
-});
-
-router.post('/block-ip-port', async (req, res) => {
-  try {
-    const { ip, port, protocol = 'tcp' } = req.body || {};
-    const p = Number(port);
-    if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
-    if (!p || p < 1 || p > 65535) return res.status(400).send('Invalid port');
-    const proto = ['tcp', 'udp'].includes(String(protocol).toLowerCase()) ? String(protocol).toLowerCase() : 'tcp';
-    const qip = ip.replace(/"/g, '');
-    const cmd = `${SUDO}iptables -I INPUT -s ${qip} -p ${proto} --dport ${p} -j DROP && ${SUDO}iptables -I OUTPUT -d ${qip} -p ${proto} --sport ${p} -j DROP`;
-    console.log('[SECURITY] Executing:', cmd);
-    exec(cmd, (error, stdout, stderr) => {
-      if (error) {
-        console.error('iptables error:', stderr || error.message);
-        return res.status(500).send(stderr || error.message);
-      }
-      res.send({ ok: true, command: cmd, stdout });
-    });
-  } catch (e) {
-    console.error('block-ip-port error:', e);
-    res.status(500).send(e.message || 'block-ip-port failed');
-  }
-});
-
-router.post('/drop-session', async (req, res) => {
-  try {
-    const { ip } = req.body || {};
-    if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
-    const cmd = `${SUDO}iptables -I INPUT -s ${ip} -j DROP && ${SUDO}iptables -I OUTPUT -d ${ip} -j DROP`;
-    console.log('[SECURITY] Executing:', cmd);
-    exec(cmd, (error, stdout, stderr) => {
-      if (error) {
-        console.error('iptables error:', stderr || error.message);
-        return res.status(500).send(stderr || error.message);
-      }
-      res.send({ ok: true, command: cmd, stdout });
-    });
-  } catch (e) {
-    res.status(500).send(e.message || 'drop-session failed');
-  }
-});
-
-router.post('/rate-limit', async (req, res) => {
-  try {
-    const { ip, port, protocol = 'tcp', limit = '5/sec', burst = 10, direction = 'in' } = req.body || {};
-    if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
-    const p = Number(port);
-    if (!p || p < 1 || p > 65535) return res.status(400).send('Invalid port');
-    const proto = ['tcp', 'udp'].includes(String(protocol).toLowerCase()) ? String(protocol).toLowerCase() : 'tcp';
-
-    const rules = [];
-    if (direction === 'in' || direction === 'both') {
-      rules.push(`${SUDO}iptables -I INPUT -s ${ip} -p ${proto} --dport ${p} -m limit --limit ${limit} --limit-burst ${burst} -j ACCEPT`);
-      rules.push(`${SUDO}iptables -I INPUT -s ${ip} -p ${proto} --dport ${p} -j DROP`);
-    }
-    if (direction === 'out' || direction === 'both') {
-      rules.push(`${SUDO}iptables -I OUTPUT -d ${ip} -p ${proto} --sport ${p} -m limit --limit ${limit} --limit-burst ${burst} -j ACCEPT`);
-      rules.push(`${SUDO}iptables -I OUTPUT -d ${ip} -p ${proto} --sport ${p} -j DROP`);
-    }
-    const cmd = rules.join(' && ');
-    console.log('[SECURITY] Executing:', cmd);
-    exec(cmd, (error, stdout, stderr) => {
-      if (error) {
-        console.error('iptables error:', stderr || error.message);
-        return res.status(500).send(stderr || error.message);
-      }
-      res.send({ ok: true, command: cmd, stdout });
-    });
-  } catch (e) {
-    res.status(500).send(e.message || 'rate-limit failed');
-  }
-});
-
-router.post('/nats-publish', async (req, res) => {
-  try {
-    const { subject, payload } = req.body || {};
-    if (!payload) {
-      return res.status(400).send('Missing payload');
-    }
-    const nc = await getNatsConnection();
-    const sc = StringCodec();
-    const subj = (NATS_SUBJECT && NATS_SUBJECT.trim()) || subject;
-    const data = typeof payload === 'string' ? payload : JSON.stringify(payload);
-    await nc.publish(subj, sc.encode(data));
-    await nc.flush();
-    await nc.close();
-    res.send({ ok: true, subject: subj });
-  } catch (e) {
-    console.error('NATS publish error:', e);
-    res.status(500).send(e.message || 'NATS publish failed');
-  }
-});
-
-// Bulk publish to NATS: accepts an array of payloads and publishes them using a single connection
-router.post('/nats-publish/bulk', async (req, res) => {
-  try {
-    const { subject, payloads } = req.body || {};
-    if (!Array.isArray(payloads) || payloads.length === 0) {
-      return res.status(400).send('Missing payloads');
-    }
-    const nc = await getNatsConnection();
-    const sc = StringCodec();
-    const subj = (NATS_SUBJECT && NATS_SUBJECT.trim()) || subject;
-    let ok = 0, fail = 0;
-    for (const payload of payloads) {
-      try {
-        const data = typeof payload === 'string' ? payload : JSON.stringify(payload);
-        await nc.publish(subj, sc.encode(data));
-        ok += 1;
-      } catch (e) {
-        console.error('NATS publish error (bulk item):', e.message || e);
-        fail += 1;
-      }
-    }
-    await nc.flush();
-    await nc.close();
-    res.send({ ok: true, subject: subj, published: ok, failed: fail });
-  } catch (e) {
-    console.error('NATS bulk publish error:', e);
-    res.status(500).send(e.message || 'NATS bulk publish failed');
   }
 });
 

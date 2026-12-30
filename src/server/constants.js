@@ -21,7 +21,6 @@ const PYTHON_CMD = `python3`;
 
 const OUTPUT_DIRS = [TRAINING_PATH, PREDICTION_PATH, XAI_PATH, ATTACKS_PATH];
 
-const LOCAL_NATS_URL = 'nats://localhost:4222';
 
 // Label constants for XAI and predictions
 const AD_OUTPUT_LABELS = ["Normal traffic", "Malware traffic"];
@@ -46,7 +45,6 @@ module.exports = {
   DATASETS_PATH,
   PCAP_EXTENSIONS,
   OUTPUT_DIRS,
-  LOCAL_NATS_URL,
   AD_OUTPUT_LABELS,
   AD_OUTPUT_LABELS_SHORT,
 };

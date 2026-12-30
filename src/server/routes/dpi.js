@@ -460,8 +460,9 @@ function calculateTrafficStatistics(hierarchy, trafficTimeSeries, isOnlineMode =
   if (trafficTimeSeries && trafficTimeSeries.length > 0) {
     const timestamps = trafficTimeSeries.map(t => t.timestamp).filter(t => t && !isNaN(t));
     if (timestamps.length > 0) {
-      const currentStartTime = Math.min(...timestamps);
-      const currentEndTime = Math.max(...timestamps);
+      // reduce instead of spread: spreading large arrays overflows the call stack
+      const currentStartTime = timestamps.reduce((a, b) => (b < a ? b : a), Infinity);
+      const currentEndTime = timestamps.reduce((a, b) => (b > a ? b : a), -Infinity);
       
       if (isOnlineMode && dpiState.cumulativeStatistics) {
         // Keep the earliest start time and latest end time
@@ -626,8 +627,8 @@ function aggregateTrafficData(trafficTimeSeries, windowSize = 1, isOnlineMode = 
   // Create continuous timeline: fill ALL time windows from first to last packet
   // This eliminates white gaps in the chart
   const times = Object.values(aggregated).map(e => e.time);
-  const minTime = Math.min(...times);
-  const maxTime = Math.max(...times);
+  const minTime = times.reduce((a, b) => (b < a ? b : a), Infinity);
+  const maxTime = times.reduce((a, b) => (b > a ? b : a), -Infinity);
   
   console.log(`[DPI Aggregate] Creating continuous timeline from ${new Date(minTime * 1000).toISOString()} to ${new Date(maxTime * 1000).toISOString()}`);
   

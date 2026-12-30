@@ -1,12 +1,12 @@
 const express = require('express');
 const router = express.Router();
-const { spawn, exec } = require('child_process');
+const os = require('os');
+const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { PCAP_PATH } = require('../constants');
 
-const { USE_SUDO } = process.env;
-const SUDO = USE_SUDO === 'false' ? '' : 'sudo ';
+const { privileged, formatCommand, isValidIface, parseIntInRange } = require('../utils/safeExec');
 
 let captureState = {
   pid: null,
@@ -91,6 +91,19 @@ router.get('/files', (req, res) => {
 router.post('/start', (req, res) => {
   const { iface, windowSec = 10, totalDurationSec = null, filter } = req.body || {};
   if (!iface) return res.status(400).send('Missing iface');
+  if (!isValidIface(iface) || !Object.keys(os.networkInterfaces()).includes(iface)) {
+    return res.status(400).send('Invalid iface');
+  }
+  const win = parseIntInRange(windowSec, 1, 86400);
+  if (!win) return res.status(400).send('Invalid windowSec (1-86400)');
+  if (totalDurationSec !== null && totalDurationSec !== undefined && totalDurationSec !== '' && parseIntInRange(totalDurationSec, 1, 7 * 86400) === null) {
+    return res.status(400).send('Invalid totalDurationSec');
+  }
+  // BPF filter is passed as a single argument; it must not look like an option
+  const bpf = filter ? String(filter).trim() : '';
+  if (bpf.length > 1024 || bpf.startsWith('-') || /[\0\r\n]/.test(bpf)) {
+    return res.status(400).send('Invalid filter');
+  }
   if (isRunning()) return res.status(409).send('Capture already running');
 
   // Ensure base PCAP_PATH exists
@@ -109,23 +122,22 @@ router.post('/start', (req, res) => {
 
   const outPattern = path.join(sessionDir, `${FILE_PREFIX}%s.pcap`);
 
-  // Build tcpdump command
-  let tcpdumpCmd = `sudo tcpdump -i ${iface} -nn -G ${Number(windowSec)} -w ${outPattern} -U`;
-  if (filter && String(filter).trim().length > 0) {
-      tcpdumpCmd += ` ${String(filter)}`;
-  }
+  // Build tcpdump command (no shell)
+  const tcpdumpArgs = ['-i', iface, '-nn', '-G', String(win), '-w', outPattern, '-U'];
+  if (bpf) tcpdumpArgs.push(bpf);
+  const [runCmd, runArgs] = privileged('tcpdump', tcpdumpArgs);
+  const tcpdumpCmd = formatCommand(runCmd, runArgs);
 
   console.log('[ONLINE] Executing:', tcpdumpCmd);
 
-  // Spawn bash so 'exec' replaces the shell → we get tcpdump's actual PID
-  const child = spawn('bash', ['-lc', `exec ${tcpdumpCmd}`], {
+  const child = spawn(runCmd, runArgs, {
       stdio: ['ignore', 'pipe', 'pipe']
   });
 
   captureState = {
       pid: child.pid,
       iface,
-      windowSec: Number(windowSec),
+      windowSec: win,
       startedAt: new Date().toISOString(),
       cmd: tcpdumpCmd,
       totalDurationSec: totalDurationSec ? Number(totalDurationSec) : null,
@@ -154,10 +166,10 @@ router.post('/start', (req, res) => {
           if (!isRunning()) return;
           console.log('[ONLINE] Auto-stopping tcpdump after totalDurationSec...');
           // use sudo pkill instead of process.kill to avoid EPERM
-          exec(`sudo pkill -SIGINT -P ${child.pid}`, (err) => {
+          execFile(...privileged('pkill', ['-SIGINT', '-P', String(child.pid)]), (err) => {
               if (err) {
                   console.warn('[ONLINE] pkill -P failed, trying pkill -f fallback');
-                  exec(`sudo pkill -SIGINT -f "${sessionDir}"`, () => {});
+                  execFile(...privileged('pkill', ['-SIGINT', '-f', sessionDir]), () => {});
               }
           });
       }, Number(totalDurationSec) * 1000);
@@ -167,7 +179,7 @@ router.post('/start', (req, res) => {
       ok: true,
       pid: child.pid,
       iface,
-      windowSec: Number(windowSec),
+      windowSec: win,
       totalDurationSec: captureState.totalDurationSec,
       sessionDir,
       outputSessionId: captureState.outputSessionId,
@@ -190,8 +202,10 @@ router.post('/stop', (req, res) => {
     // fallback: kill any tcpdump writing in this session dir
     try {
       const sessionDir = captureState.sessionDir;
-      const { execSync } = require('child_process');
-      execSync(`sudo pkill -f "${sessionDir}" || true`);
+      const { execFileSync } = require('child_process');
+      try {
+        execFileSync(...privileged('pkill', ['-f', sessionDir]));
+      } catch (e) { /* no matching process */ }
       console.log('[ONLINE] Fallback pkill executed');
     } catch (err) {
       console.warn('[ONLINE] Fallback pkill failed:', err.message);

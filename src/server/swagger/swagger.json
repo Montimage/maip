@@ -51,7 +51,7 @@
     "description" : "Access to the log of MMT Tools"
   }, {
     "name" : "security",
-    "description" : "API relates to security operations including rule-based detection, IP blocking, and NATS messaging"
+    "description" : "API relates to security operations including rule-based detection"
   }, {
     "name" : "models",
     "description" : "API relates to the model and the building model process"
@@ -2472,7 +2472,7 @@
       "get" : {
         "tags" : [ "security" ],
         "summary" : "Get rule-based alerts",
-        "description" : "Get security alerts from rule-based detection",
+        "description" : "Get security alerts from rule-based detection. By default alerts are aggregated by signature (rule code + category + srcIp + dstIp); each entry has count, firstSeen, lastSeen, targets (distinct probed paths / response codes, capped at 20) and distinctTargets. Use raw=true for individual alerts.",
         "operationId" : "getRuleBasedAlerts",
         "parameters" : [ {
           "name" : "sessionId",
@@ -2483,13 +2483,21 @@
         }, {
           "name" : "limit",
           "in" : "query",
+          "description" : "Max individual alerts returned when raw=true (most recent). Default 500.",
           "schema" : {
             "type" : "number"
+          }
+        }, {
+          "name" : "raw",
+          "in" : "query",
+          "description" : "If true, return individual alerts instead of aggregated signatures.",
+          "schema" : {
+            "type" : "boolean"
           }
         } ],
         "responses" : {
           "200" : {
-            "description" : "Successful operation"
+            "description" : "{ ok, file, total (raw alert count), count (entries returned), aggregated, alerts: [...] }"
           }
         }
       }
@@ -2562,84 +2570,6 @@
         "responses" : {
           "200" : {
             "description" : "Analysis complete"
-          }
-        }
-      }
-    },
-    "/security/block-ip" : {
-      "post" : {
-        "tags" : [ "security" ],
-        "summary" : "Block IP address",
-        "description" : "Block traffic from/to IP address using iptables",
-        "operationId" : "blockIP",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "ip" : {"type" : "string"},
-                  "direction" : {"type" : "string", "enum" : ["in", "out", "both"]}
-                }
-              }
-            }
-          }
-        },
-        "responses" : {
-          "200" : {
-            "description" : "IP blocked successfully"
-          }
-        }
-      }
-    },
-    "/security/block-port" : {
-      "post" : {
-        "tags" : [ "security" ],
-        "summary" : "Block port",
-        "description" : "Block traffic on specific port using iptables",
-        "operationId" : "blockPort",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "port" : {"type" : "number"},
-                  "protocol" : {"type" : "string"}
-                }
-              }
-            }
-          }
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Port blocked successfully"
-          }
-        }
-      }
-    },
-    "/security/nats-publish" : {
-      "post" : {
-        "tags" : [ "security" ],
-        "summary" : "Publish message to NATS",
-        "description" : "Publish a message to NATS message broker",
-        "operationId" : "publishNATS",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "subject" : {"type" : "string"},
-                  "payload" : {"type" : "object"}
-                }
-              }
-            }
-          }
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Message published"
           }
         }
       }

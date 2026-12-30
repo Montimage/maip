@@ -84,25 +84,13 @@ export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns =
       <Menu onClick={({ key }) => onAction && onAction(key, record)}>
         <Menu.Item key="explain-shap">Explain (XAI SHAP)</Menu.Item>
         <Menu.Item key="explain-lime">Explain (XAI LIME)</Menu.Item>
-        <Menu.Divider />
-        <Menu.Item key="block-src-ip">Block source IP</Menu.Item>
-        <Menu.Item key="block-dst-ip">Block destination IP</Menu.Item>
-        <Menu.Divider />
-        <Menu.Item key="block-dst-port">Block destination port</Menu.Item>
-        <Menu.Item key="block-ip-port-src">Block srcIP:dstPort/tcp</Menu.Item>
-        <Menu.Item key="block-ip-port-dst">Block dstIP:dstPort/tcp</Menu.Item>
-        <Menu.Divider />
-        <Menu.Item key="drop-session">Drop session</Menu.Item>
-        <Menu.Item key="rate-limit-src">Rate-limit source</Menu.Item>
-        <Menu.Divider />
-        <Menu.Item key="send-nats">Send flow to NATS</Menu.Item>
       </Menu>
     );
   };
 
   const mitigationColumns = [
     {
-      title: 'Mitigation',
+      title: 'Actions',
       key: 'mitigation',
       width: 120,
       fixed: 'right',

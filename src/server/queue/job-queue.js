@@ -13,6 +13,11 @@ const REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6379';
 
 // Create queues for different job types
 const featureQueue = new Queue('feature-extraction', REDIS_URL, {
+  settings: {
+    lockDuration: 20 * 60 * 1000, // large PCAPs can take several minutes
+    stalledInterval: 10 * 60 * 1000,
+    maxStalledCount: 2
+  },
   defaultJobOptions: {
     attempts: 3,
     backoff: {
@@ -45,6 +50,12 @@ const ruleBasedQueue = new Queue('rule-based-detection', REDIS_URL, {
     },
     removeOnComplete: 100,
     removeOnFail: 50
+  },
+  // Large pcaps (plus SLL conversion) can take several minutes
+  settings: {
+    lockDuration: 10 * 60 * 1000,
+    stalledInterval: 5 * 60 * 1000,
+    maxStalledCount: 2
   }
 });
 
@@ -108,7 +119,7 @@ const CONCURRENCY = {
 const queueFeatureExtraction = async (data) => {
   const job = await featureQueue.add('extract', data, {
     priority: data.priority || 5,
-    timeout: 5 * 60 * 1000 // 5 minutes timeout
+    timeout: 20 * 60 * 1000 // 20 minutes timeout for large PCAP files
   });
   
   // Get position - handle both Bull v3 and v4 API
@@ -158,7 +169,7 @@ const queuePrediction = async (data) => {
 const queueRuleBasedDetection = async (data) => {
   const job = await ruleBasedQueue.add('detect', data, {
     priority: data.priority || 5,
-    timeout: 5 * 60 * 1000 // 5 minutes timeout
+    timeout: 10 * 60 * 1000 // 10 minutes for large pcaps
   });
   
   // Get position - handle both Bull v3 and v4 API

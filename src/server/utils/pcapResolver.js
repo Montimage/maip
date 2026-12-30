@@ -10,6 +10,7 @@ const {
   PCAP_SAMPLES_PATH,
   PCAP_UPLOADS_PATH,
 } = require('../constants');
+const { isSafeName } = require('./safePath');
 
 /**
  * Resolve pcap file path
@@ -20,8 +21,11 @@ const {
  * @returns {string|null} - Full path to pcap file, or null if not found
  */
 function resolvePcapPath(pcapFileName, userId = null) {
-  if (!pcapFileName) {
+  if (!isSafeName(pcapFileName)) {
     return null;
+  }
+  if (userId && !isSafeName(String(userId))) {
+    userId = null;
   }
 
   // Priority 1: User-specific uploads (if userId provided)
@@ -55,8 +59,11 @@ function resolvePcapPath(pcapFileName, userId = null) {
  * @returns {object|null} - { path: string, type: 'user'|'sample'|'legacy', exists: boolean }
  */
 function resolvePcapInfo(pcapFileName, userId = null) {
-  if (!pcapFileName) {
+  if (!isSafeName(pcapFileName)) {
     return null;
+  }
+  if (userId && !isSafeName(String(userId))) {
+    userId = null;
   }
 
   // Check user uploads

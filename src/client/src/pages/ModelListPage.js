@@ -4,7 +4,7 @@ import { Modal, Tooltip, Typography, Table, Space, Button, Select, notification,
 import LayoutPage from "./LayoutPage";
 import { useUserRole } from '../hooks/useUserRole';
 import {
-  FolderViewOutlined, DownloadOutlined, DeleteOutlined, SendOutlined,
+  FolderViewOutlined, DownloadOutlined, DeleteOutlined,
   LineChartOutlined, SolutionOutlined, BugOutlined, ExperimentOutlined,
   HourglassOutlined, RestOutlined, CopyOutlined, EditOutlined, LockOutlined
 } from '@ant-design/icons';
@@ -22,7 +22,6 @@ import {
   getFilteredModels,
   convertBuildConfigStrToJson
 } from "../utils";
-import { SERVER_URL } from "../constants";
 import moment from "moment";
 const { Option, OptGroup } = Select;
 
@@ -267,28 +266,6 @@ class ModelListPage extends Component {
                 onClick={() => downloadDatasets(model.modelId, "train")}
               >Download</Button>
             </div>
-            <Button 
-              size="small" 
-              icon={<SendOutlined />}
-              onClick={async () => {
-                try {
-                  const res = await fetch(`${SERVER_URL}/api/security/nats-publish/dataset`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ modelId: model.modelId, datasetType: 'train', chunkLines: 1000 }),
-                  });
-                  if (!res.ok) throw new Error(await res.text());
-                  const data = await res.json();
-                  notification.success({ message: 'Sent training dataset to NATS', description: `Published in ${data.chunks} chunk(s)`, placement: 'topRight' });
-                } catch (e) {
-                  notification.error({ message: 'Failed to send training dataset to NATS', description: e.message || String(e), placement: 'topRight' });
-                }
-              }}
-              disabled={!this.props.isAdmin}
-              style={{ width: 'fit-content' }}
-            >
-              Send to NATS
-            </Button>
           </div>
         ),
       },
@@ -306,28 +283,6 @@ class ModelListPage extends Component {
                 onClick={() => downloadDatasets(model.modelId, "test")}
               >Download</Button>
             </div>
-            <Button 
-              size="small" 
-              icon={<SendOutlined />}
-              onClick={async () => {
-                try {
-                  const res = await fetch(`${SERVER_URL}/api/security/nats-publish/dataset`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ modelId: model.modelId, datasetType: 'test', chunkLines: 1000 }),
-                  });
-                  if (!res.ok) throw new Error(await res.text());
-                  const data = await res.json();
-                  notification.success({ message: 'Sent testing dataset to NATS', description: `Published in ${data.chunks} chunk(s)`, placement: 'topRight' });
-                } catch (e) {
-                  notification.error({ message: 'Failed to send testing dataset to NATS', description: e.message || String(e), placement: 'topRight' });
-                }
-              }}
-              disabled={!this.props.isAdmin}
-              style={{ width: 'fit-content' }}
-            >
-              Send to NATS
-            </Button>
           </div>
         ),
       },

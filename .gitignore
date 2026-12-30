@@ -18,3 +18,8 @@ src/server/deep-learning/predictions/*
 !src/server/deep-learning/predictions/.gitkeep
 src/server/mmt/pcaps/*
 src/server/data/
+__pycache__/
+# Compiled security rules (generated from mmt-rules/xml at startup) and user-added rule ids
+src/server/mmt-rules/rules/
+src/server/mmt-rules/rules.building/
+src/server/mmt-rules/user-rules.json

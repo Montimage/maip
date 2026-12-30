@@ -342,26 +342,6 @@ class FeatureExtractionPage extends Component {
     URL.revokeObjectURL(url);
   }
 
-  sendFeaturesToNatsStreaming = async () => {
-    const { featuresFileName, featuresSessionId } = this.state;
-    if (!featuresFileName || !featuresSessionId) {
-      message.warning('No extracted features to send');
-      return;
-    }
-    try {
-      const res = await fetch(`${SERVER_URL}/api/security/nats-publish/flows`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: featuresSessionId, fileName: featuresFileName, chunkLines: 1000 }),
-      });
-      if (!res.ok) throw new Error(await res.text());
-      const data = await res.json();
-      notification.success({ message: 'Sent flows to NATS', description: `Published in ${data.chunks} chunk(s)`, placement: 'topRight' });
-    } catch (e) {
-      notification.error({ message: 'Failed to stream features to NATS', description: e.message || String(e), placement: 'topRight' });
-    }
-  }
-
   handleUploadChange = (info) => {
     const { status, response, name, error } = info.file;
     if (status === 'uploading') {
@@ -719,14 +699,6 @@ class FeatureExtractionPage extends Component {
               <Tooltip title="Download extracted features CSV">
                 <Button icon={<DownloadOutlined />} disabled={!featuresCsvText} onClick={this.downloadExtractedCsv}>
                   Download Features CSV
-                </Button>
-              </Tooltip>
-              <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : "Stream all flows to NATS in chunks"}>
-                <Button 
-                  icon={!this.props.userRole?.isAdmin ? <LockOutlined /> : <SendOutlined />} 
-                  disabled={!this.state.featuresFileName || !this.state.featuresSessionId || !this.props.userRole?.isAdmin}
-                  onClick={this.sendFeaturesToNatsStreaming}>
-                  Send all to NATS
                 </Button>
               </Tooltip>
             </Space>

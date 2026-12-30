@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import LayoutPage from './LayoutPage';
 import { Table, Tooltip, message, notification, Upload, Spin, Button, Form, Select, Menu, Modal, Divider, Card, Row, Col, Statistic, Tag, Space, InputNumber, Alert, Typography } from 'antd';
-import { UploadOutlined, CheckCircleOutlined, WarningOutlined, ClockCircleOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, SendOutlined, UserOutlined, DatabaseOutlined } from "@ant-design/icons";
+import { UploadOutlined, CheckCircleOutlined, WarningOutlined, ClockCircleOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, UserOutlined, DatabaseOutlined } from "@ant-design/icons";
 import { connect } from "react-redux";
 import { useUserRole } from '../hooks/useUserRole';
 import { Pie, RingProgress, Bar } from '@ant-design/plots';
@@ -36,7 +36,6 @@ import {
   getFilteredModelsOptions,
   getLastPath,
 } from "../utils";
-import { handleMitigationAction, handleBulkMitigationAction } from '../utils/mitigation';
 import { buildAttackTable } from '../utils/attacksTable';
 
 let isModelIdPresent = getLastPath() !== "offline" && getLastPath() !== "online" && getLastPath() !== "predict";
@@ -161,15 +160,6 @@ class PredictPage extends Component {
       const n = Number(o);
       return n >= 0 && n <= 255 && String(n) === String(Number(o));
     });
-  }
-
-  // Validate port number (1-65535, integer)
-  isValidPort(port) {
-    if (port === null || port === undefined) return false;
-    const portNum = Number(port);
-    if (isNaN(portNum)) return false;
-    // Must be integer between 1 and 65535
-    return portNum >= 1 && portNum <= 65535 && portNum === Math.floor(portNum);
   }
 
   componentDidMount() {
@@ -548,10 +538,6 @@ class PredictPage extends Component {
                         csvString: attackCsv,
                         onAction: (key, record) => this.onMitigationAction(key, record),
                         buildMenu: (record, onAction) => {
-                          const { srcIp, dstIp, dport } = this.computeFlowDetails(record);
-                          const validSrc = this.isValidIPv4(srcIp);
-                          const validDst = this.isValidIPv4(dstIp);
-                          const validPort = this.isValidPort(dport);
                           const { userRole } = this.props;
                           const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
                           return (
@@ -562,30 +548,6 @@ class PredictPage extends Component {
                               </Menu.Item>
                               <Menu.Item key="explain-shap">Explain (XAI SHAP)</Menu.Item>
                               <Menu.Item key="explain-lime">Explain (XAI LIME)</Menu.Item>
-                              <Menu.Divider />
-                              <Menu.Item key="block-src-ip" disabled={!validSrc}>
-                                {`Block source IP${validSrc ? ` ${srcIp}` : ''}`}
-                              </Menu.Item>
-                              <Menu.Item key="block-dst-ip" disabled={!validDst}>
-                                {`Block destination IP${validDst ? ` ${dstIp}` : ''}`}
-                              </Menu.Item>
-                              {validPort && (
-                                <>
-                                  <Menu.Divider />
-                                  <Menu.Item key="block-dst-port">
-                                    {`Block destination port ${dport}/tcp`}
-                                  </Menu.Item>
-                                </>
-                              )}
-                              <Menu.Divider />
-                              <Menu.Item key="drop-session" disabled={!(validSrc || validDst)}>
-                                {`Drop session${validSrc ? ` ${srcIp}` : validDst ? ` ${dstIp}` : ''}`}
-                              </Menu.Item>
-                              <Menu.Divider />
-                              <Menu.Item key="send-nats" disabled={!userRole?.isAdmin}>
-                                Send flow to NATS
-                                {!userRole?.isAdmin && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: '#ff4d4f' }} />}
-                              </Menu.Item>
                             </Menu>
                           );
                         }
@@ -736,13 +698,8 @@ class PredictPage extends Component {
                 csvString: attackCsv,
                 onAction: (key, record) => this.onMitigationAction(key, record),
                 buildMenu: (record, onAction) => {
-                  const { srcIp, dstIp, dport } = this.computeFlowDetails(record);
-                  const validSrc = this.isValidIPv4(srcIp);
-                  const validDst = this.isValidIPv4(dstIp);
-                  const validPort = this.isValidPort(dport);
                   const { userRole } = this.props;
                   const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
-                  const natsDisabled = !userRole?.isAdmin;
                   return (
                     <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                       <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -751,45 +708,6 @@ class PredictPage extends Component {
                       </Menu.Item>
                       <Menu.Item key="explain-shap">Explain (XAI SHAP)</Menu.Item>
                       <Menu.Item key="explain-lime">Explain (XAI LIME)</Menu.Item>
-                      <Menu.Divider />
-                      <Menu.Item key="block-src-ip" disabled={!validSrc}>
-                        {`Block source IP${validSrc ? ` ${srcIp}` : ''}`}
-                      </Menu.Item>
-                      <Menu.Item key="block-dst-ip" disabled={!validDst}>
-                        {`Block destination IP${validDst ? ` ${dstIp}` : ''}`}
-                      </Menu.Item>
-                      {validPort && (
-                        <>
-                          <Menu.Divider />
-                          <Menu.Item key="block-dst-port">
-                            {`Block destination port ${dport}/tcp`}
-                          </Menu.Item>
-                          {validSrc && (
-                            <Menu.Item key="block-ip-port-src">
-                              {`Block ${srcIp}:${dport}/tcp`}
-                            </Menu.Item>
-                          )}
-                          {validDst && (
-                            <Menu.Item key="block-ip-port-dst">
-                              {`Block ${dstIp}:${dport}/tcp`}
-                            </Menu.Item>
-                          )}
-                        </>
-                      )}
-                      <Menu.Divider />
-                      <Menu.Item key="drop-session" disabled={!(validSrc || validDst)}>
-                        {`Drop session${validSrc ? ` ${srcIp}` : validDst ? ` ${dstIp}` : ''}`}
-                      </Menu.Item>
-                      {validPort && validSrc && (
-                        <Menu.Item key="rate-limit-src">
-                          {`Rate-limit source ${srcIp}:${dport}/tcp`}
-                        </Menu.Item>
-                      )}
-                      <Menu.Divider />
-                      <Menu.Item key="send-nats" disabled={natsDisabled}>
-                        Send flow to NATS
-                        {natsDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: '#ff4d4f' }} />}
-                      </Menu.Item>
                     </Menu>
                   );
                 }
@@ -838,10 +756,6 @@ class PredictPage extends Component {
           csvString: attackCsv,
           onAction: (key, record) => this.onMitigationAction(key, record),
           buildMenu: (record, onAction) => {
-            const { srcIp, dstIp, dport } = this.computeFlowDetails(record);
-            const validSrc = this.isValidIPv4(srcIp);
-            const validDst = this.isValidIPv4(dstIp);
-            const validPort = this.isValidPort(dport);
             const { userRole } = this.props;
             const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
             return (
@@ -852,25 +766,6 @@ class PredictPage extends Component {
                 </Menu.Item>
                 <Menu.Item key="explain-shap" disabled>Explain (XAI SHAP)</Menu.Item>
                 <Menu.Item key="explain-lime" disabled>Explain (XAI LIME)</Menu.Item>
-                <Menu.Divider />
-                <Menu.Item key="block-src-ip" disabled={!validSrc}>{`Block source IP${validSrc ? ` ${srcIp}` : ''}`}</Menu.Item>
-                <Menu.Item key="block-dst-ip" disabled={!validDst}>{`Block destination IP${validDst ? ` ${dstIp}` : ''}`}</Menu.Item>
-                {validPort && (
-                  <>
-                    <Menu.Divider />
-                    <Menu.Item key="block-dst-port">{`Block destination port ${dport}/tcp`}</Menu.Item>
-                    {validSrc && <Menu.Item key="block-ip-port-src">{`Block ${srcIp}:${dport}/tcp`}</Menu.Item>}
-                    {validDst && <Menu.Item key="block-ip-port-dst">{`Block ${dstIp}:${dport}/tcp`}</Menu.Item>}
-                  </>
-                )}
-                <Menu.Divider />
-                <Menu.Item key="drop-session" disabled={!(validSrc || validDst)}>{`Drop session${validSrc ? ` ${srcIp}` : validDst ? ` ${dstIp}` : ''}`}</Menu.Item>
-                {validPort && validSrc && <Menu.Item key="rate-limit-src">{`Rate-limit source ${srcIp}:${dport}/tcp`}</Menu.Item>}
-                <Menu.Divider />
-                <Menu.Item key="send-nats" disabled={!userRole?.isAdmin}>
-                  Send flow to NATS
-                  {!userRole?.isAdmin && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: '#ff4d4f' }} />}
-                </Menu.Item>
               </Menu>
             );
           }
@@ -989,19 +884,6 @@ class PredictPage extends Component {
       }
       return;
     }
-
-    handleMitigationAction({
-      actionKey: key,
-      srcIp,
-      dstIp,
-      sessionId,
-      dport,
-      pktsRate,
-      byteRate,
-      isValidIPv4: this.isValidIPv4,
-      flowRecord: record,
-      natsSubject: 'ndr.malicious.flow'
-    });
   }
 
   // Online mode: Poll status and process slices
@@ -1832,15 +1714,6 @@ class PredictPage extends Component {
                 <Card>
                   <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h3 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Detected Malicious Flows</h3>
-                    <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : ""}>
-                      <Button
-                        icon={!this.props.userRole?.isAdmin ? <LockOutlined /> : <SendOutlined />}
-                        onClick={() => handleBulkMitigationAction({ actionKey: 'send-nats-bulk', rows: this.state.attackRows, isValidIPv4: this.isValidIPv4, entityLabel: 'flows', titleOverride: 'Confirm bulk: Send all to NATS' })}
-                        disabled={!(this.state.attackRows && this.state.attackRows.length > 0) || !this.props.userRole?.isAdmin}
-                      >
-                        Send all to NATS
-                      </Button>
-                    </Tooltip>
                   </div>
                   <Table
                     dataSource={this.state.attackRows}
