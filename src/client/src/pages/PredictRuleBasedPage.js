@@ -686,8 +686,8 @@ class PredictRuleBasedPage extends Component {
       verdictsTotal = alerts.length;
     }
     const timesArr = (this.state.alertSeries || []).map(p => Number(p.time) || 0);
-    const minTime = timesArr.length ? Math.min(...timesArr) : null;
-    const maxTime = timesArr.length ? Math.max(...timesArr) : null;
+    const minTime = timesArr.length ? timesArr.reduce((a, b) => (b < a ? b : a)) : null;
+    const maxTime = timesArr.length ? timesArr.reduce((a, b) => (b > a ? b : a)) : null;
     const spanMs = (minTime !== null && maxTime !== null) ? Math.max(1, maxTime - minTime) : 60000;
     // Choose a dynamic tick count based on span (aim for 6-12 ticks)
     let dynamicTickCount = 6;

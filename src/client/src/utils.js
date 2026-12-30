@@ -782,8 +782,9 @@ function computeFeatureStatistics(values) {
   const variance = nonMissingValues.reduce((sum, value) => sum + (value - mean) ** 2, 0) / n;
   const stdDev = Math.sqrt(variance);
   const medianValue = median(nonMissingValues);
-  const min = Math.min(...nonMissingValues);
-  const max = Math.max(...nonMissingValues);
+  // reduce instead of spread: spreading large arrays overflows the call stack
+  const min = nonMissingValues.reduce((a, b) => (b < a ? b : a), Infinity);
+  const max = nonMissingValues.reduce((a, b) => (b > a ? b : a), -Infinity);
   const uniqueValues = new Set(values.filter((value) => !isNaN(value)));
   const numUniqueValues = uniqueValues.size;
 

@@ -468,7 +468,7 @@ class DPIPage extends Component {
         let lastDataTimestamp = data.lastUpdate;
         if (finalTrafficData && finalTrafficData.length > 0) {
           // Get the maximum timestamp from all traffic data points
-          const maxTimestamp = Math.max(...finalTrafficData.map(d => d.time || d.timestamp || 0));
+          const maxTimestamp = finalTrafficData.reduce((m, d) => Math.max(m, d.time || d.timestamp || 0), -Infinity);
           if (maxTimestamp > 0) {
             lastDataTimestamp = new Date(maxTimestamp * 1000).toISOString();
           }
@@ -649,7 +649,7 @@ class DPIPage extends Component {
 
   getDataVolumeScale = (data) => {
     if (!data || data.length === 0) return { scale: 1, unit: 'B' };
-    const maxValue = Math.max(...data.map(d => d.value || 0));
+    const maxValue = data.reduce((m, d) => Math.max(m, d.value || 0), -Infinity);
     const k = 1024;
     if (maxValue >= k * k * k) return { scale: k * k * k, unit: 'GB' };
     if (maxValue >= k * k) return { scale: k * k, unit: 'MB' };
