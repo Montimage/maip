@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import LayoutPage from './LayoutPage';
 import { Form, Select, Button, Table, Divider, Tooltip, Upload, Spin, message, notification, Dropdown, Menu, Modal, Card, Row, Col, Statistic, Tag, Space, Alert, Typography } from 'antd';
-import { UploadOutlined, DeleteOutlined, PlayCircleOutlined, StopOutlined, SendOutlined, LockOutlined, FileTextOutlined, CheckCircleOutlined, WarningOutlined, UserOutlined, DatabaseOutlined } from '@ant-design/icons';
+import { UploadOutlined, DeleteOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, CheckCircleOutlined, WarningOutlined, UserOutlined, DatabaseOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
 import { Line } from '@ant-design/plots';
 import {
@@ -21,7 +21,6 @@ import {
   requestRuleOffline,
   requestAssistantExplainFlow,
 } from '../api';
-import { handleMitigationAction, handleBulkMitigationAction } from '../utils/mitigation';
 import { computeFlowDetails } from '../utils/flowDetails';
 
 class PredictRuleBasedPage extends Component {
@@ -466,17 +465,11 @@ class PredictRuleBasedPage extends Component {
       try {
         const { userRole } = this.props;
         const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
-        const natsDisabled = !userRole?.isAdmin;
         const menu = (
-          <Menu onClick={({ key }) => key === 'explain-gpt' ? this.onAssistantExplain(row) : handleMitigationAction({ actionKey: key, flowRecord: row })}>
+          <Menu onClick={({ key }) => key === 'explain-gpt' && this.onAssistantExplain(row)}>
             <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
               Ask Assistant
               {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: '#ff4d4f' }} />}
-            </Menu.Item>
-            <Menu.Divider />
-            <Menu.Item key="send-nats" disabled={natsDisabled}>
-              Send alert to NATS
-              {natsDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: '#ff4d4f' }} />}
             </Menu.Item>
           </Menu>
         );
@@ -825,15 +818,6 @@ class PredictRuleBasedPage extends Component {
         <Card style={{ marginBottom: 16 }}>
           <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Detected Alerts</h3>
-            <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : ""}>
-              <Button
-                icon={!this.props.userRole?.isAdmin ? <LockOutlined /> : <SendOutlined />}
-                onClick={() => handleBulkMitigationAction({ actionKey: 'send-nats-bulk', rows: alerts, entityLabel: 'alerts', titleOverride: 'Confirm bulk: Send all to NATS' })}
-                disabled={!(alerts && alerts.length > 0) || !this.props.userRole?.isAdmin}
-              >
-                Send all to NATS
-              </Button>
-            </Tooltip>
           </div>
           <Table
             dataSource={(alerts || []).map((a, idx) => ({ key: idx + 1, ...a }))}

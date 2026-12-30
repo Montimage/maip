@@ -51,7 +51,7 @@
     "description" : "Access to the log of MMT Tools"
   }, {
     "name" : "security",
-    "description" : "API relates to security operations including rule-based detection, IP blocking, and NATS messaging"
+    "description" : "API relates to security operations including rule-based detection"
   }, {
     "name" : "models",
     "description" : "API relates to the model and the building model process"
@@ -2562,32 +2562,6 @@
         "responses" : {
           "200" : {
             "description" : "Analysis complete"
-          }
-        }
-      }
-    },
-    "/security/nats-publish" : {
-      "post" : {
-        "tags" : [ "security" ],
-        "summary" : "Publish message to NATS",
-        "description" : "Publish a message to NATS message broker",
-        "operationId" : "publishNATS",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "subject" : {"type" : "string"},
-                  "payload" : {"type" : "object"}
-                }
-              }
-            }
-          }
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Message published"
           }
         }
       }

@@ -84,8 +84,6 @@ export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns =
       <Menu onClick={({ key }) => onAction && onAction(key, record)}>
         <Menu.Item key="explain-shap">Explain (XAI SHAP)</Menu.Item>
         <Menu.Item key="explain-lime">Explain (XAI LIME)</Menu.Item>
-        <Menu.Divider />
-        <Menu.Item key="send-nats">Send flow to NATS</Menu.Item>
       </Menu>
     );
   };
