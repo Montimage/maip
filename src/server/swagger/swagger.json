@@ -2517,7 +2517,7 @@
                   "iface" : {"type" : "string"},
                   "intervalSec" : {"type" : "number"},
                   "verbose" : {"type" : "boolean"},
-                  "excludeRules" : {"type" : "array", "items" : {"type" : "string"}},
+                  "excludeRules" : {"description" : "Rule ids to skip: array of ids or comma-separated string (e.g. \"1,5,20\")", "oneOf" : [ {"type" : "array", "items" : {"type" : "integer"}}, {"type" : "string"} ]},
                   "cores" : {"type" : "number"}
                 }
               }
@@ -2560,7 +2560,7 @@
                   "filePath" : {"type" : "string"},
                   "useQueue" : {"type" : "boolean"},
                   "verbose" : {"type" : "boolean"},
-                  "excludeRules" : {"type" : "array", "items" : {"type" : "string"}},
+                  "excludeRules" : {"description" : "Rule ids to skip: array of ids or comma-separated string (e.g. \"1,5,20\")", "oneOf" : [ {"type" : "array", "items" : {"type" : "integer"}}, {"type" : "string"} ]},
                   "cores" : {"type" : "number"}
                 }
               }
@@ -2570,6 +2570,217 @@
         "responses" : {
           "200" : {
             "description" : "Analysis complete"
+          }
+        }
+      }
+    },
+    "/security/rule-based/rules" : {
+      "get" : {
+        "tags" : [ "security" ],
+        "summary" : "List security rules",
+        "description" : "Rules loaded by mmt_security (compiled from src/server/mmt-rules/xml at startup). editingEnabled reflects ENABLE_RULE_EDITING.",
+        "operationId" : "listSecurityRules",
+        "parameters" : [ {
+          "name" : "refresh",
+          "in" : "query",
+          "description" : "Re-read the rule list instead of using the cache",
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Rule catalog",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "ok" : {
+                      "type" : "boolean"
+                    },
+                    "editingEnabled" : {
+                      "type" : "boolean"
+                    },
+                    "rules" : {
+                      "type" : "array",
+                      "items" : {
+                        "type" : "object",
+                        "properties" : {
+                          "id" : {
+                            "type" : "integer"
+                          },
+                          "type" : {
+                            "type" : "string",
+                            "description" : "attack, security, evasion, ..."
+                          },
+                          "description" : {
+                            "type" : "string"
+                          },
+                          "events" : {
+                            "type" : "array",
+                            "items" : {
+                              "type" : "string"
+                            }
+                          },
+                          "hasXml" : {
+                            "type" : "boolean",
+                            "description" : "XML source is available in mmt-rules/xml"
+                          },
+                          "userAdded" : {
+                            "type" : "boolean",
+                            "description" : "Added through the API (editable and removable)"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "mmt_security could not list rules"
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "security" ],
+        "summary" : "Add a security rule",
+        "description" : "Admin only, requires ENABLE_RULE_EDITING=true. The XML is validated and compiled with compile_rule; the id in the filename must match property_id in the XML and must not already exist.",
+        "operationId" : "addSecurityRule",
+        "requestBody" : {
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "required" : [ "filename", "xml" ],
+                "properties" : {
+                  "filename" : {
+                    "type" : "string",
+                    "example" : "300.my_rule.xml",
+                    "description" : "<id>.<name>.xml (letters, digits, _ or -)"
+                  },
+                  "xml" : {
+                    "type" : "string",
+                    "description" : "Rule XML source"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "{ ok, id, rules }"
+          },
+          "400" : {
+            "description" : "Invalid filename or XML, duplicate id or compile error"
+          },
+          "403" : {
+            "description" : "Rule editing is disabled (ENABLE_RULE_EDITING is not true) or the user is not an admin"
+          }
+        }
+      }
+    },
+    "/security/rule-based/rules/{id}" : {
+      "put" : {
+        "tags" : [ "security" ],
+        "summary" : "Update a user-added rule",
+        "description" : "Admin only, requires ENABLE_RULE_EDITING=true. Predefined rules cannot be changed.",
+        "operationId" : "updateSecurityRule",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "description" : "Numeric rule id (property_id)",
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "requestBody" : {
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "required" : [ "xml" ],
+                "properties" : {
+                  "xml" : {
+                    "type" : "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "{ ok, id, rules }"
+          },
+          "400" : {
+            "description" : "Invalid XML, compile error or predefined rule"
+          },
+          "403" : {
+            "description" : "Rule editing is disabled (ENABLE_RULE_EDITING is not true) or the user is not an admin"
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "security" ],
+        "summary" : "Remove a user-added rule",
+        "description" : "Admin only, requires ENABLE_RULE_EDITING=true. Predefined rules cannot be removed.",
+        "operationId" : "deleteSecurityRule",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "description" : "Numeric rule id (property_id)",
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "{ ok, rules }"
+          },
+          "400" : {
+            "description" : "Unknown or predefined rule"
+          },
+          "403" : {
+            "description" : "Rule editing is disabled (ENABLE_RULE_EDITING is not true) or the user is not an admin"
+          }
+        }
+      }
+    },
+    "/security/rule-based/rules/{id}/xml" : {
+      "get" : {
+        "tags" : [ "security" ],
+        "summary" : "Get the XML source of a rule",
+        "operationId" : "getSecurityRuleXml",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "description" : "Numeric rule id (property_id)",
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Rule XML",
+            "content" : {
+              "application/xml" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No XML source for this rule"
           }
         }
       }
