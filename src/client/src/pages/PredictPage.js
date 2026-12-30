@@ -537,7 +537,7 @@ class PredictPage extends Component {
                         onAction: (key, record) => this.onMitigationAction(key, record),
                         buildMenu: (record, onAction) => {
                           const { userRole } = this.props;
-                          const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
+                          const assistantDisabled = !userRole?.isAdmin || userRole?.tokenLimitReached;
                           return (
                             <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                               <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -693,7 +693,7 @@ class PredictPage extends Component {
                 onAction: (key, record) => this.onMitigationAction(key, record),
                 buildMenu: (record, onAction) => {
                   const { userRole } = this.props;
-                  const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
+                  const assistantDisabled = !userRole?.isAdmin || userRole?.tokenLimitReached;
                   return (
                     <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                       <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -751,7 +751,7 @@ class PredictPage extends Component {
           onAction: (key, record) => this.onMitigationAction(key, record),
           buildMenu: (record, onAction) => {
             const { userRole } = this.props;
-            const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
+            const assistantDisabled = !userRole?.isAdmin || userRole?.tokenLimitReached;
             return (
               <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                 <Menu.Item key="explain-gpt" disabled={assistantDisabled}>

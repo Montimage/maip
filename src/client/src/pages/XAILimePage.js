@@ -543,7 +543,7 @@ class XAILimePage extends Component {
             >
               LIME Explain
             </Button>
-            <Tooltip title={!this.props.userRole?.isSignedIn ? "Sign in required" : 
+            <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : 
                            this.props.userRole?.tokenLimitReached ? "Token limit reached" : 
                            "Get AI explanation of LIME results"}>
               <Button 
@@ -552,7 +552,7 @@ class XAILimePage extends Component {
                 type="primary"
                 onClick={() => this.handleAskAssistantLime()}
                 disabled={!this.state.modelId || this.state.limeValues.length === 0 || 
-                         !this.props.userRole?.isSignedIn || 
+                         !this.props.userRole?.isAdmin || 
                          this.props.userRole?.tokenLimitReached}
                 loading={this.state.assistantLoading}
               >

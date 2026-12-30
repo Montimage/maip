@@ -5,7 +5,8 @@ import configStore from "../../client/src/store";
 import App from "./App";
 import * as serviceWorker from "./serviceWorker";
 import "./index.css";
-import { ClerkProvider } from '@clerk/clerk-react';
+import { ClerkProvider, useAuth } from '@clerk/clerk-react';
+import { installAuthFetch, setTokenGetter } from './utils/authFetch';
 
 // ============================================================================
 // COMPLETELY SUPPRESS RESIZEOBSERVER ERRORS (Harmless Ant Design timing issue)
@@ -81,6 +82,16 @@ if (typeof ResizeObserver !== 'undefined') {
 // CRA exposes only REACT_APP_* vars at build time, but support VITE_* fallback if present
 const PUBLISHABLE_KEY = process.env.REACT_APP_CLERK_PUBLISHABLE_KEY || process.env.VITE_CLERK_PUBLISHABLE_KEY;
 
+installAuthFetch({ authEnabled: !!PUBLISHABLE_KEY });
+
+// Hands Clerk's getToken to the fetch wrapper. Runs during render (not in an effect) so
+// it is set before child pages start their first requests.
+const AuthBridge = ({ children }) => {
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  if (isLoaded) setTokenGetter(isSignedIn ? () => getToken() : null);
+  return children;
+};
+
 const store = configStore();
 const rootEl = document.getElementById("root");
 if (!PUBLISHABLE_KEY) {
@@ -96,9 +107,11 @@ if (!PUBLISHABLE_KEY) {
 } else {
   ReactDOM.render(
     <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
-      <Provider store={store}>
-        <App />
-      </Provider>
+      <AuthBridge>
+        <Provider store={store}>
+          <App />
+        </Provider>
+      </AuthBridge>
     </ClerkProvider>,
     rootEl
   );

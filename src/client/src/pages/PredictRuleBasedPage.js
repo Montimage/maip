@@ -355,7 +355,7 @@ class PredictRuleBasedPage extends Component {
   componentDidMount() {
     this.fetchInterfaces();
     this.fetchRules();
-    // Load PCAP files only after auth is loaded so x-user-id is sent
+    // Load PCAP files only after auth is loaded so the session token is sent
     if (this.props.isAuthLoaded) {
       this.fetchPcapFiles();
     }
@@ -725,7 +725,7 @@ class PredictRuleBasedPage extends Component {
     { title: 'Actions', key: 'actions', width: 140, fixed: 'right', align: 'center', render: (_, row) => {
       try {
         const { userRole } = this.props;
-        const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
+        const assistantDisabled = !userRole?.isAdmin || userRole?.tokenLimitReached;
         const menu = (
           <Menu onClick={({ key }) => key === 'explain-gpt' && this.onAssistantExplain(row)}>
             <Menu.Item key="explain-gpt" disabled={assistantDisabled}>

@@ -676,15 +676,13 @@ export const requestPredictionAttack = async (predictionId) => {
 };
 
 // Assistant API: Explain a malicious flow using GPT
-export const requestAssistantExplainFlow = async ({ flowRecord, modelId, predictionId, extra, userId, isAdmin }) => {
+export const requestAssistantExplainFlow = async ({ flowRecord, modelId, predictionId, extra }) => {
   const url = `${ASSISTANT_URL}/explain/flow`;
   const body = { flowRecord, modelId, predictionId, extra };
   const response = await fetch(url, {
     method: 'POST',
     headers: { 
       'Content-Type': 'application/json',
-      'x-user-id': userId || '',
-      'x-is-admin': isAdmin ? 'true' : 'false',
     },
     body: JSON.stringify(body),
   });
@@ -854,15 +852,13 @@ export const requestExtractFeatures = async ({ pcapFile, isMalicious, userRole }
 };
 
 // Assistant API: Explain XAI output (LIME/SHAP) using GPT
-export const requestAssistantExplainXAI = async ({ method, modelId, label, explanation, context, userId, isAdmin }) => {
+export const requestAssistantExplainXAI = async ({ method, modelId, label, explanation, context }) => {
   const url = `${ASSISTANT_URL}/explain/xai`;
   const body = { method, modelId, label, explanation, context };
   const response = await fetch(url, {
     method: 'POST',
     headers: { 
       'Content-Type': 'application/json',
-      'x-user-id': userId || '',
-      'x-is-admin': isAdmin ? 'true' : 'false',
     },
     body: JSON.stringify(body),
   });
@@ -874,14 +870,9 @@ export const requestAssistantExplainXAI = async ({ method, modelId, label, expla
 };
 
 // Get token usage stats
-export const requestTokenStats = async (userId, isAdmin) => {
+export const requestTokenStats = async () => {
   const url = `${ASSISTANT_URL}/tokens`;
-  const response = await fetch(url, {
-    headers: {
-      'x-user-id': userId || '',
-      'x-is-admin': isAdmin ? 'true' : 'false',
-    },
-  });
+  const response = await fetch(url);
   return response.json();
 };
 
