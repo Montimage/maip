@@ -19,7 +19,7 @@ const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
 const { resolveInside } = require('../utils/safePath');
 const {
-  privileged, formatCommand, runFile, runSequence,
+  privileged, formatCommand, runFile,
   isValidIface, normalizeExcludeRules, parseIntInRange,
 } = require('../utils/safeExec');
 // Output folder for mmt_security CSVs
@@ -50,16 +50,6 @@ async function getNatsConnection() {
     ? { servers, user: userIngestor, pass: passIngestor }
     : { servers };
   return connect(opts);
-}
-
-function isValidIPv4(ip) {
-  if (typeof ip !== 'string') return false;
-  const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!m) return false;
-  return m.slice(1).every(o => {
-    const n = Number(o);
-    return n >= 0 && n <= 255 && String(n) === String(Number(o));
-  });
 }
 
 // ------------------------------
@@ -672,34 +662,6 @@ router.post('/rule-based/offline', async (req, res) => {
   }
 });
 
-// Runs iptables rules (arrays of arguments) in order without a shell and sends the result
-async function runIptables(res, rules, label) {
-  const commands = rules.map((args) => sudoCmd('iptables', args));
-  const command = commands.map(([c, a]) => formatCommand(c, a)).join(' && ');
-  console.log('[SECURITY] Executing:', command);
-  try {
-    const { stdout } = await runSequence(commands);
-    res.send({ ok: true, command, stdout });
-  } catch (error) {
-    console.error(`${label} iptables error:`, error.stderr || error.message);
-    res.status(500).send(error.stderr || error.message);
-  }
-}
-
-const parsePort = (port) => parseIntInRange(port, 1, 65535) || null;
-const parseProto = (protocol) => (['tcp', 'udp'].includes(String(protocol).toLowerCase()) ? String(protocol).toLowerCase() : 'tcp');
-const DIRECTIONS = ['in', 'out', 'both'];
-
-router.post('/block-ip', async (req, res) => {
-  const { ip, direction } = req.body || {};
-  if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
-  if (direction && !DIRECTIONS.includes(direction)) return res.status(400).send('Invalid direction');
-  const rules = [];
-  if (!direction || direction === 'in' || direction === 'both') rules.push(['-I', 'INPUT', '-s', ip, '-j', 'DROP']);
-  if (!direction || direction === 'out' || direction === 'both') rules.push(['-I', 'OUTPUT', '-d', ip, '-j', 'DROP']);
-  await runIptables(res, rules, 'block-ip');
-});
-
 // Stream extracted flows (features CSV) to NATS in chunks
 // Body: { sessionId?: string, reportId?: string, fileName: string, chunkLines?: number, subject?: string }
 router.post('/nats-publish/flows', async (req, res) => {
@@ -877,61 +839,6 @@ router.post('/nats-publish/dataset', async (req, res) => {
     console.error('NATS dataset publish error:', e);
     res.status(500).send(e.message || 'NATS dataset publish failed');
   }
-});
-
-router.post('/block-port', async (req, res) => {
-  const { port, protocol = 'tcp' } = req.body || {};
-  const p = parsePort(port);
-  if (!p) return res.status(400).send('Invalid port');
-  const proto = parseProto(protocol);
-  await runIptables(res, [
-    ['-I', 'INPUT', '-p', proto, '--dport', String(p), '-j', 'DROP'],
-    ['-I', 'OUTPUT', '-p', proto, '--sport', String(p), '-j', 'DROP'],
-  ], 'block-port');
-});
-
-router.post('/block-ip-port', async (req, res) => {
-  const { ip, port, protocol = 'tcp' } = req.body || {};
-  if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
-  const p = parsePort(port);
-  if (!p) return res.status(400).send('Invalid port');
-  const proto = parseProto(protocol);
-  await runIptables(res, [
-    ['-I', 'INPUT', '-s', ip, '-p', proto, '--dport', String(p), '-j', 'DROP'],
-    ['-I', 'OUTPUT', '-d', ip, '-p', proto, '--sport', String(p), '-j', 'DROP'],
-  ], 'block-ip-port');
-});
-
-router.post('/drop-session', async (req, res) => {
-  const { ip } = req.body || {};
-  if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
-  await runIptables(res, [
-    ['-I', 'INPUT', '-s', ip, '-j', 'DROP'],
-    ['-I', 'OUTPUT', '-d', ip, '-j', 'DROP'],
-  ], 'drop-session');
-});
-
-router.post('/rate-limit', async (req, res) => {
-  const { ip, port, protocol = 'tcp', limit = '5/sec', burst = 10, direction = 'in' } = req.body || {};
-  if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
-  const p = parsePort(port);
-  if (!p) return res.status(400).send('Invalid port');
-  if (!/^[0-9]{1,6}\/(sec|second|min|minute|hour)$/i.test(String(limit))) return res.status(400).send('Invalid limit');
-  const b = parseIntInRange(burst, 1, 100000);
-  if (!b) return res.status(400).send('Invalid burst (1-100000)');
-  if (!DIRECTIONS.includes(direction)) return res.status(400).send('Invalid direction');
-  const proto = parseProto(protocol);
-  const lim = ['-m', 'limit', '--limit', String(limit), '--limit-burst', String(b), '-j', 'ACCEPT'];
-  const rules = [];
-  if (direction === 'in' || direction === 'both') {
-    rules.push(['-I', 'INPUT', '-s', ip, '-p', proto, '--dport', String(p), ...lim]);
-    rules.push(['-I', 'INPUT', '-s', ip, '-p', proto, '--dport', String(p), '-j', 'DROP']);
-  }
-  if (direction === 'out' || direction === 'both') {
-    rules.push(['-I', 'OUTPUT', '-d', ip, '-p', proto, '--sport', String(p), ...lim]);
-    rules.push(['-I', 'OUTPUT', '-d', ip, '-p', proto, '--sport', String(p), '-j', 'DROP']);
-  }
-  await runIptables(res, rules, 'rate-limit');
 });
 
 router.post('/nats-publish', async (req, res) => {

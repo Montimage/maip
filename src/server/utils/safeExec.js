@@ -23,16 +23,6 @@ const runFile = (cmd, args, options = {}) => new Promise((resolve, reject) => {
   });
 });
 
-/** Runs [cmd, args] pairs sequentially, stopping at the first failure (like `a && b`). */
-const runSequence = async (commands, options = {}) => {
-  let stdout = '';
-  for (const [cmd, args] of commands) {
-    const out = await runFile(cmd, args, options);
-    stdout += out.stdout;
-  }
-  return { stdout };
-};
-
 const isValidIface = (iface) => typeof iface === 'string' && /^[A-Za-z0-9_.:-]{1,32}$/.test(iface);
 
 /** Accepts "1,2, 3" or [1,2,3]; returns normalized "1,2,3", '' when empty, or null when invalid. */
@@ -55,7 +45,6 @@ module.exports = {
   privileged,
   formatCommand,
   runFile,
-  runSequence,
   isValidIface,
   normalizeExcludeRules,
   parseIntInRange,

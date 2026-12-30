@@ -2566,58 +2566,6 @@
         }
       }
     },
-    "/security/block-ip" : {
-      "post" : {
-        "tags" : [ "security" ],
-        "summary" : "Block IP address",
-        "description" : "Block traffic from/to IP address using iptables",
-        "operationId" : "blockIP",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "ip" : {"type" : "string"},
-                  "direction" : {"type" : "string", "enum" : ["in", "out", "both"]}
-                }
-              }
-            }
-          }
-        },
-        "responses" : {
-          "200" : {
-            "description" : "IP blocked successfully"
-          }
-        }
-      }
-    },
-    "/security/block-port" : {
-      "post" : {
-        "tags" : [ "security" ],
-        "summary" : "Block port",
-        "description" : "Block traffic on specific port using iptables",
-        "operationId" : "blockPort",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "port" : {"type" : "number"},
-                  "protocol" : {"type" : "string"}
-                }
-              }
-            }
-          }
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Port blocked successfully"
-          }
-        }
-      }
-    },
     "/security/nats-publish" : {
       "post" : {
         "tags" : [ "security" ],

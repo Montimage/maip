@@ -22,7 +22,7 @@ import {
   requestAssistantExplainFlow,
 } from '../api';
 import { handleMitigationAction, handleBulkMitigationAction } from '../utils/mitigation';
-import { computeFlowDetails, isValidIPv4 } from '../utils/flowDetails';
+import { computeFlowDetails } from '../utils/flowDetails';
 
 class PredictRuleBasedPage extends Component {
   constructor(props) {
@@ -462,23 +462,17 @@ class PredictRuleBasedPage extends Component {
         return '';
       }
     }},
-    { title: 'Mitigation', key: 'actions', width: 140, fixed: 'right', align: 'center', render: (_, row) => {
+    { title: 'Actions', key: 'actions', width: 140, fixed: 'right', align: 'center', render: (_, row) => {
       try {
-        const { srcIp, dstIp } = computeFlowDetails(row);
-        const validSrc = isValidIPv4(srcIp);
-        const validDst = isValidIPv4(dstIp);
         const { userRole } = this.props;
         const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
         const natsDisabled = !userRole?.isAdmin;
         const menu = (
-          <Menu onClick={({ key }) => key === 'explain-gpt' ? this.onAssistantExplain(row) : handleMitigationAction({ actionKey: key, srcIp, dstIp, isValidIPv4, flowRecord: row })}>
+          <Menu onClick={({ key }) => key === 'explain-gpt' ? this.onAssistantExplain(row) : handleMitigationAction({ actionKey: key, flowRecord: row })}>
             <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
               Ask Assistant
               {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: '#ff4d4f' }} />}
             </Menu.Item>
-            <Menu.Divider />
-            <Menu.Item key="block-src-ip" disabled={!validSrc}>{`Block source IP${validSrc ? ` ${srcIp}` : ''}`}</Menu.Item>
-            <Menu.Item key="block-dst-ip" disabled={!validDst}>{`Block destination IP${validDst ? ` ${dstIp}` : ''}`}</Menu.Item>
             <Menu.Divider />
             <Menu.Item key="send-nats" disabled={natsDisabled}>
               Send alert to NATS
@@ -834,7 +828,7 @@ class PredictRuleBasedPage extends Component {
             <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : ""}>
               <Button
                 icon={!this.props.userRole?.isAdmin ? <LockOutlined /> : <SendOutlined />}
-                onClick={() => handleBulkMitigationAction({ actionKey: 'send-nats-bulk', rows: alerts, isValidIPv4, entityLabel: 'alerts', titleOverride: 'Confirm bulk: Send all to NATS' })}
+                onClick={() => handleBulkMitigationAction({ actionKey: 'send-nats-bulk', rows: alerts, entityLabel: 'alerts', titleOverride: 'Confirm bulk: Send all to NATS' })}
                 disabled={!(alerts && alerts.length > 0) || !this.props.userRole?.isAdmin}
               >
                 Send all to NATS
