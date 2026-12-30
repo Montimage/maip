@@ -15,4 +15,3 @@ src/server/deep-learning/trainings/*
 src/server/deep-learning/xai/*
 src/server/deep-learning/predictions/*
 src/server/mmt/pcaps/*
-src/public

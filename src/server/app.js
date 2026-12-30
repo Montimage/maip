@@ -37,7 +37,6 @@ if (API_URL_STR) {
 const PROTOCOL = process.env.PROTOCOL || derivedProtocol || 'HTTP';
 const SERVER_HOST = process.env.SERVER_HOST || '0.0.0.0';
 const SERVER_PORT = (process.env.SERVER_PORT && parseInt(process.env.SERVER_PORT, 10)) || derivedPort || 31057;
-const MODE = process.env.MODE || 'SERVER';
 
 const acRouter = require('./routes/ac');
 const mmtRouter = require('./routes/mmt');
@@ -149,6 +148,11 @@ app.use(expressCspHeader({
   }
 }));
 
+// Liveness probe used by the Docker healthchecks
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', uptime: process.uptime() });
+});
+
 app.use('/api/ac', acRouter);
 app.use('/api/mmt', mmtRouter);
 app.use('/api/pcaps', pcapRouter);
@@ -171,7 +175,7 @@ app.use('/api/early-prediction', earlyPredictionRouter);
 app.use('/api/dpi', dpiRouter);
 app.use('/api/network', networkRouter);
 
-// Swagger UI documentation (available in all modes)
+// Swagger UI documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, {
   customCss: '.swagger-ui .topbar { display: none }',
   customSiteTitle: 'NDR API Documentation'
@@ -189,18 +193,6 @@ try {
   }
 } catch (e) {
   console.warn('[STATIC] Failed to set up early prediction static route:', e.message || e);
-}
-
-if (MODE === 'SERVER') {
-  app.use(express.static(path.join(__dirname, '../public')));
-  app.get('/*', function (req, res) {
-    res.sendFile(path.join(__dirname, '../public', 'index.html'));
-  });
-} else if (MODE === 'API') {
-  // start Swagger API server
-  app.use('/', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
-  app.use(express.static(path.join(__dirname, 'swagger')));
-  module.exports = app;
 }
 
 module.exports = app;
