@@ -3,7 +3,7 @@
  */
 const { execFile } = require('child_process');
 
-const useSudo = () => process.env.USE_SUDO !== 'false';
+const useSudo = () => process.env.USE_SUDO === 'true';
 
 /** Returns [command, args] prefixed with non-interactive sudo when enabled. */
 const privileged = (bin, args = [], sudo = useSudo()) => (sudo ? ['sudo', ['-n', bin, ...args]] : [bin, args]);

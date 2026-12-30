@@ -1,4 +1,4 @@
-ndr.montimage.eu {
+{$MAIP_DOMAIN:localhost} {
     # Automatic HTTPS with Let's Encrypt
     # Caddy will automatically obtain and renew SSL certificates
     

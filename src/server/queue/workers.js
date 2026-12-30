@@ -34,11 +34,11 @@ const {
 // Configuration
 const CONCURRENCY = {
   featureExtraction: parseInt(process.env.FEATURE_WORKERS) || 3,
-  prediction: parseInt(process.env.PREDICTION_WORKERS) || 3,
+  prediction: parseInt(process.env.PREDICTION_WORKERS) || 2,
   ruleBasedDetection: parseInt(process.env.RULEBASED_WORKERS) || 2,
   xaiExplanations: parseInt(process.env.XAI_WORKERS) || 1,  // XAI is CPU intensive
-  adversarialAttacks: parseInt(process.env.ATTACK_WORKERS) || 2,  // Attacks are CPU/memory intensive
-  modelRetraining: parseInt(process.env.RETRAIN_WORKERS) || 2  // Retraining is very resource intensive
+  adversarialAttacks: parseInt(process.env.ATTACK_WORKERS) || 1,  // Attacks are CPU/memory intensive
+  modelRetraining: parseInt(process.env.RETRAIN_WORKERS) || 1  // Retraining is very resource intensive
 };
 
 // Logging configuration - disable verbose logging in production

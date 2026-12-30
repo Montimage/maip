@@ -8,7 +8,7 @@ const path = require('path');
 
 const TOKEN_LIMITS = {
   admin: Infinity, // No limit for admins
-  user: parseInt(process.env.USER_TOKEN_LIMIT) || 50000, // Default 50k tokens per user
+  user: parseInt(process.env.USER_TOKEN_LIMIT) || 30000, // Default 30k tokens per user
 };
 
 // Persistent storage file path

@@ -144,7 +144,7 @@ router.post('/explain/flow', conditionalTokenLimit, async (req, res) => {
     }
     
     const newTotal = isOllama ? 0 : (req.tokenUsage?.totalTokens || 0) + tokensUsed;
-    const limit = isOllama ? Infinity : (req.isAdmin ? Infinity : (parseInt(process.env.USER_TOKEN_LIMIT) || 50000));
+    const limit = isOllama ? Infinity : (req.isAdmin ? Infinity : (parseInt(process.env.USER_TOKEN_LIMIT) || 30000));
     const remaining = isOllama ? Infinity : (req.isAdmin ? Infinity : Math.max(0, limit - newTotal));
     
     console.log(`[Assistant] User ${req.userId} used ${tokensUsed} tokens via ${result.provider} (total: ${newTotal}/${limit === Infinity ? '∞' : limit})`);
@@ -200,7 +200,7 @@ router.post('/explain/xai', conditionalTokenLimit, async (req, res) => {
     }
     
     const newTotal = isOllama ? 0 : (req.tokenUsage?.totalTokens || 0) + tokensUsed;
-    const limit = isOllama ? Infinity : (req.isAdmin ? Infinity : (parseInt(process.env.USER_TOKEN_LIMIT) || 50000));
+    const limit = isOllama ? Infinity : (req.isAdmin ? Infinity : (parseInt(process.env.USER_TOKEN_LIMIT) || 30000));
     const remaining = isOllama ? Infinity : (req.isAdmin ? Infinity : Math.max(0, limit - newTotal));
     
     console.log(`[Assistant] User ${req.userId} used ${tokensUsed} tokens via ${result.provider} (total: ${newTotal}/${limit === Infinity ? '∞' : limit})`);

@@ -11,28 +11,11 @@ const { URL } = require('url');
 
 // Load environment variables from .env (if present)
 dotenv.config();
-// Derive server configuration, preferring REACT_APP_API_URL when present
+// Public URL of the API, used to allow the site's origin in CORS
 const API_URL_STR = process.env.REACT_APP_API_URL;
-let derivedProtocol = undefined;
-let derivedPort = undefined;
-if (API_URL_STR) {
-  try {
-    const parsed = new URL(API_URL_STR);
-    derivedProtocol = parsed.protocol === 'https:' ? 'HTTPS' : 'HTTP';
-    // If no explicit port in the URL, fall back to standard ports
-    const portFromUrl = parsed.port ? parseInt(parsed.port, 10) : (derivedProtocol === 'HTTPS' ? 443 : 80);
-    if (!Number.isNaN(portFromUrl)) {
-      derivedPort = portFromUrl;
-    }
-  } catch (e) {
-    console.warn(`[CONFIG] Failed to parse REACT_APP_API_URL='${API_URL_STR}': ${e.message}`);
-  }
-}
 
-// Server configuration with sensible defaults and overrides
-const PROTOCOL = process.env.PROTOCOL || derivedProtocol || 'HTTP';
 const SERVER_HOST = process.env.SERVER_HOST || '0.0.0.0';
-const SERVER_PORT = (process.env.SERVER_PORT && parseInt(process.env.SERVER_PORT, 10)) || derivedPort || 31057;
+const SERVER_PORT = parseInt(process.env.SERVER_PORT, 10) || 31057;
 
 const mmtRouter = require('./routes/mmt');
 const pcapRouter = require('./routes/pcap');
@@ -183,24 +166,22 @@ app.use(['/api-docs', '/docs'], swaggerUi.serve, swaggerUi.setup(swaggerDocument
 
 module.exports = app;
 
-let server;
-if (PROTOCOL === 'HTTP') {
-  server = app.listen(SERVER_PORT, SERVER_HOST, () => {
-    console.log(`[HTTP SERVER] MAIP server started on http://${SERVER_HOST}:${SERVER_PORT}`);
-    
-    // Start periodic cleanup of all sessions (every 15 minutes)
-    const sessionManager = require('./utils/sessionManager');
-    
-    setInterval(() => {
-      console.log('[SessionManager] Running periodic cleanup for all session types...');
-      const cleaned = sessionManager.cleanupOldSessions();
-      if (cleaned === 0) {
-        console.log('[SessionManager] No old sessions to clean up');
-      }
-    }, 15 * 60 * 1000); // 15 minutes
-    
-    console.log('[SessionManager] Periodic cleanup scheduled (every 15 minutes) for all session types (DPI, Prediction, XAI, Attacks)');
-  });
-}
+// Plain HTTP: TLS is terminated by the reverse proxy (Caddy)
+const server = app.listen(SERVER_PORT, SERVER_HOST, () => {
+  console.log(`[HTTP SERVER] MAIP server started on http://${SERVER_HOST}:${SERVER_PORT}`);
+  
+  // Start periodic cleanup of all sessions (every 15 minutes)
+  const sessionManager = require('./utils/sessionManager');
+  
+  setInterval(() => {
+    console.log('[SessionManager] Running periodic cleanup for all session types...');
+    const cleaned = sessionManager.cleanupOldSessions();
+    if (cleaned === 0) {
+      console.log('[SessionManager] No old sessions to clean up');
+    }
+  }, 15 * 60 * 1000); // 15 minutes
+  
+  console.log('[SessionManager] Periodic cleanup scheduled (every 15 minutes) for all session types (DPI, Prediction, XAI, Attacks)');
+});
 
 module.exports = server;

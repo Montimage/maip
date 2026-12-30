@@ -29,6 +29,9 @@ services:
       - maip_network
     env_file:
       - .env
+    environment:
+      REDIS_URL: redis://redis:6379
+      NODE_OPTIONS: --max-old-space-size=4096
     cap_add:
       - NET_ADMIN
       - NET_RAW
@@ -82,6 +85,8 @@ services:
     container_name: maip_caddy
     image: caddy:2-alpine
     restart: unless-stopped
+    environment:
+      MAIP_DOMAIN: ${MAIP_DOMAIN:-localhost}
     ports:
       - "80:80"     # HTTP (for Let's Encrypt challenge and redirect)
       - "443:443"   # HTTPS

@@ -28,7 +28,7 @@ sudo dpkg -i src/server/mmt-packages/*.deb
 python3.8 -m venv venv && . venv/bin/activate
 pip install -r src/server/deep-learning/requirements.txt
 
-cp env.example .env   # set REDIS_URL=redis://127.0.0.1:6379, DOCKER_ENV=false
+cp env.example .env   # defaults work locally
 npm install
 npm run dev           # server with auto-reload on :31057 (npm start for production)
 
@@ -40,29 +40,34 @@ npm start             # client dev server on :3000
 `node scripts/check-queue-status.js` prints the state of the job queues.
 
 ## Configuration
-All settings live in `.env`. Defaults below are the values in `env.example`:
+Settings are read from `.env`. `env.example` lists the ones you usually set; all others have the defaults below.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `SERVER_PORT` | `31057` | API port |
-| `REDIS_URL` | `redis://redis:6379` | Redis used by the job queues |
-| `USE_QUEUE_BY_DEFAULT` | `true` | Run long tasks through the queues |
-| `USE_SUDO` | `false` | Run MMT tools with `sudo -n`. The server uses sudo unless this is `false`; needed for live capture when the binaries lack capabilities |
+| `MAIP_DOMAIN` | `localhost` | Domain served by Caddy, which obtains the HTTPS certificate |
+| `REACT_APP_API_URL` | `http://localhost:31057` | API URL used by the browser (client build time); its origin is also allowed by CORS |
+| `REACT_APP_CLERK_PUBLISHABLE_KEY` | | Clerk key for the client build. Setting it enables sign-in |
+| `CLERK_SECRET_KEY` / `CLERK_JWT_KEY` | | Server-side verification of Clerk session tokens (secret key, or PEM public key for offline verification) |
+| `REACT_APP_ADMIN_EMAILS`, `REACT_APP_ADMIN_USER_IDS`, `REACT_APP_ADMIN_ORG_ID` | | Who is admin; read by both client and server (emails need `CLERK_SECRET_KEY`) |
+| `AUTH_MODE` | auto | Empty: `clerk` if a Clerk key is set, else `none`. `none`: no login, everyone is admin (local installs). `clerk`: verified Clerk sign-in, see [Access control](#access-control) |
+| `CLERK_AUTHORIZED_PARTIES` | | Allowed token origins (`azp`), comma separated |
 | `SWAGGER_TRY_IT_OUT` | `true` | Allow "Try it out" in the API docs; set `false` on public servers for read-only docs |
-| `ENABLE_RULE_EDITING` | `false` | Let admins add, edit and remove custom mmt-security rules |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | `gpt-4o-mini` | AI assistant via OpenAI |
+| `OLLAMA_URL`, `OLLAMA_MODEL` | `http://localhost:11434`, `llama3.1` | AI assistant via Ollama, used when no OpenAI key is set |
+| `USER_TOKEN_LIMIT` | `30000` | AI assistant tokens per user |
+| `SERVER_HOST` / `SERVER_PORT` | `0.0.0.0` / `31057` | API listen address |
+| `REDIS_URL` | `redis://127.0.0.1:6379` | Redis used by the job queues (`redis://redis:6379` in Docker, set by `docker-compose.yml`) |
+| `USE_QUEUE_BY_DEFAULT` | `true` | Run long tasks through the queues |
+| `FEATURE_WORKERS`, `PREDICTION_WORKERS`, `RULEBASED_WORKERS`, `XAI_WORKERS`, `ATTACK_WORKERS`, `RETRAIN_WORKERS` | `3`, `2`, `2`, `1`, `1`, `1` | Concurrency per queue (sized for 4 cores) |
+| `RATE_LIMIT_API` / `RATE_LIMIT_JOBS` | `3000` / `30` | Requests / analysis jobs and uploads per 15 min per user or IP (admins are not limited) |
+| `TRUST_PROXY` | `loopback, linklocal, uniquelocal` | Proxies whose `X-Forwarded-For` is trusted |
+| `CORS_ALLOWED_ORIGINS` | | Extra allowed origins, comma separated |
 | `MAX_PCAP_SIZE` | `52428800` | Max pcap upload size in bytes (50 MB) |
 | `REACT_APP_MAX_PCAP_SIZE_MB` | `50` | Same limit for the client build; keep it in sync with `MAX_PCAP_SIZE` |
 | `STRICT_PCAP_VALIDATION` | `false` | Reject uploads containing script/exploit patterns (off because real attack captures contain them) |
-| `AUTH_MODE` | auto | Empty: `clerk` if a Clerk key is set, else `none`. `none`: no login, everyone is admin (local installs). `clerk`: verified Clerk sign-in, see [Access control](#access-control) |
-| `CLERK_SECRET_KEY` / `CLERK_JWT_KEY` | | Server-side verification of Clerk session tokens (secret key, or PEM public key for offline verification) |
-| `REACT_APP_CLERK_PUBLISHABLE_KEY` | | Clerk key for the client build |
-| `REACT_APP_ADMIN_USER_IDS`, `REACT_APP_ADMIN_EMAILS`, `REACT_APP_ADMIN_ORG_ID` | | Who is admin; read by both client and server |
-| `RATE_LIMIT_API` / `RATE_LIMIT_JOBS` | `3000` / `30` | Requests / analysis jobs and uploads per 15 min per user or IP (admins are not limited) |
-| `REACT_APP_API_URL` | `http://localhost:31057` | API URL used by the browser |
-| `CORS_ALLOWED_ORIGINS` | | Extra allowed origins, comma separated |
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | | AI assistant via OpenAI |
-| `OLLAMA_URL`, `OLLAMA_MODEL` | | AI assistant via Ollama, used when no OpenAI key is set |
-| `*_WORKERS` | see `env.example` | Concurrency per queue |
+| `ENABLE_RULE_EDITING` | `false` | Let admins add, edit and remove custom mmt-security rules |
+| `USE_SUDO` | `false` | Run MMT tools with `sudo -n`; needed for live capture when the binaries lack capabilities |
+| `PYTHON_CMD` | `python3` | Python interpreter for the ML scripts |
 
 ## Access control
 With `AUTH_MODE=clerk` the client sends its Clerk session token (`Authorization: Bearer ...`) and the server verifies it; user identity and admin rights are never taken from request headers.

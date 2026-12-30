@@ -35,7 +35,7 @@ const sessionManager = require('../utils/sessionManager');
 const { queueRuleBasedDetection, getJobStatus } = require('../queue/jobQueue');
 
 // Default to sudo unless explicitly disabled; use non-interactive to avoid blocking
-const SUDO_ENABLED = USE_SUDO !== 'false';
+const SUDO_ENABLED = USE_SUDO === 'true';
 const sudoCmd = (bin, args) => privileged(bin, args, SUDO_ENABLED);
 
 // Validates common mmt_security options; returns { error } or normalized values
