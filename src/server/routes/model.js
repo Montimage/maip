@@ -10,13 +10,15 @@ const fsex = require('fs-extra'); // Use fs-extra
 const router = express.Router();
 const {
   OUTPUT_DIRS,
-  MODEL_PATH, TRAINING_PATH, PREDICTION_PATH, XAI_PATH, ATTACKS_PATH,
+  MODEL_PATH,
+  TRAINING_PATH,
 } = require('../constants');
 const {
-  listFiles, readTextFile, isFileExist,
+  readTextFile,
+  isFileExist,
 } = require('../utils/file-utils');
 const {
-  replaceDelimiterInCsv
+  replaceDelimiterInCsv,
 } = require('../utils/utils');
 
 /* GET built models with lastBuildAt */
@@ -165,30 +167,6 @@ router.get('/:modelId/confusion-matrix', (req, res, next) => {
   } else {
     res.status(401).send({ error: 'Something went wrong!' });
   }
-});
-
-router.get('/:modelId/datasets/training', (req, res, next) => {
-  const { modelId } = req.params;
-  const trainingSamplesFilePath = `${TRAINING_PATH}${modelId.replace('.h5', '')}/datasets/Train_samples.csv`;
-  isFileExist(trainingSamplesFilePath, (ret) => {
-    if (!ret) {
-      res.status(401).send(`The training samples file ${modelId} does not exist`);
-    } else {
-      res.sendFile(trainingSamplesFilePath);
-    }
-  });
-});
-
-router.get('/:modelId/datasets/testing', (req, res, next) => {
-  const { modelId } = req.params;
-  const testingSamplesFilePath = `${TRAINING_PATH}${modelId.replace('.h5', '')}/datasets/Test_samples.csv`;
-  isFileExist(testingSamplesFilePath, (ret) => {
-    if (!ret) {
-      res.status(401).send(`The testing samples file ${modelId} does not exist`);
-    } else {
-      res.sendFile(testingSamplesFilePath);
-    }
-  });
 });
 
 router.get('/:modelId/stats', (req, res, next) => {

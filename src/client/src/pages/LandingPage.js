@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Layout, Button, Row, Col, Card, Typography, Space, Divider } from 'antd';
 import { 
   SafetyOutlined, 
-  ThunderboltOutlined, 
   EyeOutlined, 
   ApiOutlined,
   RobotOutlined,
@@ -105,11 +104,6 @@ const LandingPage = () => {
       icon: <FileSearchOutlined style={{ fontSize: 40, color: '#722ed1' }} />,
       title: 'Root Cause Analysis',
       description: 'SHAP and LIME explanations provide comprehensive root cause analysis and feature importance for every detection.'
-    },
-    {
-      icon: <ThunderboltOutlined style={{ fontSize: 40, color: '#faad14' }} />,
-      title: 'Early Prediction',
-      description: 'LSTM-based deep learning models predict attacks 1-20 minutes in advance with continuous risk scoring and confidence levels.'
     },
     {
       icon: <InteractionOutlined style={{ fontSize: 40, color: '#13c2c2' }} />,

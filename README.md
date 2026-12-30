@@ -48,6 +48,7 @@ All settings live in `.env`. Defaults below are the values in `env.example`:
 | `REDIS_URL` | `redis://redis:6379` | Redis used by the job queues |
 | `USE_QUEUE_BY_DEFAULT` | `true` | Run long tasks through the queues |
 | `USE_SUDO` | `false` | Run MMT tools with `sudo -n`. The server uses sudo unless this is `false`; needed for live capture when the binaries lack capabilities |
+| `SWAGGER_TRY_IT_OUT` | `true` | Allow "Try it out" in the API docs; set `false` on public servers for read-only docs |
 | `ENABLE_RULE_EDITING` | `false` | Let admins add, edit and remove custom mmt-security rules |
 | `MAX_PCAP_SIZE` | `52428800` | Max pcap upload size in bytes (50 MB) |
 | `REACT_APP_MAX_PCAP_SIZE_MB` | `50` | Same limit for the client build; keep it in sync with `MAX_PCAP_SIZE` |

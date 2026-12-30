@@ -4,14 +4,12 @@ const path = require('path');
 const router = express.Router();
 
 const {
-  PCAP_PATH,
-  MMT_PROBE_CONFIG_PATH,
   REPORT_PATH,
   DEEP_LEARNING_PATH,
   PYTHON_CMD,
 } = require('../constants');
 const { listFilesByTypeAsync } = require('../utils/file-utils');
-const { spawnCommand, getUniqueId } = require('../utils/utils');
+const { spawnCommand } = require('../utils/utils');
 const { startMMTOffline, getMMTStatus } = require('../mmt/mmt-connector');
 const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
@@ -22,7 +20,7 @@ router.use(identifyUser);
 // Import queue functions
 const {
   queueFeatureExtraction,
-  getJobStatus
+  getJobStatus,
 } = require('../queue/job-queue');
 
 // POST /api/features/extract
@@ -101,7 +99,7 @@ router.post('/extract', async (req, res) => {
           ok: false,
           error: 'Feature extraction timeout',
           jobId: jobId,
-          message: 'Job is still processing. Check status with /api/features/status/' + jobId
+          message: 'Job is still processing. Check status with /api/queue/status/feature-extraction/' + jobId
         });
       };
       
@@ -201,28 +199,6 @@ router.post('/extract', async (req, res) => {
   } catch (e) {
     console.error('[features] unexpected error:', e);
     res.status(500).send(e.message || 'Unexpected error');
-  }
-});
-
-// GET /api/features/status/:jobId
-// Check the status of a queued feature extraction job
-router.get('/status/:jobId', async (req, res) => {
-  try {
-    const { jobId } = req.params;
-    
-    const status = await getJobStatus(jobId, 'feature-extraction');
-    
-    res.json({
-      ok: true,
-      ...status
-    });
-    
-  } catch (error) {
-    console.error('[Features] Error checking job status:', error);
-    res.status(500).json({
-      ok: false,
-      error: error.message
-    });
   }
 });
 

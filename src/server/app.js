@@ -41,7 +41,6 @@ const SERVER_PORT = (process.env.SERVER_PORT && parseInt(process.env.SERVER_PORT
 const mmtRouter = require('./routes/mmt');
 const pcapRouter = require('./routes/pcap');
 const reportRouter = require('./routes/report');
-const logRouter = require('./routes/log');
 const modelRouter = require('./routes/model');
 const buildRouter = require('./routes/build');
 const retrainRouter = require('./routes/retrain');
@@ -55,7 +54,6 @@ const onlineRouter = require('./routes/online');
 const assistantRouter = require('./routes/assistant');
 const featuresRouter = require('./routes/features');
 const queueRouter = require('./routes/queue');
-const earlyPredictionRouter = require('./routes/early-prediction');
 const dpiRouter = require('./routes/dpi');
 const networkRouter = require('./routes/network');
 
@@ -167,7 +165,6 @@ app.use('/api', rejectUnsafePaths);
 app.use('/api/mmt', mmtRouter);
 app.use('/api/pcaps', pcapRouter);
 app.use('/api/reports', reportRouter);
-app.use('/api/logs', logRouter);
 app.use('/api/models', modelRouter);
 app.use('/api/build', buildRouter);
 app.use('/api/retrain', retrainRouter);
@@ -181,29 +178,18 @@ app.use('/api/online', onlineRouter);
 app.use('/api/assistant', assistantRouter);
 app.use('/api/features', featuresRouter);
 app.use('/api/queue', queueRouter);
-app.use('/api/early-prediction', earlyPredictionRouter);
 app.use('/api/dpi', dpiRouter);
 app.use('/api/network', networkRouter);
 
 // Swagger UI documentation
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, {
+// Swagger UI. "Try it out" is on for local installs; public deployments set
+// SWAGGER_TRY_IT_OUT=false so the docs are read-only.
+const swaggerTryItOut = process.env.SWAGGER_TRY_IT_OUT !== 'false';
+app.use(['/api-docs', '/docs'], swaggerUi.serve, swaggerUi.setup(swaggerDocument, {
   customCss: '.swagger-ui .topbar { display: none }',
-  customSiteTitle: 'NDR API Documentation'
+  customSiteTitle: 'MAIP API Documentation',
+  swaggerOptions: swaggerTryItOut ? {} : { supportedSubmitMethods: [] },
 }));
-
-// Serve early-prediction artifacts (figures and JSON) as static assets
-// Path: src/server/early-prediction/figures -> /static/early-prediction
-try {
-  const earlyPredFigures = path.join(__dirname, 'early-prediction', 'figures');
-  if (fs.existsSync(earlyPredFigures)) {
-    app.use('/static/early-prediction', express.static(earlyPredFigures));
-    console.log(`[STATIC] Early prediction assets served from ${earlyPredFigures} at /static/early-prediction`);
-  } else {
-    console.warn(`[STATIC] Early prediction figures directory not found: ${earlyPredFigures}`);
-  }
-} catch (e) {
-  console.warn('[STATIC] Failed to set up early prediction static route:', e.message || e);
-}
 
 module.exports = app;
 
