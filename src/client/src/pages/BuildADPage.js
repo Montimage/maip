@@ -15,6 +15,8 @@ import {
   FORM_LAYOUT,
   SERVER_URL,
   FEATURES_OPTIONS,
+  MAX_PCAP_SIZE_BYTES,
+  MAX_PCAP_SIZE_MB,
 } from "../constants";
 
 class BuildADPage extends Component {
@@ -213,12 +215,15 @@ class BuildADPage extends Component {
   }
 
   beforeUploadPcap = (file) => {
-    const isPCAP = file.name.endsWith('.pcap');
-    console.log(file.name.endsWith('.pcap'));
-    if (!isPCAP) {
+    if (!file.name.endsWith('.pcap')) {
       message.error(`${file.name} is not a pcap file`);
+      return Upload.LIST_IGNORE;
     }
-    return isPCAP ? true : Upload.LIST_IGNORE;
+    if (file.size > MAX_PCAP_SIZE_BYTES) {
+      message.error(`${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB`);
+      return Upload.LIST_IGNORE;
+    }
+    return true;
   }
 
   handleUploadPcap = async (info, typePcap) => {

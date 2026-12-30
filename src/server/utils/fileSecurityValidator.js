@@ -8,8 +8,12 @@ const fs = require('fs');
 const path = require('path');
 const { PCAP_EXTENSIONS } = require('../constants');
 
-// Maximum file size: 10 MB (configurable via environment variable)
-const MAX_FILE_SIZE = parseInt(process.env.MAX_PCAP_SIZE) || 10 * 1024 * 1024; // 10 MB in bytes
+// Maximum upload size in bytes (MAX_PCAP_SIZE env var, default 50 MB)
+const MAX_FILE_SIZE = parseInt(process.env.MAX_PCAP_SIZE, 10) > 0 ? parseInt(process.env.MAX_PCAP_SIZE, 10) : 50 * 1024 * 1024;
+
+// Pattern scan is off by default: captures of real attacks legitimately contain
+// payloads like <?php or system(). Set STRICT_PCAP_VALIDATION=true to enable it.
+const STRICT_VALIDATION = String(process.env.STRICT_PCAP_VALIDATION || '').toLowerCase() === 'true';
 
 // PCAP magic numbers (file signatures)
 const PCAP_MAGIC_NUMBERS = [
@@ -170,16 +174,26 @@ async function validatePcapFile(file, filePath = null) {
       errors.push('Invalid file format. File does not appear to be a valid PCAP file');
     }
 
-    // 4. Scan for malware/suspicious patterns (check first 8KB)
-    const scanSize = Math.min(file.size, 8192);
-    const scanBuffer = filePath && fs.existsSync(filePath)
-      ? fs.readFileSync(filePath, { encoding: null }).slice(0, scanSize)
-      : (file.data ? file.data.slice(0, scanSize) : null);
-
-    if (scanBuffer) {
-      const malwareScan = scanForMalware(scanBuffer);
-      if (!malwareScan.safe) {
-        errors.push(`Security threat detected: ${malwareScan.threats.join(', ')}`);
+    // 4. Optional scan for suspicious patterns in the first 8 KB (STRICT_PCAP_VALIDATION=true)
+    if (STRICT_VALIDATION) {
+      const scanSize = Math.min(file.size, 8192);
+      let scanBuffer = null;
+      if (filePath && fs.existsSync(filePath)) {
+        const fd = fs.openSync(filePath, 'r');
+        try {
+          scanBuffer = Buffer.alloc(scanSize);
+          fs.readSync(fd, scanBuffer, 0, scanSize, 0);
+        } finally {
+          fs.closeSync(fd);
+        }
+      } else if (file.data) {
+        scanBuffer = file.data.slice(0, scanSize);
+      }
+      if (scanBuffer) {
+        const malwareScan = scanForMalware(scanBuffer);
+        if (!malwareScan.safe) {
+          errors.push(`Security threat detected: ${malwareScan.threats.join(', ')}`);
+        }
       }
     }
   } catch (err) {
