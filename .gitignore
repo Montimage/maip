@@ -13,6 +13,8 @@ src/client/build/
 src/server/deep-learning/attacks/*
 src/server/deep-learning/trainings/*
 src/server/deep-learning/xai/*
+!src/server/deep-learning/xai/.gitkeep
 src/server/deep-learning/predictions/*
+!src/server/deep-learning/predictions/.gitkeep
 src/server/mmt/pcaps/*
 src/server/data/
