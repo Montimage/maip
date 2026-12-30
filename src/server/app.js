@@ -54,7 +54,6 @@ const onlineRouter = require('./routes/online');
 const assistantRouter = require('./routes/assistant');
 const featuresRouter = require('./routes/features');
 const queueRouter = require('./routes/queue');
-const earlyPredictionRouter = require('./routes/early-prediction');
 const dpiRouter = require('./routes/dpi');
 const networkRouter = require('./routes/network');
 
@@ -179,7 +178,6 @@ app.use('/api/online', onlineRouter);
 app.use('/api/assistant', assistantRouter);
 app.use('/api/features', featuresRouter);
 app.use('/api/queue', queueRouter);
-app.use('/api/early-prediction', earlyPredictionRouter);
 app.use('/api/dpi', dpiRouter);
 app.use('/api/network', networkRouter);
 
@@ -188,20 +186,6 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, {
   customCss: '.swagger-ui .topbar { display: none }',
   customSiteTitle: 'NDR API Documentation'
 }));
-
-// Serve early-prediction artifacts (figures and JSON) as static assets
-// Path: src/server/early-prediction/figures -> /static/early-prediction
-try {
-  const earlyPredFigures = path.join(__dirname, 'early-prediction', 'figures');
-  if (fs.existsSync(earlyPredFigures)) {
-    app.use('/static/early-prediction', express.static(earlyPredFigures));
-    console.log(`[STATIC] Early prediction assets served from ${earlyPredFigures} at /static/early-prediction`);
-  } else {
-    console.warn(`[STATIC] Early prediction figures directory not found: ${earlyPredFigures}`);
-  }
-} catch (e) {
-  console.warn('[STATIC] Failed to set up early prediction static route:', e.message || e);
-}
 
 module.exports = app;
 
