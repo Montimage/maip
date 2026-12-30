@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom";
 import { Provider } from "react-redux";
-import configStore from "../../client/src/store";
+import configStore from "./store";
 import App from "./App";
 import * as serviceWorker from "./serviceWorker";
 import "./index.css";
@@ -79,8 +79,7 @@ if (typeof ResizeObserver !== 'undefined') {
   };
 }
 
-// CRA exposes only REACT_APP_* vars at build time, but support VITE_* fallback if present
-const PUBLISHABLE_KEY = process.env.REACT_APP_CLERK_PUBLISHABLE_KEY || process.env.VITE_CLERK_PUBLISHABLE_KEY;
+const PUBLISHABLE_KEY = process.env.REACT_APP_CLERK_PUBLISHABLE_KEY;
 
 installAuthFetch({ authEnabled: !!PUBLISHABLE_KEY });
 
