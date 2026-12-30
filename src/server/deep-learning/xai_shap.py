@@ -18,8 +18,8 @@ from pathlib import Path
 # Fix sys.path again before importing local modules that might modify it
 sys.path = [str(p) if not isinstance(p, str) else p for p in sys.path]
 
-from trafficToFeature import trafficToFeatures
-from createDatasetMMT import createTrainTestSet
+from traffic_to_feature import trafficToFeatures
+from create_dataset_mmt import createTrainTestSet
 
 # Fix sys.path one more time right before TensorFlow import
 sys.path = [str(p) if not isinstance(p, str) else p for p in sys.path]
@@ -85,7 +85,7 @@ if __name__ == "__main__":
   #print(sys.argv)
   if len(sys.argv) != 5:
     print('Invalid inputs')
-    print('python xai-shap.py modelId numberBackgroundSamples numberExplainedSamples maxDisplay')
+    print('python xai_shap.py modelId numberBackgroundSamples numberExplainedSamples maxDisplay')
     sys.exit(1)
   
   try:

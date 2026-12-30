@@ -12,7 +12,6 @@ import {
   MAX_PCAP_SIZE_BYTES,
   MAX_PCAP_SIZE_MB,
 } from '../constants';
-import { getUserHeaders, fetchWithAuth } from '../utils/fetchWithAuth';
 import {
   requestRuleStatus,
   requestRuleAlerts,
@@ -401,7 +400,7 @@ class PredictRuleBasedPage extends Component {
 
   fetchPcapFiles = async () => {
     try {
-      const res = await fetchWithAuth(`${SERVER_URL}/api/pcaps`, {}, this.props.userRole);
+      const res = await fetch(`${SERVER_URL}/api/pcaps`);
       if (!res.ok) return;
       const data = await res.json();
       this.setState({ pcapFiles: data.pcaps || [] });
@@ -587,8 +586,7 @@ class PredictRuleBasedPage extends Component {
     try {
       const formData = new FormData();
       formData.append('pcapFile', file);
-      const headers = getUserHeaders(this.props.userRole);
-      const response = await fetch(`${SERVER_URL}/api/pcaps`, { method: 'POST', body: formData, headers });
+      const response = await fetch(`${SERVER_URL}/api/pcaps`, { method: 'POST', body: formData });
       if (!response.ok) {
         let errorText = await response.text();
         try { const j = JSON.parse(errorText); errorText = j.error || j.message || errorText; } catch {}

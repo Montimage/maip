@@ -1,6 +1,5 @@
 const fs = require('fs');
 const os = require('os');
-const util = require('util');
 const {
   spawn,
 } = require('child_process');
@@ -128,21 +127,6 @@ const getAllNetworkInterfaces = () => {
   return allInterfaces;
 };
 
-const getInterfaceByName = (interfaceName) => {
-  if (!allInterfaces) {
-    getAllNetworkInterfaces();
-  }
-  return allInterfaces[interfaceName];
-};
-
-const getAllInterfacesName = () => {
-  if (!allInterfaces) {
-    getAllNetworkInterfaces();
-  }
-
-  return Object.keys(allInterfaces);
-};
-
 const interfaceExist = (interfaceName) => {
   if (!allInterfaces) {
     getAllNetworkInterfaces();
@@ -190,8 +174,6 @@ function listNetworkInterfaces() {
 module.exports = {
   spawnCommand,
   spawnCommandAsync,
-  getInterfaceByName,
-  getAllInterfacesName,
   interfaceExist,
   getUniqueId,
   replaceDelimiterInCsv,

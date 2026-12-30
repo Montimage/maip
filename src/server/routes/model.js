@@ -16,7 +16,7 @@ const {
 const {
   readTextFile,
   isFileExist,
-} = require('../utils/file-utils');
+} = require('../utils/fileUtils');
 const {
   replaceDelimiterInCsv,
 } = require('../utils/utils');

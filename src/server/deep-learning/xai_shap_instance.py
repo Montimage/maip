@@ -11,7 +11,7 @@ from tools import dataScale_cnn
 import constants
 
 """
-Usage: python xai-shap-instance.py <modelId> <instance_json_path> <numberFeatures>
+Usage: python xai_shap_instance.py <modelId> <instance_json_path> <numberFeatures>
 - instance_json_path: JSON with either a list of values (ordered as constants.AD_FEATURES[3:])
   or a dict featureName->value. Dict will be aligned to constants.AD_FEATURES[3:].
 Writes:
@@ -26,7 +26,7 @@ if __name__ == "__main__":
   import sys
   if len(sys.argv) != 4:
     print('Invalid inputs')
-    print('python xai-shap-instance.py modelId instance_json_path numberFeatures')
+    print('python xai_shap_instance.py modelId instance_json_path numberFeatures')
     sys.exit(1)
 
   modelId = sys.argv[1]

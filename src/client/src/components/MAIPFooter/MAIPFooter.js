@@ -1,6 +1,6 @@
 import React from "react";
 import { Layout } from "antd";
-import VERSION from "../../VERSION";
+import VERSION from "../../version";
 
 const { Footer } = Layout;
 const MAIPFooter = () => (

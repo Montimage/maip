@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { REPORT_PATH } = require('../constants');
 const { identifyUser } = require('../middleware/userAuth');
-const { listFilesByTypeAsync } = require('../utils/file-utils');
+const { listFilesByTypeAsync } = require('../utils/fileUtils');
 const geoip = require('geoip-lite');
 
 // Country code to name mapping (common countries)

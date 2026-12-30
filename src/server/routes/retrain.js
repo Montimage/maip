@@ -2,8 +2,8 @@ const express = require('express');
 const {
   getRetrainStatus,
   retrainModel,
-} = require('../deep-learning/deep-learning-connector');
-const { queueRetrain, getJobStatus } = require('../queue/job-queue');
+} = require('../deep-learning/deepLearningConnector');
+const { queueRetrain, getJobStatus } = require('../queue/jobQueue');
 
 const router = express.Router();
 

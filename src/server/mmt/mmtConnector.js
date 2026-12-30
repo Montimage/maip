@@ -5,12 +5,10 @@ const {
   REPORT_PATH,
   LOG_PATH,
   MMT_PROBE_CONFIG_PATH,
-  PCAP_EXTENSIONS,
 } = require('../constants');
 const {
   createFolder,
-  listFiles,
-} = require('../utils/file-utils');
+} = require('../utils/fileUtils');
 const {
   spawnCommand,
   getUniqueId,
@@ -35,24 +33,6 @@ let mmtStatus = {
 // Logging configuration
 const VERBOSE_LOGGING = process.env.NODE_ENV !== 'production' && process.env.VERBOSE_LOGS === 'true';
 const logInfo = (...args) => VERBOSE_LOGGING && console.log(...args);
-
-const runOnDataset = (pcapFiles, datasetPath, outputDir, logFilePath, onFinishCallback = null) => {
-  logInfo(`runOnDataset : ${pcapFiles.length}`);
-  if (pcapFiles.length === 0) {
-    if (onFinishCallback) onFinishCallback();
-  } else {
-    const newPcapFiles = [...pcapFiles];
-    const currentPcapFile = newPcapFiles.pop();
-    const inputPcapFilePath = `${datasetPath}/${currentPcapFile}`;
-    ensureEthernetPcap(inputPcapFilePath, os.tmpdir(), '[MMT][pcap-preprocess]').then((pcap) => {
-      spawnCommand('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-t', pcap.path, '-X', `file-output.output-dir=${outputDir}`, '-X', `file-output.output-file=${currentPcapFile}.csv`], logFilePath, () => {
-        cleanupConvertedPcap(pcap);
-        logInfo('Finished analysing file: ', currentPcapFile);
-        return runOnDataset(newPcapFiles, datasetPath, outputDir, logFilePath, onFinishCallback);
-      });
-    });
-  }
-};
 
 /**
  * Start analysing a traffic in given pcap file
@@ -102,53 +82,6 @@ const startMMTOffline = (pcapFileName, callback, overrideOutputSessionId = null,
       });
     }
     return callback(mmtStatus);
-  });
-};
-
-/**
- * Start analysing a traffic in given pcap file
- * @param {String} pcapFileName absoluted path of the pcap file
- */
-const startMMTForDataset = (datasetName, callback) => {
-  logInfo(mmtStatus);
-  if (mmtStatus.isRunning) {
-    logInfo('An analysing process is on going. Only one process can be run at a time');
-    return callback({
-      error: 'An analysis process is on going',
-    });
-  }
-  const datasetPath = PCAP_PATH + datasetName;
-  if (!fs.existsSync(datasetPath)) {
-    return callback({
-      error: `The given dataset ${datasetName} does not exist`,
-    });
-  }
-
-  const sessionId = `${datasetName}-${getUniqueId()}`;
-  const outputDir = `${REPORT_PATH}report-${sessionId}/`;
-  const logFilePath = `${LOG_PATH}${sessionId}.log`;
-
-  return listFiles(datasetPath, PCAP_EXTENSIONS, (pcapFiles) => {
-    if (pcapFiles.length === 0) {
-      return callback({
-        error: `The dataset ${datasetName} is empty`,
-      });
-    }
-    return createFolder(outputDir, (ret) => {
-      if (ret) {
-        mmtStatus = {
-          isRunning: true,
-          sessionId,
-          isOnlineMode: false,
-          startedAt: Date.now(),
-        };
-        runOnDataset(pcapFiles, datasetPath, outputDir, logFilePath, () => {
-          logInfo('All pcap files have been analyzed');
-          mmtStatus.isRunning = false;
-        });
-      }
-      return callback(mmtStatus);
-    });
   });
 };
 
@@ -209,7 +142,6 @@ const getMMTStatus = () => mmtStatus;
 module.exports = {
   startMMTOffline,
   startMMTOnline,
-  startMMTForDataset,
   stopMMT,
   getMMTStatus,
 };

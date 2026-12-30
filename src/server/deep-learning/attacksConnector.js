@@ -8,7 +8,6 @@ const {
 
 const {
   spawnCommand,
-  spawnCommandAsync,
 } = require('../utils/utils');
 
 const fs = require('fs');
@@ -23,39 +22,6 @@ const attacksStatus = {
 };
 
 const getAttacksStatus = () => attacksStatus;
-
-const performCTGAN = (ctganConfig, callback) => {
-  const {
-    modelId,
-    numberEpochs,
-    numberSyntheticSamples,
-  } = ctganConfig;
-  console.log(attacksStatus);
-  if (attacksStatus.isRunning) {
-    console.warn('An attack injection process is on going. Only one process can be run at a time');
-    return callback({
-      error: 'An attack injection process is on going',
-    });
-  }
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    return callback({
-      error: `The given model file ${modelId} does not exist`,
-    });
-  }
-
-  attacksStatus.isRunning = true;
-  attacksStatus.config = ctganConfig;
-  attacksStatus.lastRunAt = Date.now();
-
-  const logFile = `${LOG_PATH}ctgan_${modelId}.log`;
-  spawnCommand(PYTHON_CMD, [`${DEEP_LEARNING_PATH}/ctgan.py`, modelId, numberEpochs, numberSyntheticSamples], logFile, () => {
-    attacksStatus.isRunning = false;
-    console.log('Finish producing tabular synthetic samples using CTGAN');
-  });
-
-  return callback(attacksStatus);
-};
 
 const performPoisoningCTGAN = async (ctganConfig, callback) => {
   const { poisoningAttacksConfig } = ctganConfig;
@@ -150,7 +116,6 @@ const performPoisoningTLF = async (targetLabelFlippingConfig, callback) => {
 
 module.exports = {
   getAttacksStatus,
-  performCTGAN,
   performPoisoningCTGAN,
   performPoisoningRSL,
   performPoisoningTLF

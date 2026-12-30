@@ -8,7 +8,7 @@ const {
 } = require('../constants');
 const {
   listFiles, readTextFile, isFileExist,
-} = require('../utils/file-utils');
+} = require('../utils/fileUtils');
 
 /**
  * Get a prediction result content

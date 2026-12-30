@@ -4,7 +4,7 @@
  * Shows current state of all queues
  */
 
-const { getQueueStats } = require('../src/server/queue/job-queue');
+const { getQueueStats } = require('../src/server/queue/jobQueue');
 
 async function checkStatus() {
   try {

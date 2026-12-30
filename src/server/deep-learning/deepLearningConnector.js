@@ -6,11 +6,10 @@ const {
   PREDICTION_PATH,
   TRAINING_PATH,
   DEEP_LEARNING_PATH,
-  DATASETS_PATH,
   ATTACKS_PATH,
   PYTHON_CMD,
 } = require('../constants');
-const { startMMTOnline, stopMMT } = require('../mmt/mmt-connector');
+const { startMMTOnline } = require('../mmt/mmtConnector');
 const {
   isFileExist,
   isFileExistSync,
@@ -18,11 +17,10 @@ const {
   createFolderSync,
   writeTextFile,
   listFilesByTypeAsync,
-} = require('../utils/file-utils');
+} = require('../utils/fileUtils');
 const {
   spawnCommand,
   getUniqueId,
-  spawnCommandAsync,
 } = require('../utils/utils');
 
 const fs = require('fs');
@@ -279,17 +277,6 @@ const retrainModel = (retrainConfig, callback) => {
 };
 
 /**
- * Stop an online prediction
- */
-const stopOnlinePrediction = (callback) => {
-  console.log('Going to stop online prediction');
-  stopMMT(() => {
-    predictingStatus.isRunning = false;
-    return callback(predictingStatus);
-  });
-};
-
-/**
  * Start online prediction process
  * - Read the list of completed report file (which has both .csv and .sem files)
  * - Execute the prediction process for the one that has not been processed (not in the list of processedReports)
@@ -495,5 +482,4 @@ module.exports = {
   retrainModel,
   getPredictingStatus,
   startPredicting,
-  stopOnlinePrediction,
 };

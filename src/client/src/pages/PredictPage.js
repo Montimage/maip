@@ -13,7 +13,6 @@ import {
   MAX_PCAP_SIZE_BYTES,
   MAX_PCAP_SIZE_MB,
 } from "../constants";
-import { getUserHeaders, fetchWithAuth } from '../utils/fetchWithAuth';
 import {
   requestBuildConfigModel,
   requestAllReports,
@@ -263,7 +262,7 @@ class PredictPage extends Component {
 
   async fetchPcapFiles() {
     try {
-      const res = await fetchWithAuth(`${SERVER_URL}/api/pcaps`, {}, this.props.userRole);
+      const res = await fetch(`${SERVER_URL}/api/pcaps`);
       if (!res.ok) return;
       const data = await res.json();
       this.setState({ pcapFiles: data.pcaps || [] });
@@ -371,7 +370,6 @@ class PredictPage extends Component {
       const response = await fetch(`${SERVER_URL}/api/pcaps`, {
         method: 'POST',
         body: formData,
-        headers: getUserHeaders(this.props.userRole),
       });
 
       if (response.ok) {

@@ -148,43 +148,7 @@ async function isOllamaAvailable() {
   });
 }
 
-/**
- * List available Ollama models
- * @returns {Promise<Array>}
- */
-async function listOllamaModels() {
-  const ollamaUrl = process.env.OLLAMA_URL || 'http://localhost:11434';
-  const url = new URL(ollamaUrl);
-  
-  return new Promise((resolve, reject) => {
-    const options = {
-      hostname: url.hostname,
-      port: url.port || 11434,
-      path: '/api/tags',
-      method: 'GET',
-    };
-
-    const req = http.request(options, (res) => {
-      let data = '';
-      res.on('data', (chunk) => { data += chunk; });
-      res.on('end', () => {
-        try {
-          const json = JSON.parse(data);
-          const models = json.models || [];
-          resolve(models.map(m => m.name));
-        } catch (e) {
-          reject(e);
-        }
-      });
-    });
-    
-    req.on('error', (e) => reject(e));
-    req.end();
-  });
-}
-
 module.exports = {
   callOllamaChat,
   isOllamaAvailable,
-  listOllamaModels
 };

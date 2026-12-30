@@ -1,7 +1,6 @@
 /* eslint-disable no-console */
 const fs = require('fs');
 const fsp = require('fs').promises;
-const path = require('path');
 
 // TODO: error handling this function when files is empty
 const listFiles = (path, filters, callback) => {
@@ -84,18 +83,6 @@ const isFileExist = (filePath, callback) => fs.stat(filePath, (err, stats) => {
   }
 });
 
-const deleteFile = (filePath, callback) => {
-  fs.unlink(filePath, (err) => {
-    if (err) {
-      console.error('Failed to delete file ', filePath);
-      console.error(err);
-      callback(false);
-    } else {
-      callback(true);
-    }
-  });
-};
-
 const createFolderSync = (folderPath) => {
   if (isFileExistSync(folderPath)) {
     console.log('Folder has been created already');
@@ -158,23 +145,6 @@ const writeTextFile = (dataPath, content, callback) => {
   }
 };
 
-const listDirectories = (directoryPath, callback) => {
-  fs.readdir(directoryPath, (err, files) => {
-    if (err) {
-      return console.error('Unable to scan directory: ' + err);
-    }
-
-    let directories = [];
-    files.forEach((file) => {
-      if (fs.statSync(path.join(directoryPath, file)).isDirectory()) {
-        directories.push(file);
-      }
-    });
-
-    callback(directories);
-  });
-};
-
 const safeReadFile = async (filePath) => {
   try {
     const data = await fsp.readFile(filePath, 'utf8');
@@ -190,11 +160,9 @@ module.exports = {
   listFilesByTypeAsync,
   isFileExist,
   isFileExistSync,
-  deleteFile,
   createFolder,
   createFolderSync,
   readTextFile,
   writeTextFile,
-  listDirectories,
   safeReadFile,
 };

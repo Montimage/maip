@@ -386,20 +386,6 @@ function getProtocolNameFromID(protocolId) {
 }
 
 /**
- * Get protocol ID from protocol name
- * @param {string} protocolName - Protocol name
- * @returns {number|null} Protocol ID or null if not found
- */
-function getProtocolIDFromName(protocolName) {
-  for (const [id, name] of Object.entries(PROTOCOL_ID_TO_NAME)) {
-    if (name.toUpperCase() === protocolName.toUpperCase()) {
-      return parseInt(id);
-    }
-  }
-  return null;
-}
-
-/**
  * Identify application protocol based on port numbers
  * @param {number} srcPort - Source port
  * @param {number} destPort - Destination port
@@ -409,58 +395,10 @@ function identifyProtocolByPort(srcPort, destPort) {
   return PORT_TO_PROTOCOL[destPort] || PORT_TO_PROTOCOL[srcPort] || null;
 }
 
-/**
- * Get friendly path name from protocol path (e.g., "99.178.354.153" -> "ETH/IP/TCP/HTTP")
- * @param {string} path - Protocol path with IDs separated by dots
- * @returns {string} Friendly protocol path
- */
-function getPathFriendlyName(path, separator = '/') {
-  if (!path) return '';
-  
-  const ids = path.split('.');
-  const names = ids.map(id => {
-    if (id === '0') return '_unk';
-    const name = getProtocolNameFromID(id);
-    // Handle port-based protocols (e.g., "HTTP:80")
-    if (name.indexOf(':') !== -1) {
-      return ':' + name.split(':')[1];
-    }
-    return name;
-  });
-  
-  return names.join(separator);
-}
-
-/**
- * Get application ID from protocol path (last element)
- * @param {string} path - Protocol path
- * @returns {number} Application ID
- */
-function getAppIdFromPath(path) {
-  const n = path.toString().lastIndexOf('.');
-  const id = path.toString().substring(n + 1);
-  return parseInt(id);
-}
-
-/**
- * Get parent path from protocol path
- * @param {string} path - Protocol path
- * @returns {string} Parent path
- */
-function getParentPath(path) {
-  const n = path.lastIndexOf('.');
-  if (n === -1) return '.';
-  return path.substring(0, n);
-}
-
 module.exports = {
   PROTOCOL_ID_TO_NAME,
   PORT_TO_PROTOCOL,
   PROTOCOL_CATEGORIES,
   getProtocolNameFromID,
-  getProtocolIDFromName,
   identifyProtocolByPort,
-  getPathFriendlyName,
-  getAppIdFromPath,
-  getParentPath,
 };

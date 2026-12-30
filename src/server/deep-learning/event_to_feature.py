@@ -12,7 +12,7 @@ sys.path.append(sys.path[0] + '/..')
 sys.path.append(str(Path(__file__).parent.parent.parent))
 from python_logger import get_logger
 
-logger = get_logger('eventToFeature')
+logger = get_logger('event_to_feature')
 
 def calculateFeatures(ip_traffic, tcp_traffic, tls_traffic):
     """

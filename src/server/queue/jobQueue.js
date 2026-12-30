@@ -6,7 +6,6 @@
  */
 
 const Queue = require('bull');
-const path = require('path');
 
 // Redis connection (default: localhost:6379)
 const REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6379';
@@ -426,32 +425,6 @@ const getQueueStats = async () => {
 };
 
 /**
- * Cancel a job
- */
-const cancelJob = async (jobId, queueName) => {
-  const queue = {
-    'feature-extraction': featureQueue,
-    'prediction': predictionQueue,
-    'rule-based-detection': ruleBasedQueue,
-    'xai-explanations': xaiQueue,
-    'adversarial-attacks': attackQueue,
-    'model-retraining': retrainQueue
-  }[queueName];
-  
-  if (!queue) {
-    throw new Error(`Unknown queue: ${queueName}`);
-  }
-  
-  const job = await queue.getJob(jobId);
-  if (job) {
-    await job.remove();
-    return { success: true, message: 'Job cancelled' };
-  }
-  
-  return { success: false, message: 'Job not found' };
-};
-
-/**
  * Clean up old completed/failed jobs
  */
 const cleanupOldJobs = async (olderThanHours = 24) => {
@@ -499,7 +472,6 @@ module.exports = {
   
   // Job operations
   getJobStatus,
-  cancelJob,
   
   // Statistics
   getQueueStats,

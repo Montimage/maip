@@ -5,14 +5,14 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 try:
     from python_logger import get_logger, print_error
-    logger = get_logger('trafficToFeature')
+    logger = get_logger('traffic_to_feature')
 except ImportError:
     # Fallback if logger not available
     logger = None
     def print_error(msg):
         print(f"ERROR: {msg}")
 
-from eventToFeature import eventsToFeatures
+from event_to_feature import eventsToFeatures
 
 def trafficToFeatures(in_csv, out_pkl, is_malware=False):
     """
@@ -44,7 +44,7 @@ def trafficToFeatures(in_csv, out_pkl, is_malware=False):
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print_error('Invalid inputs')
-        print_error('python trafficToFeature.py <in_csv> <out_pkl> <is_malware>')
+        print_error('python traffic_to_feature.py <in_csv> <out_pkl> <is_malware>')
         sys.exit(1)
     else:
         input_csv_file = sys.argv[1]

@@ -1,14 +1,10 @@
-const { expressCspHeader, INLINE, NONE, SELF } = require('express-csp-header');
+const { expressCspHeader } = require('express-csp-header');
 var express = require('express');
-const https = require('https');
-const fs = require('fs');
-var path = require('path');
 var cookieParser = require('cookie-parser');
 const logger = require('morgan');
 const fileUpload = require('express-fileupload');
 const swaggerUi = require('swagger-ui-express');
 const swaggerDocument = require('./swagger/swagger.json');
-var bodyParser = require('body-parser');
 const dotenv = require('dotenv');
 const cors = require('cors');
 const { URL } = require('url');

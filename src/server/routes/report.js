@@ -6,7 +6,7 @@ const {
 } = require('../constants');
 const {
   listFiles,
-} = require('../utils/file-utils');
+} = require('../utils/fileUtils');
 
 router.get('/', (req, res) => {
   listFiles(REPORT_PATH, 'report-', (files) => {

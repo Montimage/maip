@@ -32,7 +32,7 @@ const SECURITY_OUT_DIR = path.join(__dirname, '../mmt/outputs');
 // Import unified session manager
 const sessionManager = require('../utils/sessionManager');
 // Import queue functions
-const { queueRuleBasedDetection, getJobStatus } = require('../queue/job-queue');
+const { queueRuleBasedDetection, getJobStatus } = require('../queue/jobQueue');
 
 // Default to sudo unless explicitly disabled; use non-interactive to avoid blocking
 const SUDO_ENABLED = USE_SUDO !== 'false';

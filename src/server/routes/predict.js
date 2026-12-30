@@ -3,9 +3,9 @@ const { setOwner, canAccess, ownsSession, publicJobStatus } = require('../utils/
 const {
   getPredictingStatus,
   startPredicting,
-} = require('../deep-learning/deep-learning-connector');
+} = require('../deep-learning/deepLearningConnector');
 const { listNetworkInterfaces } = require('../utils/utils');
-const { queuePrediction, getJobStatus } = require('../queue/job-queue');
+const { queuePrediction, getJobStatus } = require('../queue/jobQueue');
 const { v4: uuidv4 } = require('uuid');
 
 const router = express.Router();

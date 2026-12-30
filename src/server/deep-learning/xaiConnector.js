@@ -1,16 +1,12 @@
 /* eslint-disable no-plusplus */
 const {
-  LOG_PATH, MODEL_PATH, TRAINING_PATH,
+  LOG_PATH, MODEL_PATH,
   DEEP_LEARNING_PATH,
   PREDICTION_PATH,
   PYTHON_CMD,
 } = require('../constants');
 const {
-  readTextFile,
-} = require('../utils/file-utils');
-const {
   spawnCommand,
-  spawnCommandAsync,
 } = require('../utils/utils');
 
 const fs = require('fs');
@@ -92,7 +88,7 @@ const runLIMEForFlow = async (limeFlowConfig, callback) => {
     await fsPromises.writeFile(instanceJsonPath, JSON.stringify(featureMap));
 
     const logFile = `${LOG_PATH}xai_${modelId}.log`;
-    const scriptPath = `${DEEP_LEARNING_PATH}/xai-lime-instance.py`;
+    const scriptPath = `${DEEP_LEARNING_PATH}/xai_lime_instance.py`;
     spawnCommand(PYTHON_CMD, [scriptPath, modelId, instanceJsonPath, numberFeature], logFile, () => {
       xaiStatus.isRunning = false;
       console.log('Finish producing LIME explanations for a specific flow instance');
@@ -127,7 +123,7 @@ const runSHAPForFlow = async (shapFlowConfig, callback) => {
     await fsPromises.writeFile(instanceJsonPath, JSON.stringify(featureMap));
 
     const logFile = `${LOG_PATH}xai_${modelId}.log`;
-    const scriptPath = `${DEEP_LEARNING_PATH}/xai-shap-instance.py`;
+    const scriptPath = `${DEEP_LEARNING_PATH}/xai_shap_instance.py`;
     spawnCommand(PYTHON_CMD, [scriptPath, modelId, instanceJsonPath, numberFeature], logFile, () => {
       xaiStatus.isRunning = false;
       console.log('Finish producing SHAP explanations for a specific flow instance');
@@ -145,7 +141,7 @@ const getXAIStatus = () => xaiStatus;
  * Queue-based SHAP execution (non-blocking)
  */
 const runSHAPQueued = async (shapConfig) => {
-  const { queueXAI } = require('../queue/job-queue');
+  const { queueXAI } = require('../queue/jobQueue');
   const { modelId } = shapConfig;
   
   const inputModelFilePath = MODEL_PATH + modelId;
@@ -174,7 +170,7 @@ const runSHAPQueued = async (shapConfig) => {
  * Queue-based LIME execution (non-blocking)
  */
 const runLIMEQueued = async (limeConfig) => {
-  const { queueXAI } = require('../queue/job-queue');
+  const { queueXAI } = require('../queue/jobQueue');
   const { modelId } = limeConfig;
   
   const inputModelFilePath = MODEL_PATH + modelId;
@@ -203,7 +199,7 @@ const runLIMEQueued = async (limeConfig) => {
  * Queue-based SHAP for flow instance (non-blocking)
  */
 const runSHAPForFlowQueued = async (shapFlowConfig) => {
-  const { queueXAI } = require('../queue/job-queue');
+  const { queueXAI } = require('../queue/jobQueue');
   const { modelId } = shapFlowConfig;
   
   const inputModelFilePath = MODEL_PATH + modelId;
@@ -232,7 +228,7 @@ const runSHAPForFlowQueued = async (shapFlowConfig) => {
  * Queue-based LIME for flow instance (non-blocking)
  */
 const runLIMEForFlowQueued = async (limeFlowConfig) => {
-  const { queueXAI } = require('../queue/job-queue');
+  const { queueXAI } = require('../queue/jobQueue');
   const { modelId } = limeFlowConfig;
   
   const inputModelFilePath = MODEL_PATH + modelId;
@@ -277,7 +273,7 @@ const runSHAP = async (shapConfig, callback) => {
   xaiStatus.lastRunAt = Date.now();
 
   const logFile = `${LOG_PATH}xai_${modelId}.log`;
-  let scriptPath = `${DEEP_LEARNING_PATH}/xai-shap.py`;  // default path
+  let scriptPath = `${DEEP_LEARNING_PATH}/xai_shap.py`;  // default path
   spawnCommand(PYTHON_CMD, [scriptPath, modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay], logFile, () => {
     xaiStatus.isRunning = false;
     console.log('Finish producing SHAP feature importance explanations');
@@ -305,7 +301,7 @@ const runLIME = async (limeConfig, callback) => {
   xaiStatus.lastRunAt = Date.now();
 
   const logFile = `${LOG_PATH}xai_${modelId}.log`;
-  let scriptPath = `${DEEP_LEARNING_PATH}/xai-lime.py`;  // default path
+  let scriptPath = `${DEEP_LEARNING_PATH}/xai_lime.py`;  // default path
   spawnCommand(PYTHON_CMD, [scriptPath, modelId, sampleId, numberFeature], logFile, () => {
     xaiStatus.isRunning = false;
     console.log('Finish producing LIME explanations for a particular instance');

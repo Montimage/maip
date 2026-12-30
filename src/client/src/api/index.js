@@ -1,7 +1,6 @@
 import {
   getLabelsListXAI,
 } from "../utils";
-import { fetchWithAuth } from '../utils/fetchWithAuth';
 
 const {
   SERVER_URL,
@@ -22,8 +21,7 @@ export const requestMMTStatus = async () => {
 
 export const requestMMTOffline = async (file, userRole) => {
   const url = `${SERVER_URL}/api/mmt/offline`;
-  const { fetchWithAuth } = require('../utils/fetchWithAuth');
-  const response = await fetchWithAuth(url, {
+  const response = await fetch(url, {
     method: "POST",
     headers: {
       'Content-Type': 'application/json',
@@ -731,8 +729,7 @@ export const requestRuleXml = async (id) => {
 
 // Upload a new rule (admin). Server compiles/validates before accepting.
 export const requestRuleUpload = async ({ filename, xml, userRole } = {}) => {
-  const { fetchWithAuth } = require('../utils/fetchWithAuth');
-  const res = await fetchWithAuth(`${SERVER_URL}/api/security/rule-based/rules`, {
+  const res = await fetch(`${SERVER_URL}/api/security/rule-based/rules`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ filename, xml }),
@@ -743,8 +740,7 @@ export const requestRuleUpload = async ({ filename, xml, userRole } = {}) => {
 
 // Edit a user-added rule's XML (admin). Server recompiles and rolls back on failure.
 export const requestRuleUpdate = async ({ id, xml, userRole } = {}) => {
-  const { fetchWithAuth } = require('../utils/fetchWithAuth');
-  const res = await fetchWithAuth(`${SERVER_URL}/api/security/rule-based/rules/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${SERVER_URL}/api/security/rule-based/rules/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ xml }),
@@ -755,8 +751,7 @@ export const requestRuleUpdate = async ({ id, xml, userRole } = {}) => {
 
 // Remove a user-added rule (admin). Predefined rules are protected server-side.
 export const requestRuleDelete = async ({ id, userRole } = {}) => {
-  const { fetchWithAuth } = require('../utils/fetchWithAuth');
-  const res = await fetchWithAuth(`${SERVER_URL}/api/security/rule-based/rules/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${SERVER_URL}/api/security/rule-based/rules/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   }, userRole);
   if (!res.ok) throw new Error(await res.text());
@@ -822,8 +817,7 @@ export const requestRuleOffline = async ({ pcapFile, filePath, verbose = false, 
   if (verbose) body.verbose = true;
   if (excludeRules) body.excludeRules = excludeRules;
   if (cores) body.cores = cores;
-  const { fetchWithAuth } = require('../utils/fetchWithAuth');
-  const res = await fetchWithAuth(url, {
+  const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -839,7 +833,7 @@ export const requestExtractFeatures = async ({ pcapFile, isMalicious, userRole }
   if (typeof isMalicious === 'boolean') {
     body.isMalicious = isMalicious;
   }
-  const response = await fetchWithAuth(url, {
+  const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -870,19 +864,7 @@ export const requestAssistantExplainXAI = async ({ method, modelId, label, expla
 };
 
 // Get token usage stats
-export const requestTokenStats = async () => {
-  const url = `${ASSISTANT_URL}/tokens`;
-  const response = await fetch(url);
-  return response.json();
-};
-
 // Get assistant provider status (OpenAI or Ollama)
-export const requestAssistantStatus = async () => {
-  const url = `${ASSISTANT_URL}/`;
-  const response = await fetch(url);
-  return response.json();
-};
-
 /**
  * Request job status from queue
  */

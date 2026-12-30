@@ -4,14 +4,14 @@ const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const { REPORT_PATH } = require('../constants');
-const { startMMTOffline, startMMTOnline, stopMMT, getMMTStatus } = require('../mmt/mmt-connector');
-const { listFilesByTypeAsync } = require('../utils/file-utils');
+const { startMMTOffline, startMMTOnline, stopMMT, getMMTStatus } = require('../mmt/mmtConnector');
+const { listFilesByTypeAsync } = require('../utils/fileUtils');
 const { interfaceExist } = require('../utils/utils');
-const { queueFeatureExtraction } = require('../queue/job-queue');
+const { queueFeatureExtraction } = require('../queue/jobQueue');
 const sessionManager = require('../utils/sessionManager');
 const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
-const { identifyProtocolByPort } = require('../constants/protocols');
+const { identifyProtocolByPort } = require('../utils/protocols');
 
 // Apply user identification middleware to all routes
 router.use(identifyUser);

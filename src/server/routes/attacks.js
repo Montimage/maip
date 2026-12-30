@@ -9,14 +9,14 @@ const {
   performPoisoningCTGAN,
   performPoisoningRSL,
   performPoisoningTLF,
-} = require('../deep-learning/attacks-connector');
+} = require('../deep-learning/attacksConnector');
 const {
   ATTACKS_PATH,
 } = require('../constants');
 const {
   isFileExist,
   listFiles,
-} = require('../utils/file-utils');
+} = require('../utils/fileUtils');
 const {
   replaceDelimiterInCsv,
 } = require('../utils/utils');

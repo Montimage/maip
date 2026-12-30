@@ -5,14 +5,13 @@
  * Just import existing functions and call them from workers
  */
 
-const { featureQueue, predictionQueue, ruleBasedQueue, xaiQueue, attackQueue, retrainQueue } = require('./job-queue');
+const { featureQueue, predictionQueue, ruleBasedQueue, xaiQueue, attackQueue, retrainQueue } = require('./jobQueue');
 const path = require('path');
 const fs = require('fs');
 
 // Import existing functions and constants
 const {
   PCAP_PATH,
-  MMT_PROBE_CONFIG_PATH,
   REPORT_PATH,
   DEEP_LEARNING_PATH,
   PYTHON_CMD,
@@ -22,15 +21,15 @@ const {
   TRAINING_PATH,
   ATTACKS_PATH,
 } = require('../constants');
-const { listFilesByTypeAsync, createFolderSync, writeTextFile, isFileExistSync } = require('../utils/file-utils');
+const { listFilesByTypeAsync } = require('../utils/fileUtils');
 const { spawnCommand, getUniqueId } = require('../utils/utils');
-const { startMMTOffline, getMMTStatus } = require('../mmt/mmt-connector');
+const { startMMTOffline, getMMTStatus } = require('../mmt/mmtConnector');
 const { resolvePcapPath } = require('../utils/pcapResolver');
 const {
   performPoisoningCTGAN,
   performPoisoningRSL,
   performPoisoningTLF,
-} = require('../deep-learning/attacks-connector');
+} = require('../deep-learning/attacksConnector');
 
 // Configuration
 const CONCURRENCY = {
@@ -200,10 +199,10 @@ featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
 
               await job.progress(70);
               
-              // Run trafficToFeature.py
+              // Run traffic_to_feature.py
               const hasLabel = (isMalicious === true || isMalicious === false);
               const featParams = [
-                path.join(DEEP_LEARNING_PATH, 'trafficToFeature.py'),
+                path.join(DEEP_LEARNING_PATH, 'traffic_to_feature.py'),
                 finalReportCsv,
                 outPkl,
                 String(Boolean(isMalicious)),
@@ -211,7 +210,7 @@ featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
               
               spawnCommand(PYTHON_CMD, featParams, logFile, async (err2) => {
                 if (err2) {
-                  return reject(new Error(`trafficToFeature.py failed: ${err2.message}`));
+                  return reject(new Error(`traffic_to_feature.py failed: ${err2.message}`));
                 }
 
                 await job.progress(85);
@@ -284,7 +283,7 @@ featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
 /**
  * Prediction Worker (Offline ML Prediction)
  * 
- * Wraps existing prediction code from deep-learning/deep-learning-connector.js
+ * Wraps existing prediction code from deep-learning/deepLearningConnector.js
  */
 predictionQueue.process('predict', CONCURRENCY.prediction, async (job) => {
   const { modelId, reportId, reportFileName, predictionId } = job.data;
@@ -514,7 +513,7 @@ ruleBasedQueue.on('failed', (job, err) => {
 /**
  * XAI Worker (SHAP/LIME Explanations)
  * 
- * Wraps existing XAI code from deep-learning/xai-connector.js
+ * Wraps existing XAI code from deep-learning/xaiConnector.js
  */
 xaiQueue.process('*', CONCURRENCY.xaiExplanations, async (job) => {
   const { xaiType, modelId, config } = job.data;
@@ -535,12 +534,12 @@ xaiQueue.process('*', CONCURRENCY.xaiExplanations, async (job) => {
     // Determine script and arguments based on XAI type
     if (xaiType === 'shap') {
       const { numberBackgroundSamples, numberExplainedSamples, maxDisplay } = config;
-      scriptPath = path.join(DEEP_LEARNING_PATH, 'xai-shap.py');
+      scriptPath = path.join(DEEP_LEARNING_PATH, 'xai_shap.py');
       args = [scriptPath, modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay];
       
     } else if (xaiType === 'lime') {
       const { sampleId, numberFeature } = config;
-      scriptPath = path.join(DEEP_LEARNING_PATH, 'xai-lime.py');
+      scriptPath = path.join(DEEP_LEARNING_PATH, 'xai_lime.py');
       args = [scriptPath, modelId, sampleId, numberFeature];
       
     } else if (xaiType === 'shap-flow') {
@@ -587,7 +586,7 @@ xaiQueue.process('*', CONCURRENCY.xaiExplanations, async (job) => {
       const instanceJsonPath = path.join(tmpDir, `${predictionId}_${sessionId}_shap.json`);
       fs.writeFileSync(instanceJsonPath, JSON.stringify(featureMap));
       
-      scriptPath = path.join(DEEP_LEARNING_PATH, 'xai-shap-instance.py');
+      scriptPath = path.join(DEEP_LEARNING_PATH, 'xai_shap_instance.py');
       args = [scriptPath, modelId, instanceJsonPath, numberFeature];
       
     } else if (xaiType === 'lime-flow') {
@@ -634,7 +633,7 @@ xaiQueue.process('*', CONCURRENCY.xaiExplanations, async (job) => {
       const instanceJsonPath = path.join(tmpDir, `${predictionId}_${sessionId}.json`);
       fs.writeFileSync(instanceJsonPath, JSON.stringify(featureMap));
       
-      scriptPath = path.join(DEEP_LEARNING_PATH, 'xai-lime-instance.py');
+      scriptPath = path.join(DEEP_LEARNING_PATH, 'xai_lime_instance.py');
       args = [scriptPath, modelId, instanceJsonPath, numberFeature];
       
     } else {
@@ -690,7 +689,7 @@ xaiQueue.on('failed', (job, err) => {
 /**
  * Adversarial Attack Worker
  * 
- * Wraps existing attack code from deep-learning/attacks-connector.js
+ * Wraps existing attack code from deep-learning/attacksConnector.js
  */
 attackQueue.process('*', CONCURRENCY.adversarialAttacks, async (job) => {
   const { modelId, selectedAttack, poisoningRate, targetClass } = job.data;
@@ -783,7 +782,7 @@ attackQueue.on('failed', (job, err) => {
 /**
  * Model Retraining Worker (for Impact Metrics)
  * 
- * Wraps existing retraining code from deep-learning-connector.js
+ * Wraps existing retraining code from deepLearningConnector.js
  */
 retrainQueue.process('retrain', CONCURRENCY.modelRetraining, async (job) => {
   const { modelId, trainingDataset, testingDataset, training_parameters } = job.data;

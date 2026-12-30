@@ -3,8 +3,8 @@ import os
 import shutil
 from pathlib import Path
 
-from trafficToFeature import trafficToFeatures
-from createDatasetMMT import createTrainTestSet
+from traffic_to_feature import trafficToFeatures
+from create_dataset_mmt import createTrainTestSet
 from trainer import train_model
 
 deepLearningPath = str(Path.cwd()) + '/src/server/deep-learning/'

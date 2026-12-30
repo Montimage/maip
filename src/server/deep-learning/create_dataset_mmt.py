@@ -105,7 +105,7 @@ def createTrainTestSet(pickle_files, training_ratio, dataset_output_path):
 if __name__ == '__main__':
     if len(sys.argv) != 4:
         print('Invalid input')
-        print('python createDatasetMMT.py <pickle_files> <training_ratio> <dataset_output_path>')
+        print('python create_dataset_mmt.py <pickle_files> <training_ratio> <dataset_output_path>')
     else:
         pickle_input_files = sys.argv[1]
         training_ratio = float(sys.argv[2])

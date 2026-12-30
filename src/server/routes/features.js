@@ -9,9 +9,9 @@ const {
   DEEP_LEARNING_PATH,
   PYTHON_CMD,
 } = require('../constants');
-const { listFilesByTypeAsync } = require('../utils/file-utils');
+const { listFilesByTypeAsync } = require('../utils/fileUtils');
 const { spawnCommand } = require('../utils/utils');
-const { startMMTOffline, getMMTStatus } = require('../mmt/mmt-connector');
+const { startMMTOffline, getMMTStatus } = require('../mmt/mmtConnector');
 const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
 
@@ -22,7 +22,7 @@ router.use(identifyUser);
 const {
   queueFeatureExtraction,
   getJobStatus,
-} = require('../queue/job-queue');
+} = require('../queue/jobQueue');
 
 // POST /api/features/extract
 // Body: { pcapFile: string, isMalicious?: boolean, useQueue?: boolean }
@@ -148,14 +148,14 @@ router.post('/extract', async (req, res) => {
             // Determine label choice
             const hasLabel = (isMalicious === true || isMalicious === false);
             const featParams = [
-              path.join(DEEP_LEARNING_PATH, 'trafficToFeature.py'),
+              path.join(DEEP_LEARNING_PATH, 'traffic_to_feature.py'),
               finalReportCsv,
               outPkl,
               String(Boolean(isMalicious)),
             ];
             spawnCommand(PYTHON_CMD, featParams, logFile, (err2) => {
               if (err2) {
-                console.error('[features] trafficToFeature.py failed:', err2.message || err2);
+                console.error('[features] traffic_to_feature.py failed:', err2.message || err2);
                 return res.status(500).send('Feature extraction failed');
               }
 

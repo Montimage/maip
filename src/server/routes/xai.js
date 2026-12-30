@@ -13,10 +13,10 @@ const {
   runLIMEQueued,
   runSHAPForFlowQueued,
   runLIMEForFlowQueued,
-} = require('../deep-learning/xai-connector');
+} = require('../deep-learning/xaiConnector');
 const {
   isFileExist,
-} = require('../utils/file-utils');
+} = require('../utils/fileUtils');
 
 const {
   XAI_PATH,

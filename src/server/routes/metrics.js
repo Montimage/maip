@@ -4,7 +4,7 @@ const router = express.Router();
 
 const {
   safeReadFile,
-} = require('../utils/file-utils');
+} = require('../utils/fileUtils');
 const {
   TRAINING_PATH,
   XAI_PATH,

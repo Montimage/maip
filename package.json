@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@clerk/backend": "^3.41.0",
-    "body-parser": "^1.20.9",
     "bull": "^4.11.5",
     "compression": "^1.7.4",
     "cookie-parser": "^1.4.6",

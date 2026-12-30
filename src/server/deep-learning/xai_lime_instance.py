@@ -11,7 +11,7 @@ from tools import dataScale_cnn
 import constants
 
 """
-Usage: python xai-lime-instance.py <modelId> <instance_json_path> <numberFeatures>
+Usage: python xai_lime_instance.py <modelId> <instance_json_path> <numberFeatures>
 - modelId: e.g., ad-my-model.h5
 - instance_json_path: JSON file containing either:
     - an array of raw feature values in the SAME order as constants.AD_FEATURES[3:], or
@@ -31,7 +31,7 @@ features_names = constants.AD_FEATURES[3:]  # drop ['ip.session_id', 'meta.direc
 if __name__ == "__main__":
   if len(sys.argv) != 4:
     print('Invalid inputs')
-    print('python xai-lime-instance.py modelId instance_json_path numberFeatures')
+    print('python xai_lime_instance.py modelId instance_json_path numberFeatures')
     sys.exit(1)
 
   modelId = sys.argv[1]

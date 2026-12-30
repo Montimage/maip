@@ -12,7 +12,7 @@ const {
   queueAttack,
   getJobStatus,
   getQueueStats,
-} = require('../queue/job-queue');
+} = require('../queue/jobQueue');
 
 /**
  * @route POST /api/queue/attack
