@@ -4,7 +4,6 @@ import LayoutPage from './LayoutPage';
 import { Select, Col, Row, Button, Card, Statistic, Divider, message, notification } from 'antd';
 import { Heatmap } from '@ant-design/plots';
 import {
-  requestApp,
   requestAllModels,
   requestModel,
   requestRetrainModel,
@@ -98,22 +97,7 @@ class ResilienceMetricsPage extends Component {
 
   async componentDidUpdate(prevProps, prevState) {
     const { modelId } = this.state;
-    const { app, retrainStatus } = this.props;
-    if (this.props.app !== prevProps.app && !isModelIdPresent) {
-      this.setState({
-        modelId: null,
-        stats: [],
-        predictions: [],
-        confusionMatrix: [],
-        classificationData: [],
-        cutoffProb: 0.5,
-        selectedAttack: null,
-        buildConfig: null,
-        attacksPredictions: [],
-        attacksConfusionMatrix: null,
-      });
-    }
-
+    const { retrainStatus } = this.props;
     if (modelId && modelId !== prevState.modelId) {
       this.props.fetchModel(modelId);
       this.loadPredictions();
@@ -142,8 +126,8 @@ class ResilienceMetricsPage extends Component {
       console.log(buildConfig);
     }
 
-    const currentIsRunning = isRunningApp(app, retrainStatus);
-    const prevIsRunning = isRunningApp(prevProps.app, prevProps.retrainStatus);
+    const currentIsRunning = isRunningApp(retrainStatus);
+    const prevIsRunning = isRunningApp(prevProps.retrainStatus);
 
     if (prevIsRunning === true && currentIsRunning === false) {
       console.log('isRunning has been changed from true to false');
@@ -169,7 +153,7 @@ class ResilienceMetricsPage extends Component {
     }));
     //console.log(predictions);
     this.setState({ attacksPredictions: predictions });
-    const attCM = updateConfusionMatrix(this.props.app, predictions, this.state.cutoffProb);
+    const attCM = updateConfusionMatrix(predictions, this.state.cutoffProb);
     this.setState({
       stats: attCM.stats,
       attacksConfusionMatrix: attCM.confusionMatrix,
@@ -194,7 +178,7 @@ class ResilienceMetricsPage extends Component {
         }));
       
       this.setState({ attacksPredictions: predictions });
-      const attCM = updateConfusionMatrix(this.props.app, predictions, this.state.cutoffProb);
+      const attCM = updateConfusionMatrix(predictions, this.state.cutoffProb);
       
       this.setState({
         stats: attCM.stats,
@@ -232,7 +216,7 @@ class ResilienceMetricsPage extends Component {
       //console.log(predictions);
 
       this.setState({ predictions }, () => {
-        const cm = updateConfusionMatrix(this.props.app, predictions, cutoffProb);
+        const cm = updateConfusionMatrix(predictions, cutoffProb);
         this.setState({
           stats: cm.stats,
           confusionMatrix: cm.confusionMatrix,
@@ -244,7 +228,6 @@ class ResilienceMetricsPage extends Component {
 
   async handleButtonComputeMetric(selectedAttack) {
     const { modelId, buildConfig, isRunning } = this.state;
-    const { app } = this.props;
     const testingDataset = "Test_samples.csv";
     const trainingDataset = `${selectedAttack}`;
 
@@ -347,7 +330,7 @@ class ResilienceMetricsPage extends Component {
   }
 
   render() {
-    const { app, models } = this.props;
+    const { models } = this.props;
     const {
       isRunning,
       modelId,
@@ -358,7 +341,7 @@ class ResilienceMetricsPage extends Component {
 
     let configAttacksCM = null, impact = null;
 
-    const modelsOptions = getFilteredModelsOptions(app, models);
+    const modelsOptions = getFilteredModelsOptions(models);
     const attacksDatasetsOptions = attacksDatasets ? attacksDatasets
       .filter(dataset => ATTACK_DATASETS_MAPPING.hasOwnProperty(dataset))
       .map(dataset => ({
@@ -370,7 +353,7 @@ class ResilienceMetricsPage extends Component {
 
     if (attacksConfusionMatrix) {
       configAttacksCM = getConfigConfusionMatrix(modelId, attacksConfusionMatrix);
-      impact = calculateImpactMetric(this.props.app, confusionMatrix, attacksConfusionMatrix);
+      impact = calculateImpactMetric(confusionMatrix, attacksConfusionMatrix);
       console.log(impact);
     }
 
@@ -565,12 +548,11 @@ class ResilienceMetricsPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, models, model, metrics, retrainStatus }) => ({
-  app, models, model, metrics, retrainStatus
+const mapPropsToStates = ({ models, model, metrics, retrainStatus }) => ({
+  models, model, metrics, retrainStatus
 });
 
 const mapDispatchToProps = (dispatch) => ({
-  fetchApp: () => dispatch(requestApp()),
   fetchAllModels: () => dispatch(requestAllModels()),
   fetchRetrainStatus: () => dispatch(requestRetrainStatus()),
   fetchModel: (modelId) => dispatch(requestModel(modelId)),

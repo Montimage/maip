@@ -37,10 +37,9 @@ function* handleRequestAllModels() {
   }
 }
 
-function* handleRequestDeleteAllModels(action) {
+function* handleRequestDeleteAllModels() {
   try {
-    const app = action.payload;
-    const allModels = yield call(() => requestDeleteAllModels(app));
+    const allModels = yield call(() => requestDeleteAllModels());
     yield put(setAllModels(allModels));
     // dispatch data
   } catch (error) {

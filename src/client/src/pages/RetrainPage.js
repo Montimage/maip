@@ -5,7 +5,6 @@ import { Row, Col, Card, Divider, Spin, Tooltip, Button, InputNumber, Form, Sele
 import { LockOutlined, RocketOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
 import {
-  requestApp,
   requestAllModels,
   requestRetrainModel,
   requestRetrainStatus,
@@ -43,7 +42,7 @@ class RetrainPage extends Component {
         batch_size_cnn: 32,
         batch_size_sae: 16,
       },
-      isRunning: isRunningApp(this.props.app, this.props.retrainStatus),
+      isRunning: isRunningApp(this.props.retrainStatus),
       currentJobId: null,  // For queue-based retraining
       retrainId: null,     // Result from completed retrain
       retrainResult: null, // Full result data from retrain job
@@ -69,7 +68,6 @@ class RetrainPage extends Component {
       }
     } 
     this.props.fetchAllModels(); 
-    this.props.fetchApp();
   }
 
   async handleButtonRetrain() {
@@ -165,21 +163,6 @@ class RetrainPage extends Component {
     }
   }
 
-  componentDidUpdate(prevProps) {
-    // Clear state when app changes (e.g., switching between AD and AC)
-    if (prevProps.app !== this.props.app) {
-      clearInterval(this.intervalId);
-      this.setState({ 
-        modelId: null,
-        modelDatasets: [],
-        attacksDatasets: [],
-        trainingDataset: null,
-        testingDataset: null, 
-        isRunning: false,
-      });
-    }
-  }
-
   handleInputChange = (event) => {
     const { name, value, type, checked } = event.target;
     this.setState({
@@ -189,7 +172,7 @@ class RetrainPage extends Component {
 
   render() {
     const { modelId, modelDatasets, attacksDatasets } = this.state;
-    const { app, models, isAdmin, isSignedIn } = this.props;
+    const { models, isAdmin, isSignedIn } = this.props;
 
     let trainingDatasetsOptions = [], testingDatasetsOptions = []; 
     let allDatasets = [...modelDatasets];
@@ -210,7 +193,7 @@ class RetrainPage extends Component {
       label: feature,
     })) : [];
 
-    const modelsOptions = getFilteredModelsOptions(app, models);
+    const modelsOptions = getFilteredModelsOptions(models);
 
     const subTitle = isModelIdPresent ? 
       `Retrain the model ${modelId} using different datasets and hyperparameters` : 
@@ -354,89 +337,85 @@ class RetrainPage extends Component {
             </Tooltip>
           </Form.Item>
           
-          { this.props.app === 'ad' && (
-            <>
-              <Divider style={{ margin: '20px 0 16px 0' }}>Training Parameters</Divider>
-              
-              <Row gutter={24}>
-                <Col span={12}>
-                  <Form.Item label={<strong>Epochs (CNN)</strong>} name="nb_epoch_cnn" style={{ marginBottom: '16px' }}>
-                    <Tooltip title="In convolutional neural networks (CNN), the number of epochs determines how many times the model will iterate over the training data during the training process.">
-                      <InputNumber
-                        name="nb_epoch_cnn"
-                        disabled={isRunningNow}
-                        value={this.state.nb_epoch_cnn}
-                        min={1} max={1000} defaultValue={2}
-                        style={{ width: '100%' }}
-                        onChange={(v) =>
-                          this.setState({
-                            trainingParameters: { ...this.state.trainingParameters, nb_epoch_cnn: v },
-                          })
-                        }
-                      />
-                    </Tooltip>
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item label={<strong>Batch Size</strong>} name="batch_size_cnn" style={{ marginBottom: '16px' }}>
-                    <Tooltip title="Batch size in CNN refers to the number of samples that are processed together in a single forward and backward pass during each epoch of training.">
-                      <InputNumber
-                        name="batch_size_cnn"
-                        disabled={isRunningNow}
-                        value={this.state.batch_size_cnn}
-                        min={1} max={1000} defaultValue={32}
-                        style={{ width: '100%' }}
-                        onChange={(v) =>
-                          this.setState({
-                            trainingParameters: { ...this.state.trainingParameters, batch_size_cnn: v },
-                          })
-                        }
-                      />
-                    </Tooltip>
-                  </Form.Item>
-                </Col>
-              </Row>
-              
-              <Row gutter={24}>
-                <Col span={12}>
-                  <Form.Item label={<strong>Epochs (SAE)</strong>} name="nb_epoch_sae" style={{ marginBottom: '8px' }}>
-                    <Tooltip title="In Stacked Autoencoder (SAE), the number of epochs determines how many times this encoding-decoding process is repeated during training.">
-                      <InputNumber
-                        name="nb_epoch_sae"
-                        disabled={isRunningNow}
-                        value={this.state.nb_epoch_sae}
-                        min={1} max={1000} defaultValue={5}
-                        style={{ width: '100%' }}
-                        onChange={(v) =>
-                          this.setState({
-                            trainingParameters: { ...this.state.trainingParameters, nb_epoch_sae: v },
-                          })
-                        }
-                      />
-                    </Tooltip>
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item label={<strong>Batch Size</strong>} name="batch_size_sae" style={{ marginBottom: '8px' }}>
-                    <Tooltip title="Batch size in a SAE determines the number of samples processed together in each training iteration.">
-                      <InputNumber
-                        name="batch_size_sae"
-                        disabled={isRunningNow}
-                        value={this.state.batch_size_sae}
-                        min={1} max={1000} defaultValue={16}
-                        style={{ width: '100%' }}
-                        onChange={(v) =>
-                          this.setState({
-                            trainingParameters: { ...this.state.trainingParameters, batch_size_sae: v },
-                          })
-                        }
-                      />
-                    </Tooltip>
-                  </Form.Item>
-                </Col>
-              </Row>
-            </>
-          )}
+          <Divider style={{ margin: '20px 0 16px 0' }}>Training Parameters</Divider>
+          
+          <Row gutter={24}>
+            <Col span={12}>
+              <Form.Item label={<strong>Epochs (CNN)</strong>} name="nb_epoch_cnn" style={{ marginBottom: '16px' }}>
+                <Tooltip title="In convolutional neural networks (CNN), the number of epochs determines how many times the model will iterate over the training data during the training process.">
+                  <InputNumber
+                    name="nb_epoch_cnn"
+                    disabled={isRunningNow}
+                    value={this.state.nb_epoch_cnn}
+                    min={1} max={1000} defaultValue={2}
+                    style={{ width: '100%' }}
+                    onChange={(v) =>
+                      this.setState({
+                        trainingParameters: { ...this.state.trainingParameters, nb_epoch_cnn: v },
+                      })
+                    }
+                  />
+                </Tooltip>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_cnn" style={{ marginBottom: '16px' }}>
+                <Tooltip title="Batch size in CNN refers to the number of samples that are processed together in a single forward and backward pass during each epoch of training.">
+                  <InputNumber
+                    name="batch_size_cnn"
+                    disabled={isRunningNow}
+                    value={this.state.batch_size_cnn}
+                    min={1} max={1000} defaultValue={32}
+                    style={{ width: '100%' }}
+                    onChange={(v) =>
+                      this.setState({
+                        trainingParameters: { ...this.state.trainingParameters, batch_size_cnn: v },
+                      })
+                    }
+                  />
+                </Tooltip>
+              </Form.Item>
+            </Col>
+          </Row>
+          
+          <Row gutter={24}>
+            <Col span={12}>
+              <Form.Item label={<strong>Epochs (SAE)</strong>} name="nb_epoch_sae" style={{ marginBottom: '8px' }}>
+                <Tooltip title="In Stacked Autoencoder (SAE), the number of epochs determines how many times this encoding-decoding process is repeated during training.">
+                  <InputNumber
+                    name="nb_epoch_sae"
+                    disabled={isRunningNow}
+                    value={this.state.nb_epoch_sae}
+                    min={1} max={1000} defaultValue={5}
+                    style={{ width: '100%' }}
+                    onChange={(v) =>
+                      this.setState({
+                        trainingParameters: { ...this.state.trainingParameters, nb_epoch_sae: v },
+                      })
+                    }
+                  />
+                </Tooltip>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_sae" style={{ marginBottom: '8px' }}>
+                <Tooltip title="Batch size in a SAE determines the number of samples processed together in each training iteration.">
+                  <InputNumber
+                    name="batch_size_sae"
+                    disabled={isRunningNow}
+                    value={this.state.batch_size_sae}
+                    min={1} max={1000} defaultValue={16}
+                    style={{ width: '100%' }}
+                    onChange={(v) =>
+                      this.setState({
+                        trainingParameters: { ...this.state.trainingParameters, batch_size_sae: v },
+                      })
+                    }
+                  />
+                </Tooltip>
+              </Form.Item>
+            </Col>
+          </Row>
           
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '16px', marginTop: 24 }}>
             <Button
@@ -534,12 +513,11 @@ class RetrainPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, models, retrainStatus }) => ({
-  app, models, retrainStatus
+const mapPropsToStates = ({ models, retrainStatus }) => ({
+  models, retrainStatus
 });
 
 const mapDispatchToProps = (dispatch) => ({
-  fetchApp: () => dispatch(requestApp()),
   fetchAllModels: () => dispatch(requestAllModels()),
   fetchRetrainStatus: () => dispatch(requestRetrainStatus()),
   fetchRetrainModel: (modelId, trainingDataset, testingDataset, params) =>

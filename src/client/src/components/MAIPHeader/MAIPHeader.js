@@ -98,8 +98,8 @@ class MAIPHeader extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, requesting }) => ({
-  app, requesting,
+const mapPropsToStates = ({ requesting }) => ({
+  requesting,
 });
 
 // HOC to inject user role and user info into class component

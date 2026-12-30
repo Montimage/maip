@@ -5,11 +5,9 @@ import LayoutPage from "./LayoutPage";
 import { Heatmap, Column } from '@ant-design/plots';
 import { SwapOutlined } from '@ant-design/icons';
 import {
-  requestApp,
   requestAllModels,
 } from "../actions";
 import {
-  transformConfigStrToTableData,
   removeCsvPath,
   updateConfusionMatrix,
   getTablePerformanceStats,
@@ -58,7 +56,6 @@ class ModelListPage extends Component {
   }
 
   componentDidMount() {
-    this.props.fetchApp();
     this.props.fetchAllModels();
     
     // Check for query parameters (model1, model2) to pre-select models
@@ -78,17 +75,6 @@ class ModelListPage extends Component {
     }
   }
 
-  componentDidUpdate(prevProps) {
-    const { app } = this.props;
-    if (prevProps.app !== app) {
-      this.setState({
-        selectedModelLeft: null,
-        selectedModelRight: null,
-        isPreSelected: false, // Re-enable dropdowns when app changes
-      });
-    }
-  }
-
   async loadPredictions(modelId, isLeft) {
     const cutoffProb = 0.5; // default value
     const buildConfig = await requestBuildConfigModel(modelId);
@@ -96,26 +82,22 @@ class ModelListPage extends Component {
 
     let dataBuildConfig;
     try {
-      if (this.props.app === 'ad') {
-        const transformedBuildConfig = removeCsvPath(JSON.parse(buildConfig));
-        //console.log(transformedBuildConfig);
+      const transformedBuildConfig = removeCsvPath(JSON.parse(buildConfig));
+      //console.log(transformedBuildConfig);
 
-        const { datasets, training_ratio, training_parameters } = transformedBuildConfig;
+      const { datasets, training_ratio, training_parameters } = transformedBuildConfig;
 
-        dataBuildConfig = [
-          ...datasets.map(({ csvPath, isAttack }) => ({
-            parameter: isAttack ? 'attack dataset' : 'normal dataset',
-            value: csvPath,
-          })),
-          { parameter: 'training ratio', value: training_ratio },
-          ...Object.entries(training_parameters).map(([parameter, value]) => ({
-            parameter: parameter,
-            value: value,
-          })),
-        ];
-      } else {
-        dataBuildConfig = transformConfigStrToTableData(buildConfig);
-      }
+      dataBuildConfig = [
+        ...datasets.map(({ csvPath, isAttack }) => ({
+          parameter: isAttack ? 'attack dataset' : 'normal dataset',
+          value: csvPath,
+        })),
+        { parameter: 'training ratio', value: training_ratio },
+        ...Object.entries(training_parameters).map(([parameter, value]) => ({
+          parameter: parameter,
+          value: value,
+        })),
+      ];
     } catch (error) {
       console.error('Error parsing build config:', error);
       // Provide default config for retrained models or invalid configs
@@ -133,7 +115,7 @@ class ModelListPage extends Component {
       trueLabel: parseInt(d.split(',')[1]),
     }));
 
-    const cm = updateConfusionMatrix(this.props.app, predictions, cutoffProb);
+    const cm = updateConfusionMatrix(predictions, cutoffProb);
     const confusionMatrix = cm.confusionMatrix;
     const stats = cm.stats;
     this.setState({
@@ -165,7 +147,6 @@ class ModelListPage extends Component {
 
   render() {
     const {
-      app,
       models,
     } = this.props;
     const {
@@ -186,8 +167,8 @@ class ModelListPage extends Component {
       return null;
     }
 
-    const filteredModels = getFilteredModels(app, models);
-    const columnsPerfStats = getColumnsPerfStats(app);
+    const filteredModels = getFilteredModels(models);
+    const columnsPerfStats = getColumnsPerfStats();
     const modelIds = filteredModels.map((model) => model.modelId);
     const cmStyle = "cmAD";
 
@@ -692,12 +673,11 @@ class ModelListPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, models }) => ({
-  app, models,
+const mapPropsToStates = ({ models }) => ({
+  models,
 });
 
 const mapDispatchToProps = (dispatch) => ({
-  fetchApp: () => dispatch(requestApp()),
   fetchAllModels: () => dispatch(requestAllModels()),
 });
 

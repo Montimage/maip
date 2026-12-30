@@ -9,13 +9,6 @@ const {
 } = require('../constants');
 
 
-export const getSelectedApp = state => state.app;
-
-export const requestApp = (state) => {
-  const selectedApp = getSelectedApp(state);
-  return selectedApp;
-};
-
 export const requestMMTStatus = async () => {
   const url = `${SERVER_URL}/api/mmt`;
   const response = await fetch(url);
@@ -83,20 +76,19 @@ export const requestModel = async (modelId) => {
   return data;
 };
 
-export const requestDeleteAllModels = async (app) => {
-  const url = `${SERVER_URL}/api/models/app/${app}`;
+export const requestDeleteAllModels = async () => {
+  const url = `${SERVER_URL}/api/models/app/ad`;
   const response = await fetch(url, {
     method: "DELETE",
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ app }),
   });
   const data = await response.json();
   if (data.error) {
     throw data.error;
   }
-  console.log(`Delete all ${app} models on server`);
+  
   return data.result;
 };
 

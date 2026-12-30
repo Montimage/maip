@@ -4,7 +4,6 @@ import LayoutPage from './LayoutPage';
 import { Select, Slider, Table, Col, Row, Card, Divider, Statistic, Alert, Spin } from 'antd';
 import { Heatmap, Column } from '@ant-design/plots';
 import {
-  requestApp,
   requestAllModels,
   requestModel,
   requestMetricCurrentness,
@@ -57,27 +56,11 @@ class AccountabilityMetricsPage extends Component {
     if (isModelIdPresent) {
       this.setState({ modelId });
     }
-    this.props.fetchApp();
     this.props.fetchAllModels();
   }
 
   async componentDidUpdate(prevProps, prevState) {
     const { modelId } = this.state;
-    // reset states once app is changed
-    if (this.props.app !== prevProps.app && !isModelIdPresent) {
-      this.setState({
-        modelId: null,
-        stats: [],
-        predictions: [],
-        confusionMatrix: [],
-        classificationData: [],
-        cutoffProb: 0.5,
-        cutoffPercentile: 0.5,
-        dataPrecision: null,
-        loading: false,
-        error: null,
-      });
-    }
     if (modelId !== prevState.modelId) {
       if (modelId) {
         this.setState({ loading: true, error: null });
@@ -124,7 +107,7 @@ class AccountabilityMetricsPage extends Component {
 
   updateConfusionMatrix() {
     const { predictions, cutoffProb } = this.state;
-    const cm = updateConfusionMatrix(this.props.app, predictions, cutoffProb);
+    const cm = updateConfusionMatrix(predictions, cutoffProb);
     const confusionMatrix = cm.confusionMatrix;
     const stats = cm.stats;
     this.setState({
@@ -158,7 +141,7 @@ class AccountabilityMetricsPage extends Component {
   }
 
   renderMetricsCards() {
-    const { app, metrics } = this.props;
+    const { metrics } = this.props;
     const {
       modelId,
       confusionMatrix,
@@ -169,7 +152,7 @@ class AccountabilityMetricsPage extends Component {
       error
     } = this.state;
 
-    const columnsPerfStats = getColumnsPerfStats(app);
+    const columnsPerfStats = getColumnsPerfStats();
     const dataStats = getTablePerformanceStats(modelId, stats, confusionMatrix);
     const configCM = getConfigConfusionMatrix(modelId, confusionMatrix);
     const configClassification = getConfigClassification(classificationData);
@@ -306,7 +289,7 @@ class AccountabilityMetricsPage extends Component {
                   this.setState({ modelId: value });
                   console.log(`Select model ${value}`);
                 }}
-                options={getFilteredModelsOptions(this.props.app, this.props.models)}
+                options={getFilteredModelsOptions(this.props.models)}
               />
             </Col>
           </Row>
@@ -393,12 +376,11 @@ class AccountabilityMetricsPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, models, model, metrics, }) => ({
-  app, models, model, metrics,
+const mapPropsToStates = ({ models, model, metrics, }) => ({
+  models, model, metrics,
 });
 
 const mapDispatchToProps = (dispatch) => ({
-  fetchApp: () => dispatch(requestApp()),
   fetchAllModels: () => dispatch(requestAllModels()),
   fetchModel: (modelId) => dispatch(requestModel(modelId)),
   fetchMetricCurrentness: (modelId) => dispatch(requestMetricCurrentness(modelId)),
