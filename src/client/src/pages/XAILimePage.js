@@ -54,7 +54,6 @@ class XAILimePage extends Component {
       predictions: null,
       assistantText: '',
       assistantLoading: false,
-      assistantTokenInfo: null,
     };
     this.handleContributionsChange = this.handleContributionsChange.bind(this);
     this.handleLimeClick = this.handleLimeClick.bind(this);
@@ -64,7 +63,7 @@ class XAILimePage extends Component {
     const { modelId, label, limeValues, dataTableProbs, pieData, sampleId } = this.state;
     const { userRole } = this.props;
     if (!modelId || !limeValues || limeValues.length === 0) return;
-    this.setState({ assistantLoading: true, assistantText: '', assistantTokenInfo: null });
+    this.setState({ assistantLoading: true, assistantText: '' });
     try {
       const context = { dataTableProbs, pieData, sampleId };
       const resp = await requestAssistantExplainXAI({
@@ -79,13 +78,7 @@ class XAILimePage extends Component {
       this.setState({ 
         assistantText: resp.text, 
         assistantLoading: false,
-        assistantTokenInfo: resp.tokenUsage 
       });
-      
-      // Show token usage notification
-      if (resp.tokenUsage) {
-        notification.success({ message: 'AI explanation generated', description: `Tokens used: ${resp.tokenUsage.thisRequest}`, placement: 'topRight', duration: 2 });
-      }
     } catch (e) {
       console.error(e);
       this.setState({ assistantText: `Error: ${e.message}`, assistantLoading: false });
@@ -457,7 +450,6 @@ class XAILimePage extends Component {
                     isLabelEnabled: false,
                     predictions: null,
                     assistantText: '',
-                    assistantTokenInfo: null,
                     assistantLoading: false
                   });
                   console.log(`Select model ${value}`);
@@ -526,7 +518,6 @@ class XAILimePage extends Component {
               LIME Explain
             </Button>
             <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : 
-                           this.props.userRole?.tokenLimitReached ? "Token limit reached" : 
                            "Get AI explanation of LIME results"}>
               <Button 
                 style={{ marginLeft: 8 }} 
@@ -534,8 +525,7 @@ class XAILimePage extends Component {
                 type="primary"
                 onClick={() => this.handleAskAssistantLime()}
                 disabled={!this.state.modelId || this.state.limeValues.length === 0 || 
-                         !this.props.userRole?.isAdmin || 
-                         this.props.userRole?.tokenLimitReached}
+                         !this.props.userRole?.isAdmin}
                 loading={this.state.assistantLoading}
               >
                 Ask Assistant
@@ -639,11 +629,6 @@ class XAILimePage extends Component {
                         {this.state.assistantText || ''}
                       </ReactMarkdown>
                     </div>
-                    {this.state.assistantTokenInfo && (
-                      <Typography.Text type="secondary" style={{ display: 'block', marginTop: 16, fontSize: 12 }}>
-                        {this.state.assistantTokenInfo.thisRequest} tokens used
-                      </Typography.Text>
-                    )}
                   </>
                 )}
               </Card>

@@ -38,8 +38,7 @@ async function callOpenAIChat({ model, messages, temperature = 0.2, max_tokens =
           const json = JSON.parse(data);
           if (res.statusCode >= 200 && res.statusCode < 300) {
             const text = json.choices?.[0]?.message?.content || '';
-            const usage = json.usage; // { prompt_tokens, completion_tokens, total_tokens }
-            resolve({ raw: json, text, usage, model: model || MODEL() });
+            resolve({ text, model: model || MODEL() });
           } else {
             reject(new Error(json.error?.message || `OpenAI API error: HTTP ${res.statusCode}`));
           }
@@ -94,9 +93,7 @@ router.post('/explain/flow', async (req, res) => {
     ];
     const result = await callOpenAIChat({ messages, max_tokens: 320 });
     
-    const tokensUsed = result.usage?.total_tokens || 0;
-    console.log(`[Assistant] ${req.userId} used ${tokensUsed} tokens (${result.model})`);
-    res.send({ text: result.text, model: result.model, tokenUsage: { thisRequest: tokensUsed } });
+    res.send({ text: result.text, model: result.model });
   } catch (e) {
     console.error('[Assistant] Error in /explain/flow:', e);
     res.status(500).send({ error: e.message || String(e) });
@@ -119,9 +116,7 @@ router.post('/explain/xai', async (req, res) => {
     ];
     const result = await callOpenAIChat({ messages, max_tokens: 200 });
     
-    const tokensUsed = result.usage?.total_tokens || 0;
-    console.log(`[Assistant] ${req.userId} used ${tokensUsed} tokens (${result.model})`);
-    res.send({ text: result.text, model: result.model, tokenUsage: { thisRequest: tokensUsed } });
+    res.send({ text: result.text, model: result.model });
   } catch (e) {
     console.error('[Assistant] Error in /explain/xai:', e);
     res.status(500).send({ error: e.message || String(e) });

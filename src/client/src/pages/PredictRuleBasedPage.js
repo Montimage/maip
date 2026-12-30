@@ -58,7 +58,6 @@ class PredictRuleBasedPage extends Component {
       assistantModalVisible: false,
       assistantText: '',
       assistantLoading: false,
-      assistantTokenInfo: null,
       // Rule selection / management
       rules: [],
       rulesLoading: false,
@@ -300,7 +299,7 @@ class PredictRuleBasedPage extends Component {
       const modelId = 'rule-based';
       const predictionId = '';
       const { userRole } = this.props;
-      this.setState({ assistantModalVisible: true, assistantLoading: true, assistantText: '', assistantTokenInfo: null });
+      this.setState({ assistantModalVisible: true, assistantLoading: true, assistantText: '' });
       requestAssistantExplainFlow({
         flowRecord: record,
         modelId,
@@ -309,12 +308,7 @@ class PredictRuleBasedPage extends Component {
         userId: userRole?.userId,
         isAdmin: userRole?.isAdmin,
       }).then((resp) => {
-        this.setState({ assistantText: resp.text || '', assistantLoading: false, assistantTokenInfo: resp.tokenUsage });
-        
-        // Show token usage notification
-        if (resp.tokenUsage) {
-          notification.success({ message: 'AI explanation generated', description: `Tokens used: ${resp.tokenUsage.thisRequest}`, placement: 'topRight', duration: 2 });
-        }
+        this.setState({ assistantText: resp.text || '', assistantLoading: false });
       }).catch((e) => {
         this.setState({ assistantText: `Error: ${e.message || String(e)}`, assistantLoading: false });
         notification.error({
@@ -705,7 +699,7 @@ class PredictRuleBasedPage extends Component {
     { title: 'Actions', key: 'actions', width: 140, fixed: 'right', align: 'center', render: (_, row) => {
       try {
         const { userRole } = this.props;
-        const assistantDisabled = !userRole?.isAdmin || userRole?.tokenLimitReached;
+        const assistantDisabled = !userRole?.isAdmin;
         const menu = (
           <Menu onClick={({ key }) => key === 'explain-gpt' && this.onAssistantExplain(row)}>
             <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -1089,11 +1083,6 @@ class PredictRuleBasedPage extends Component {
                   {this.state.assistantText || ''}
                 </ReactMarkdown>
               </div>
-              {this.state.assistantTokenInfo && (
-                <Typography.Text type="secondary" style={{ display: 'block', marginTop: 16, fontSize: 12 }}>
-                  {this.state.assistantTokenInfo.thisRequest} tokens used
-                </Typography.Text>
-              )}
             </>
           )}
         </Modal>

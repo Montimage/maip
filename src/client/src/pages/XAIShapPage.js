@@ -54,7 +54,6 @@ class XAIShapPage extends Component {
       isLabelEnabled: false,
       assistantText: '',
       assistantLoading: false,
-      assistantTokenInfo: null,
     };
     this.handleContributionsChange = this.handleContributionsChange.bind(this);
     this.handleShapClick = this.handleShapClick.bind(this);
@@ -66,7 +65,7 @@ class XAIShapPage extends Component {
     if (!modelId || !shapValues || shapValues.length === 0) return;
     // Build concise explanation payload (top maxDisplay items)
     const topItems = shapValues.slice(0, maxDisplay);
-    this.setState({ assistantLoading: true, assistantText: '', assistantTokenInfo: null });
+    this.setState({ assistantLoading: true, assistantText: '' });
     try {
       const resp = await requestAssistantExplainXAI({
         method: 'shap',
@@ -79,13 +78,7 @@ class XAIShapPage extends Component {
       this.setState({ 
         assistantText: resp.text, 
         assistantLoading: false,
-        assistantTokenInfo: resp.tokenUsage 
       });
-      
-      // Show token usage notification
-      if (resp.tokenUsage) {
-        notification.success({ message: 'AI explanation generated', description: `Tokens used: ${resp.tokenUsage.thisRequest}`, placement: 'topRight', duration: 2 });
-      }
     } catch (e) {
       console.error(e);
       this.setState({ assistantText: `Error: ${e.message}`, assistantLoading: false });
@@ -196,7 +189,6 @@ class XAIShapPage extends Component {
     this.setState({
       maskedFeatures: [],
       assistantText: '',
-      assistantTokenInfo: null,
       assistantLoading: false,
       isRunning: true,
       shapValues: [],
@@ -360,7 +352,6 @@ class XAIShapPage extends Component {
                       shapValues: [],
                       isLabelEnabled: false,
                       assistantText: '',
-                      assistantTokenInfo: null,
                       assistantLoading: false
                     });
                     console.log(`Select model ${value}`);
@@ -451,7 +442,6 @@ class XAIShapPage extends Component {
               SHAP Explain
             </Button>
             <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : 
-                           this.props.userRole?.tokenLimitReached ? "Token limit reached" : 
                            "Get AI explanation of SHAP results"}>
               <Button 
                 style={{ marginLeft: 8 }} 
@@ -459,8 +449,7 @@ class XAIShapPage extends Component {
                 type="primary"
                 onClick={() => this.handleAskAssistantShap()}
                 disabled={!this.state.modelId || this.state.shapValues.length === 0 || 
-                         !this.props.userRole?.isAdmin || 
-                         this.props.userRole?.tokenLimitReached}
+                         !this.props.userRole?.isAdmin}
                 loading={this.state.assistantLoading}
               >
                 Ask Assistant
@@ -569,11 +558,6 @@ class XAIShapPage extends Component {
                         {this.state.assistantText || ''}
                       </ReactMarkdown>
                     </div>
-                    {this.state.assistantTokenInfo && (
-                      <Typography.Text type="secondary" style={{ display: 'block', marginTop: 16, fontSize: 12 }}>
-                        {this.state.assistantTokenInfo.thisRequest} tokens used
-                      </Typography.Text>
-                    )}
                   </>
                 )}
               </Card>

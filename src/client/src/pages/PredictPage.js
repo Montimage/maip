@@ -93,7 +93,6 @@ class PredictPage extends Component {
       assistantModalVisible: false,
       assistantText: '',
       assistantLoading: false,
-      assistantTokenInfo: null,
     };
     this.handleButtonStart = this.handleButtonStart.bind(this);
     this.handleButtonStop = this.handleButtonStop.bind(this);
@@ -535,7 +534,7 @@ class PredictPage extends Component {
                         onAction: (key, record) => this.onMitigationAction(key, record),
                         buildMenu: (record, onAction) => {
                           const { userRole } = this.props;
-                          const assistantDisabled = !userRole?.isAdmin || userRole?.tokenLimitReached;
+                          const assistantDisabled = !userRole?.isAdmin;
                           return (
                             <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                               <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -691,7 +690,7 @@ class PredictPage extends Component {
                 onAction: (key, record) => this.onMitigationAction(key, record),
                 buildMenu: (record, onAction) => {
                   const { userRole } = this.props;
-                  const assistantDisabled = !userRole?.isAdmin || userRole?.tokenLimitReached;
+                  const assistantDisabled = !userRole?.isAdmin;
                   return (
                     <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                       <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -749,7 +748,7 @@ class PredictPage extends Component {
           onAction: (key, record) => this.onMitigationAction(key, record),
           buildMenu: (record, onAction) => {
             const { userRole } = this.props;
-            const assistantDisabled = !userRole?.isAdmin || userRole?.tokenLimitReached;
+            const assistantDisabled = !userRole?.isAdmin;
             return (
               <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                 <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -814,7 +813,7 @@ class PredictPage extends Component {
       const predictionId = this.props.predictStatus?.lastPredictedId || '';
       const { userRole } = this.props;
       if (!modelId) return;
-      this.setState({ assistantModalVisible: true, assistantLoading: true, assistantText: '', assistantTokenInfo: null });
+      this.setState({ assistantModalVisible: true, assistantLoading: true, assistantText: '' });
       requestAssistantExplainFlow({
         flowRecord: record,
         modelId,
@@ -823,12 +822,7 @@ class PredictPage extends Component {
         userId: userRole?.userId,
         isAdmin: userRole?.isAdmin,
       }).then((resp) => {
-        this.setState({ assistantText: resp.text || '', assistantLoading: false, assistantTokenInfo: resp.tokenUsage });
-        
-        // Show token usage notification
-        if (resp.tokenUsage) {
-          notification.success({ message: 'AI explanation generated', description: `Tokens used: ${resp.tokenUsage.thisRequest}`, placement: 'topRight', duration: 2 });
-        }
+        this.setState({ assistantText: resp.text || '', assistantLoading: false });
       }).catch((e) => {
         this.setState({ assistantText: `Error: ${e.message || String(e)}`, assistantLoading: false });
         notification.error({
@@ -1737,11 +1731,6 @@ class PredictPage extends Component {
                       {this.state.assistantText || ''}
                     </ReactMarkdown>
                   </div>
-                  {this.state.assistantTokenInfo && (
-                    <Typography.Text type="secondary" style={{ display: 'block', marginTop: 16, fontSize: 12 }}>
-                      {this.state.assistantTokenInfo.thisRequest} tokens used
-                    </Typography.Text>
-                  )}
                 </>
               )}
             </Modal>

@@ -863,7 +863,6 @@ export const requestAssistantExplainXAI = async ({ method, modelId, label, expla
   return response.json();
 };
 
-// Get token usage stats
 // Get assistant provider status (OpenAI or Ollama)
 /**
  * Request job status from queue
