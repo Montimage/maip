@@ -63,6 +63,7 @@ services:
         REACT_APP_ADMIN_EMAILS: ${REACT_APP_ADMIN_EMAILS:-}
         REACT_APP_ADMIN_USER_IDS: ${REACT_APP_ADMIN_USER_IDS:-}
         REACT_APP_ADMIN_ORG_ID: ${REACT_APP_ADMIN_ORG_ID:-}
+        REACT_APP_MAX_PCAP_SIZE_MB: ${REACT_APP_MAX_PCAP_SIZE_MB:-50}
     # Port 3000 exposed to host for direct access (Caddy optional)
     ports:
       - "3000:3000"  # Keep accessible for direct frontend access

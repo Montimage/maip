@@ -714,8 +714,9 @@ const LABEL_MAPPING_AD = {
 };
 
 // File upload constraints
-const MAX_PCAP_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
-const MAX_PCAP_SIZE_MB = 10;
+// Keep in sync with the server's MAX_PCAP_SIZE (default 50 MB)
+const MAX_PCAP_SIZE_MB = Number(process.env.REACT_APP_MAX_PCAP_SIZE_MB) > 0 ? Number(process.env.REACT_APP_MAX_PCAP_SIZE_MB) : 50;
+const MAX_PCAP_SIZE_BYTES = MAX_PCAP_SIZE_MB * 1024 * 1024;
 
 export {
   MENU_OPTIONS,

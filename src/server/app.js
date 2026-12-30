@@ -75,7 +75,16 @@ app.use(logger('dev'));
 app.use(express.json({ limit: '200mb' }));
 app.use(express.urlencoded({ extended: true, limit: '200mb' }));
 app.use(cookieParser());
-app.use(fileUpload());
+// Stop oversized uploads while streaming instead of buffering them (MAX_PCAP_SIZE, default 50 MB)
+const { MAX_FILE_SIZE } = require('./utils/fileSecurityValidator');
+app.use(fileUpload({
+  limits: { fileSize: MAX_FILE_SIZE },
+  abortOnLimit: true,
+  responseOnLimit: JSON.stringify({
+    error: 'File too large',
+    message: `File size exceeds maximum limit of ${Math.round(MAX_FILE_SIZE / (1024 * 1024))} MB`,
+  }),
+}));
 // Set up CORS
 // Build allowed origins from environment variables
 const allowedOrigins = [
