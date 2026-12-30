@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { connect, StringCodec } = require('nats');
 const readline = require('readline');
-const { spawn, exec } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -17,6 +17,11 @@ const {
 const { LOCAL_NATS_URL, TRAINING_PATH, REPORT_PATH, PCAP_PATH } = require('../constants');
 const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
+const { resolveInside } = require('../utils/safePath');
+const {
+  privileged, formatCommand, runFile, runSequence,
+  isValidIface, normalizeExcludeRules, parseIntInRange,
+} = require('../utils/safeExec');
 // Output folder for mmt_security CSVs
 const SECURITY_OUT_DIR = path.join(__dirname, '../mmt/outputs');
 // Import unified session manager
@@ -25,7 +30,17 @@ const sessionManager = require('../utils/sessionManager');
 const { queueRuleBasedDetection, getJobStatus } = require('../queue/job-queue');
 
 // Default to sudo unless explicitly disabled; use non-interactive to avoid blocking
-const SUDO = USE_SUDO === 'false' ? '' : 'sudo -n ';
+const SUDO_ENABLED = USE_SUDO !== 'false';
+const sudoCmd = (bin, args) => privileged(bin, args, SUDO_ENABLED);
+
+// Validates common mmt_security options; returns { error } or normalized values
+function parseSecurityOptions({ excludeRules, cores }) {
+  const rules = normalizeExcludeRules(excludeRules);
+  if (rules === null) return { error: 'Invalid excludeRules (digits and commas only)' };
+  const c = parseIntInRange(cores, 1, 1024);
+  if (c === null) return { error: 'Invalid cores (1-1024)' };
+  return { excludeRules: rules, cores: c };
+}
 
 async function getNatsConnection() {
   const servers = NATS_URL || LOCAL_NATS_URL;
@@ -307,8 +322,14 @@ router.get('/rule-based/alerts', async (req, res) => {
 
 router.post('/rule-based/online/start', async (req, res) => {
   try {
-    const { iface, intervalSec = 5, verbose = true, excludeRules, cores } = req.body || {};
+    const { iface, intervalSec = 5, verbose = true } = req.body || {};
     if (!iface) return res.status(400).send('Missing iface');
+    if (!isValidIface(iface)) return res.status(400).send('Invalid iface');
+    const interval = parseIntInRange(intervalSec, 0, 86400);
+    if (interval === null) return res.status(400).send('Invalid intervalSec (0-86400)');
+    const opts = parseSecurityOptions(req.body || {});
+    if (opts.error) return res.status(400).send(opts.error);
+    const { excludeRules, cores } = opts;
     
     // Check if online rule-based detection is already running
     if (secState.running && secState.mode === 'online') {
@@ -321,13 +342,9 @@ router.post('/rule-based/online/start', async (req, res) => {
     }
 
     // If sudo is enabled, verify non-interactive sudo works; otherwise return guidance
-    if (SUDO && SUDO.trim().length > 0) {
+    if (SUDO_ENABLED) {
       try {
-        await new Promise((resolve, reject) => {
-          exec(`${SUDO.trim()} -v`, (err) => {
-            if (err) reject(err); else resolve();
-          });
-        });
+        await runFile('sudo', ['-n', '-v']);
       } catch (e) {
         return res.status(403).send(
           'sudo is configured but requires a password. Either set USE_SUDO=false and grant capabilities to mmt_security (setcap cap_net_raw,cap_net_admin+eip), or configure sudoers NOPASSWD for the binary.'
@@ -347,13 +364,14 @@ router.post('/rule-based/online/start', async (req, res) => {
     if (excludeRules) args.push('-x', String(excludeRules));
     if (cores) args.push('-c', String(cores));
     // ensure trailing slash and include rotation interval so files are created under the run folder
-    args.push('-f', `${runDir}/:${Number(intervalSec)}`);
+    args.push('-f', `${runDir}/:${interval === undefined ? 5 : interval}`);
 
-    const cmd = `${SUDO}${bin} ${args.map(a => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`;
+    const [runCmd, runArgs] = sudoCmd(bin, args);
+    const cmd = formatCommand(runCmd, runArgs);
     console.log('[SECURITY][rule-based][online] Executing:', cmd);
 
-    // Spawn via bash so sudo can prompt non-interactively (assume configured). We do not pipe stdin.
-    const child = spawn('bash', ['-lc', cmd], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // No shell: arguments are passed directly to the binary
+    const child = spawn(runCmd, runArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
     const verdictMap = new Map();
     let combinedLog = '';
     const parseAndUpdate = (txt) => {
@@ -452,7 +470,9 @@ router.post('/rule-based/online/stop', async (req, res) => {
       process.kill(stoppedPid, 'SIGINT');
     } catch (e) {
       console.warn('[SECURITY] Failed SIGINT by PID, trying pkill');
-      exec(`${SUDO}pkill -f mmt_security || ${SUDO}pkill -f mmt-security`, () => {});
+      execFile(...sudoCmd('pkill', ['-f', 'mmt_security']), (err) => {
+        if (err) execFile(...sudoCmd('pkill', ['-f', 'mmt-security']), () => {});
+      });
     }
     // Wait briefly for the process to exit so ruleVerdicts can be finalized
     if (child && typeof child.once === 'function') {
@@ -486,11 +506,16 @@ router.post('/rule-based/online/stop', async (req, res) => {
 
 router.post('/rule-based/offline', async (req, res) => {
   try {
-    const { pcapFile, filePath, verbose = false, excludeRules, cores, useQueue } = req.body || {};
+    const { pcapFile, filePath, verbose = false, useQueue } = req.body || {};
     const userId = req.userId;
+    const opts = parseSecurityOptions(req.body || {});
+    if (opts.error) return res.status(400).send(opts.error);
+    const { excludeRules, cores } = opts;
     let inputPath = null;
     if (filePath) {
-      inputPath = filePath;
+      // Only files under the pcap directory (e.g. online capture slices)
+      inputPath = resolveInside(PCAP_PATH, String(filePath));
+      if (!inputPath) return res.status(400).send('Invalid filePath');
     }
     if (!inputPath && pcapFile) {
       // Use unified resolver: checks user uploads -> samples -> legacy PCAP_PATH
@@ -600,8 +625,7 @@ router.post('/rule-based/offline', async (req, res) => {
     if (cores) args.push('-c', String(cores));
     args.push('-f', `${outDir}/`);
 
-    const cmd = `${bin} ${args.map(a => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`;
-    console.log('[SECURITY][rule-based][offline] Executing:', cmd);
+    console.log('[SECURITY][rule-based][offline] Executing:', formatCommand(bin, args));
 
     // Create session in session manager
     sessionManager.createSession('attacks', sessionId, 'offline', {
@@ -613,7 +637,7 @@ router.post('/rule-based/offline', async (req, res) => {
       cores,
     });
 
-    exec(cmd, (error, stdout, stderr) => {
+    execFile(bin, args, { maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) {
         console.error('mmt_security offline error:', stderr || error.message);
         sessionManager.updateSession('attacks', sessionId, {
@@ -648,35 +672,32 @@ router.post('/rule-based/offline', async (req, res) => {
   }
 });
 
-router.post('/block-ip', async (req, res) => {
+// Runs iptables rules (arrays of arguments) in order without a shell and sends the result
+async function runIptables(res, rules, label) {
+  const commands = rules.map((args) => sudoCmd('iptables', args));
+  const command = commands.map(([c, a]) => formatCommand(c, a)).join(' && ');
+  console.log('[SECURITY] Executing:', command);
   try {
-    const { ip, direction } = req.body || {};
-    if (!isValidIPv4(ip)) {
-      return res.status(400).send('Invalid IPv4 address');
-    }
-
-    const cmds = [];
-    const quotedIp = ip.replace(/"/g, '');
-    if (!direction || direction === 'in' || direction === 'both') {
-      cmds.push(`${SUDO}iptables -I INPUT -s ${quotedIp} -j DROP`);
-    }
-    if (!direction || direction === 'out' || direction === 'both') {
-      cmds.push(`${SUDO}iptables -I OUTPUT -d ${quotedIp} -j DROP`);
-    }
-
-    const fullCmd = cmds.join(' && ');
-    console.log('[SECURITY] Executing:', fullCmd);
-    exec(fullCmd, (error, stdout, stderr) => {
-      if (error) {
-        console.error('iptables error:', stderr || error.message);
-        return res.status(500).send(stderr || error.message);
-      }
-      res.send({ ok: true, command: fullCmd, stdout });
-    });
-  } catch (e) {
-    console.error('block-ip error:', e);
-    res.status(500).send(e.message || 'block-ip failed');
+    const { stdout } = await runSequence(commands);
+    res.send({ ok: true, command, stdout });
+  } catch (error) {
+    console.error(`${label} iptables error:`, error.stderr || error.message);
+    res.status(500).send(error.stderr || error.message);
   }
+}
+
+const parsePort = (port) => parseIntInRange(port, 1, 65535) || null;
+const parseProto = (protocol) => (['tcp', 'udp'].includes(String(protocol).toLowerCase()) ? String(protocol).toLowerCase() : 'tcp');
+const DIRECTIONS = ['in', 'out', 'both'];
+
+router.post('/block-ip', async (req, res) => {
+  const { ip, direction } = req.body || {};
+  if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
+  if (direction && !DIRECTIONS.includes(direction)) return res.status(400).send('Invalid direction');
+  const rules = [];
+  if (!direction || direction === 'in' || direction === 'both') rules.push(['-I', 'INPUT', '-s', ip, '-j', 'DROP']);
+  if (!direction || direction === 'out' || direction === 'both') rules.push(['-I', 'OUTPUT', '-d', ip, '-j', 'DROP']);
+  await runIptables(res, rules, 'block-ip');
 });
 
 // Stream extracted flows (features CSV) to NATS in chunks
@@ -859,96 +880,58 @@ router.post('/nats-publish/dataset', async (req, res) => {
 });
 
 router.post('/block-port', async (req, res) => {
-  try {
-    const { port, protocol = 'tcp' } = req.body || {};
-    const p = Number(port);
-    if (!p || p < 1 || p > 65535) return res.status(400).send('Invalid port');
-    const proto = ['tcp', 'udp'].includes(String(protocol).toLowerCase()) ? String(protocol).toLowerCase() : 'tcp';
-    const cmd = `${SUDO}iptables -I INPUT -p ${proto} --dport ${p} -j DROP && ${SUDO}iptables -I OUTPUT -p ${proto} --sport ${p} -j DROP`;
-    console.log('[SECURITY] Executing:', cmd);
-    exec(cmd, (error, stdout, stderr) => {
-      if (error) {
-        console.error('iptables error:', stderr || error.message);
-        return res.status(500).send(stderr || error.message);
-      }
-      res.send({ ok: true, command: cmd, stdout });
-    });
-  } catch (e) {
-    console.error('block-port error:', e);
-    res.status(500).send(e.message || 'block-port failed');
-  }
+  const { port, protocol = 'tcp' } = req.body || {};
+  const p = parsePort(port);
+  if (!p) return res.status(400).send('Invalid port');
+  const proto = parseProto(protocol);
+  await runIptables(res, [
+    ['-I', 'INPUT', '-p', proto, '--dport', String(p), '-j', 'DROP'],
+    ['-I', 'OUTPUT', '-p', proto, '--sport', String(p), '-j', 'DROP'],
+  ], 'block-port');
 });
 
 router.post('/block-ip-port', async (req, res) => {
-  try {
-    const { ip, port, protocol = 'tcp' } = req.body || {};
-    const p = Number(port);
-    if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
-    if (!p || p < 1 || p > 65535) return res.status(400).send('Invalid port');
-    const proto = ['tcp', 'udp'].includes(String(protocol).toLowerCase()) ? String(protocol).toLowerCase() : 'tcp';
-    const qip = ip.replace(/"/g, '');
-    const cmd = `${SUDO}iptables -I INPUT -s ${qip} -p ${proto} --dport ${p} -j DROP && ${SUDO}iptables -I OUTPUT -d ${qip} -p ${proto} --sport ${p} -j DROP`;
-    console.log('[SECURITY] Executing:', cmd);
-    exec(cmd, (error, stdout, stderr) => {
-      if (error) {
-        console.error('iptables error:', stderr || error.message);
-        return res.status(500).send(stderr || error.message);
-      }
-      res.send({ ok: true, command: cmd, stdout });
-    });
-  } catch (e) {
-    console.error('block-ip-port error:', e);
-    res.status(500).send(e.message || 'block-ip-port failed');
-  }
+  const { ip, port, protocol = 'tcp' } = req.body || {};
+  if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
+  const p = parsePort(port);
+  if (!p) return res.status(400).send('Invalid port');
+  const proto = parseProto(protocol);
+  await runIptables(res, [
+    ['-I', 'INPUT', '-s', ip, '-p', proto, '--dport', String(p), '-j', 'DROP'],
+    ['-I', 'OUTPUT', '-d', ip, '-p', proto, '--sport', String(p), '-j', 'DROP'],
+  ], 'block-ip-port');
 });
 
 router.post('/drop-session', async (req, res) => {
-  try {
-    const { ip } = req.body || {};
-    if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
-    const cmd = `${SUDO}iptables -I INPUT -s ${ip} -j DROP && ${SUDO}iptables -I OUTPUT -d ${ip} -j DROP`;
-    console.log('[SECURITY] Executing:', cmd);
-    exec(cmd, (error, stdout, stderr) => {
-      if (error) {
-        console.error('iptables error:', stderr || error.message);
-        return res.status(500).send(stderr || error.message);
-      }
-      res.send({ ok: true, command: cmd, stdout });
-    });
-  } catch (e) {
-    res.status(500).send(e.message || 'drop-session failed');
-  }
+  const { ip } = req.body || {};
+  if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
+  await runIptables(res, [
+    ['-I', 'INPUT', '-s', ip, '-j', 'DROP'],
+    ['-I', 'OUTPUT', '-d', ip, '-j', 'DROP'],
+  ], 'drop-session');
 });
 
 router.post('/rate-limit', async (req, res) => {
-  try {
-    const { ip, port, protocol = 'tcp', limit = '5/sec', burst = 10, direction = 'in' } = req.body || {};
-    if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
-    const p = Number(port);
-    if (!p || p < 1 || p > 65535) return res.status(400).send('Invalid port');
-    const proto = ['tcp', 'udp'].includes(String(protocol).toLowerCase()) ? String(protocol).toLowerCase() : 'tcp';
-
-    const rules = [];
-    if (direction === 'in' || direction === 'both') {
-      rules.push(`${SUDO}iptables -I INPUT -s ${ip} -p ${proto} --dport ${p} -m limit --limit ${limit} --limit-burst ${burst} -j ACCEPT`);
-      rules.push(`${SUDO}iptables -I INPUT -s ${ip} -p ${proto} --dport ${p} -j DROP`);
-    }
-    if (direction === 'out' || direction === 'both') {
-      rules.push(`${SUDO}iptables -I OUTPUT -d ${ip} -p ${proto} --sport ${p} -m limit --limit ${limit} --limit-burst ${burst} -j ACCEPT`);
-      rules.push(`${SUDO}iptables -I OUTPUT -d ${ip} -p ${proto} --sport ${p} -j DROP`);
-    }
-    const cmd = rules.join(' && ');
-    console.log('[SECURITY] Executing:', cmd);
-    exec(cmd, (error, stdout, stderr) => {
-      if (error) {
-        console.error('iptables error:', stderr || error.message);
-        return res.status(500).send(stderr || error.message);
-      }
-      res.send({ ok: true, command: cmd, stdout });
-    });
-  } catch (e) {
-    res.status(500).send(e.message || 'rate-limit failed');
+  const { ip, port, protocol = 'tcp', limit = '5/sec', burst = 10, direction = 'in' } = req.body || {};
+  if (!isValidIPv4(ip)) return res.status(400).send('Invalid IPv4 address');
+  const p = parsePort(port);
+  if (!p) return res.status(400).send('Invalid port');
+  if (!/^[0-9]{1,6}\/(sec|second|min|minute|hour)$/i.test(String(limit))) return res.status(400).send('Invalid limit');
+  const b = parseIntInRange(burst, 1, 100000);
+  if (!b) return res.status(400).send('Invalid burst (1-100000)');
+  if (!DIRECTIONS.includes(direction)) return res.status(400).send('Invalid direction');
+  const proto = parseProto(protocol);
+  const lim = ['-m', 'limit', '--limit', String(limit), '--limit-burst', String(b), '-j', 'ACCEPT'];
+  const rules = [];
+  if (direction === 'in' || direction === 'both') {
+    rules.push(['-I', 'INPUT', '-s', ip, '-p', proto, '--dport', String(p), ...lim]);
+    rules.push(['-I', 'INPUT', '-s', ip, '-p', proto, '--dport', String(p), '-j', 'DROP']);
   }
+  if (direction === 'out' || direction === 'both') {
+    rules.push(['-I', 'OUTPUT', '-d', ip, '-p', proto, '--sport', String(p), ...lim]);
+    rules.push(['-I', 'OUTPUT', '-d', ip, '-p', proto, '--sport', String(p), '-j', 'DROP']);
+  }
+  await runIptables(res, rules, 'rate-limit');
 });
 
 router.post('/nats-publish', async (req, res) => {

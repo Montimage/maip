@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { PCAP_PATH } = require('../constants');
 const { identifyUser } = require('../middleware/userAuth');
+const { resolveInside } = require('../utils/safePath');
 
 const router = express.Router();
 
@@ -49,10 +50,15 @@ router.post('/offline', (req, res) => {
   // If filePath is provided (e.g., /tmp/ndr_xxx.pcap), copy it into PCAP_PATH and use its basename
   if (filePath && !fileName) {
     try {
+      // Only files under the pcap directory (e.g. online capture slices)
+      const src = resolveInside(PCAP_PATH, String(filePath));
+      if (!src || !fs.existsSync(src)) {
+        return res.status(400).send({ error: 'Invalid filePath' });
+      }
       const basename = path.basename(filePath);
       const dest = path.join(PCAP_PATH, basename);
       if (!fs.existsSync(dest)) {
-        fs.copyFileSync(filePath, dest);
+        fs.copyFileSync(src, dest);
       }
       return startMMTOffline(basename, (mmtStatus) => {
         if (mmtStatus.error) {

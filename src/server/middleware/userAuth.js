@@ -11,7 +11,9 @@
  */
 function identifyUser(req, res, next) {
   // Try to get user ID from headers (Clerk authentication)
-  const userId = req.headers['x-user-id'];
+  // IDs end up in file paths (per-user uploads), so only accept safe characters
+  const rawUserId = req.headers['x-user-id'];
+  const userId = typeof rawUserId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(rawUserId) ? rawUserId : null;
   const isAdmin = req.headers['x-is-admin'] === 'true';
   
   if (userId) {
@@ -22,8 +24,9 @@ function identifyUser(req, res, next) {
   } else {
     // Anonymous user - use session-based ID or generate one
     // For anonymous users, we'll use their session or a combination of IP + user-agent
-    const sessionId = req.headers['x-session-id'] || req.session?.id;
-    
+    const rawSessionId = req.headers['x-session-id'] || req.session?.id;
+    const sessionId = typeof rawSessionId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(rawSessionId) ? rawSessionId : null;
+
     if (sessionId) {
       req.userId = `anonymous_${sessionId}`;
     } else {
