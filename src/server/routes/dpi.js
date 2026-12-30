@@ -840,6 +840,10 @@ router.post('/start/online', async (req, res) => {
 // POST /api/dpi/stop - Stop the running DPI analysis
 router.post('/stop', async (req, res) => {
   try {
+    // Live (interface) analysis is admin-only, so only admins may stop it
+    if (dpiState.isRunning && dpiState.mode === 'online' && !req.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required to stop online analysis' });
+    }
     console.log('[DPI] Stop request received');
     console.log('[DPI] Stopping analysis...');
     

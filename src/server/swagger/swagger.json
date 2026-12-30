@@ -17,6 +17,9 @@
     "description" : "Find out more about Montimage open-source projects",
     "url" : "https://github.com/montimage"
   },
+  "security" : [ { }, {
+    "clerkSession" : [ ]
+  } ],
   "servers": [
     {
       "description": "Localhost Server",
@@ -2405,6 +2408,14 @@
     }
   },
   "components" : {
+    "securitySchemes" : {
+      "clerkSession" : {
+        "type" : "http",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT",
+        "description" : "Clerk session token. Only needed when the server runs with AUTH_MODE=clerk; with AUTH_MODE=none (local installs) no token is required."
+      }
+    },
     "schemas" : {
       "mmtStatus" : {
         "type" : "object",

@@ -64,25 +64,23 @@ const app = express();
 var compression = require('compression');
 var helmet = require('helmet');
 const { rejectUnsafePaths } = require('./utils/safePath');
+const { authenticate } = require('./middleware/userAuth');
+const { accessPolicy } = require('./middleware/accessPolicy');
+const { apiLimiter, jobLimiter } = require('./middleware/rateLimits');
 
+// Trust X-Forwarded-For only from proxies on private networks (Docker, nginx/Caddy on
+// the same host), so clients cannot fake their IP for rate limiting
+app.set('trust proxy', process.env.TRUST_PROXY || 'loopback, linklocal, uniquelocal');
+app.disable('x-powered-by');
 app.use(compression()); //Compress all routes
 app.use(helmet());
 app.set("port", SERVER_PORT);
 app.use(logger('dev'));
-// Set generous limits for JSON and urlencoded bodies to accommodate large payloads
-app.use(express.json({ limit: '200mb' }));
-app.use(express.urlencoded({ extended: true, limit: '200mb' }));
+// Request bodies are small JSON configs; pcaps go through fileUpload below
+const BODY_LIMIT = process.env.JSON_BODY_LIMIT || '10mb';
+app.use(express.json({ limit: BODY_LIMIT }));
+app.use(express.urlencoded({ extended: true, limit: BODY_LIMIT }));
 app.use(cookieParser());
-// Stop oversized uploads while streaming instead of buffering them (MAX_PCAP_SIZE, default 50 MB)
-const { MAX_FILE_SIZE } = require('./utils/fileSecurityValidator');
-app.use(fileUpload({
-  limits: { fileSize: MAX_FILE_SIZE },
-  abortOnLimit: true,
-  responseOnLimit: JSON.stringify({
-    error: 'File too large',
-    message: `File size exceeds maximum limit of ${Math.round(MAX_FILE_SIZE / (1024 * 1024))} MB`,
-  }),
-}));
 // Set up CORS
 // Build allowed origins from environment variables
 const allowedOrigins = [
@@ -126,27 +124,8 @@ console.log('[CORS] Allowed origins:', uniqueOrigins);
 app.use(cors({
   origin: uniqueOrigins,
   methods: ['GET', 'POST', 'DELETE', 'PUT'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Session-Id', 'X-Requested-With'],
 }));
-/* // Add headers
-app.use((req, res, next) => {
-  // Website you wish to allow to connect
-  res.setHeader('Access-Control-Allow-Origin', '*');
-
-  // Request methods you wish to allow
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, PUT');
-
-  // Request headers you wish to allow
-  res.setHeader('Access-Control-Allow-Headers', 'X-Requested-With, content-type, authorization');
-
-  // Set to true if you need the website to include cookies in the requests sent
-  // to the API (e.g. in case you use sessions)
-  res.setHeader('Access-Control-Allow-Credentials', true);
-
-  // Log the request
-  // logInfo(`${req.method} ${req.protocol}://${req.hostname}${req.path} ${res.statusCode}`);
-  // Pass to next layer of middleware
-  next();
-}); */
 
 app.use(expressCspHeader({
   policies: {
@@ -161,6 +140,21 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/api', rejectUnsafePaths);
+// Identity (verified Clerk token or anonymous), then rate limits, then who-can-call-what
+app.use('/api', authenticate);
+app.use('/api', apiLimiter, jobLimiter);
+app.use('/api', accessPolicy);
+// Parse uploads only after the caller is allowed to make the request
+// Stop oversized uploads while streaming instead of buffering them (MAX_PCAP_SIZE, default 50 MB)
+const { MAX_FILE_SIZE } = require('./utils/fileSecurityValidator');
+app.use(fileUpload({
+  limits: { fileSize: MAX_FILE_SIZE },
+  abortOnLimit: true,
+  responseOnLimit: JSON.stringify({
+    error: 'File too large',
+    message: `File size exceeds maximum limit of ${Math.round(MAX_FILE_SIZE / (1024 * 1024))} MB`,
+  }),
+}));
 
 app.use('/api/mmt', mmtRouter);
 app.use('/api/pcaps', pcapRouter);

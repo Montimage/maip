@@ -155,8 +155,9 @@ function hasExceededLimit(userId, isAdmin = false) {
  * Middleware to check token limits before AI requests
  */
 function checkTokenLimit(req, res, next) {
-  const userId = req.userId || req.headers['x-user-id'];
-  const isAdmin = req.isAdmin || req.headers['x-is-admin'] === 'true';
+  // Identity comes from the authenticate middleware, never from request headers
+  const userId = req.userId;
+  const isAdmin = !!req.isAdmin;
   
   if (!userId) {
     return res.status(401).json({
@@ -199,8 +200,9 @@ function recordTokens(tokensUsed) {
  * Get token usage stats endpoint
  */
 function getTokenStats(req, res) {
-  const userId = req.userId || req.headers['x-user-id'];
-  const isAdmin = req.isAdmin || req.headers['x-is-admin'] === 'true';
+  // Identity comes from the authenticate middleware, never from request headers
+  const userId = req.userId;
+  const isAdmin = !!req.isAdmin;
   
   if (!userId) {
     return res.status(401).json({ error: 'Authentication required' });
@@ -224,7 +226,7 @@ function getTokenStats(req, res) {
  */
 function resetTokenUsage(req, res) {
   const targetUserId = req.body.userId || req.query.userId;
-  const isAdmin = req.isAdmin || req.headers['x-is-admin'] === 'true';
+  const isAdmin = !!req.isAdmin;
   
   if (!isAdmin) {
     return res.status(403).json({ error: 'Admin access required' });

@@ -32,6 +32,8 @@ jobs:
       - run: npm ci
       - name: Syntax check
         run: find src/server scripts -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
+      - name: Access control tests
+        run: npm test
       - name: Install MMT
         run: |
           sudo apt-get update

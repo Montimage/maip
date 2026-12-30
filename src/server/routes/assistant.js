@@ -112,8 +112,6 @@ function conditionalTokenLimit(req, res, next) {
   const provider = getProvider();
   if (provider === 'ollama') {
     // Skip token limiting for Ollama - it's free and unlimited
-    req.userId = req.userId || req.headers['x-user-id'] || 'anonymous';
-    req.isAdmin = req.isAdmin || req.headers['x-is-admin'] === 'true';
     req.provider = 'ollama';
     return next();
   }

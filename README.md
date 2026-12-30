@@ -37,7 +37,7 @@ npm install
 npm start             # client dev server on :3000
 ```
 
-Helper scripts for the job queues are in `scripts/`: `node scripts/check-queue-status.js` prints queue stats and `node scripts/stress-test-multi-queue.js` runs a load test.
+`node scripts/check-queue-status.js` prints the state of the job queues.
 
 ## Configuration
 All settings live in `.env`. Defaults below are the values in `env.example`:
@@ -53,8 +53,25 @@ All settings live in `.env`. Defaults below are the values in `env.example`:
 | `MAX_PCAP_SIZE` | `52428800` | Max pcap upload size in bytes (50 MB) |
 | `REACT_APP_MAX_PCAP_SIZE_MB` | `50` | Same limit for the client build; keep it in sync with `MAX_PCAP_SIZE` |
 | `STRICT_PCAP_VALIDATION` | `false` | Reject uploads containing script/exploit patterns (off because real attack captures contain them) |
+| `AUTH_MODE` | auto | Empty: `clerk` if a Clerk key is set, else `none`. `none`: no login, everyone is admin (local installs). `clerk`: verified Clerk sign-in, see [Access control](#access-control) |
+| `CLERK_SECRET_KEY` / `CLERK_JWT_KEY` | | Server-side verification of Clerk session tokens (secret key, or PEM public key for offline verification) |
+| `REACT_APP_CLERK_PUBLISHABLE_KEY` | | Clerk key for the client build |
+| `REACT_APP_ADMIN_USER_IDS`, `REACT_APP_ADMIN_EMAILS`, `REACT_APP_ADMIN_ORG_ID` | | Who is admin; read by both client and server |
+| `RATE_LIMIT_API` / `RATE_LIMIT_JOBS` | `3000` / `60` | Requests / analysis jobs and uploads per 15 min per user or IP (admins are not limited) |
 | `REACT_APP_API_URL` | `http://localhost:31057` | API URL used by the browser |
 | `CORS_ALLOWED_ORIGINS` | | Extra allowed origins, comma separated |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | | AI assistant via OpenAI |
 | `OLLAMA_URL`, `OLLAMA_MODEL` | | AI assistant via Ollama, used when no OpenAI key is set |
 | `*_WORKERS` | see `env.example` | Concurrency per queue |
+
+## Access control
+With `AUTH_MODE=clerk` the client sends its Clerk session token (`Authorization: Bearer ...`) and the server verifies it; user identity and admin rights are never taken from request headers.
+
+| Who | Can do |
+| --- | --- |
+| Anonymous visitor | Browse, run offline analysis (DPI, rule-based detection, feature extraction, prediction, XAI, attacks) on the sample pcaps |
+| Signed-in user | The above, plus upload pcaps |
+| Admin | Everything: build/retrain/rename/delete models, live capture on server interfaces, rule editing (`ENABLE_RULE_EDITING`), AI assistant, queue stats |
+
+The rules are in `src/server/middleware/accessPolicy.js`. Local installs use `AUTH_MODE=none`, where everyone is admin.
+
