@@ -84,25 +84,7 @@ class XAILimePage extends Component {
       
       // Show token usage notification
       if (resp.tokenUsage) {
-        const { thisRequest, totalUsed, remaining, limit, percentUsed } = resp.tokenUsage;
-        if (limit === Infinity) {
-          notification.success({
-            message: 'AI Explanation Generated',
-            description: `Scroll down to view the explanation. Tokens used: ${thisRequest} - Unlimited (Admin)`,
-            placement: 'topRight',
-            duration: 5,
-          });
-        } else {
-          const color = percentUsed >= 90 ? 'warning' : 'success';
-          const remainingStr = remaining != null && remaining !== Infinity ? remaining.toLocaleString() : '0';
-          const limitStr = limit != null && limit !== Infinity ? limit.toLocaleString() : '0';
-          notification[color]({
-            message: 'AI Explanation Generated',
-            description: `Scroll down to view the explanation. Tokens used: ${thisRequest} - Remaining: ${remainingStr}/${limitStr} (${percentUsed}% used)`,
-            placement: 'topRight',
-            duration: 5,
-          });
-        }
+        notification.success({ message: 'AI explanation generated', description: `Tokens used: ${resp.tokenUsage.thisRequest}`, placement: 'topRight', duration: 2 });
       }
     } catch (e) {
       console.error(e);
@@ -658,16 +640,9 @@ class XAILimePage extends Component {
                       </ReactMarkdown>
                     </div>
                     {this.state.assistantTokenInfo && (
-                      <div style={{ marginTop: 16, padding: '12px', backgroundColor: '#f6f8fa', borderRadius: '4px' }}>
-                        <Typography.Text type="secondary" style={{ fontSize: '12px' }}>
-                          <strong>Token Usage:</strong> {this.state.assistantTokenInfo.thisRequest} tokens used this request
-                          {this.state.assistantTokenInfo.limit !== Infinity && (
-                            <> - <strong>Total:</strong> {(this.state.assistantTokenInfo.totalUsed != null ? this.state.assistantTokenInfo.totalUsed : 0).toLocaleString()}/{(this.state.assistantTokenInfo.limit != null ? this.state.assistantTokenInfo.limit : 0).toLocaleString()} 
-                            ({this.state.assistantTokenInfo.percentUsed}% used) - <strong>Remaining:</strong> {(this.state.assistantTokenInfo.remaining != null ? this.state.assistantTokenInfo.remaining : 0).toLocaleString()} tokens</>
-                          )}
-                          {this.state.assistantTokenInfo.limit === Infinity && <> - <strong>Unlimited</strong> (Admin)</>}
-                        </Typography.Text>
-                      </div>
+                      <Typography.Text type="secondary" style={{ display: 'block', marginTop: 16, fontSize: 12 }}>
+                        {this.state.assistantTokenInfo.thisRequest} tokens used
+                      </Typography.Text>
                     )}
                   </>
                 )}
