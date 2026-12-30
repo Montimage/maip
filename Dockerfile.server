@@ -30,9 +30,11 @@ RUN python3 -m pip install --no-cache-dir --upgrade pip && \
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-# MMT tools
+# MMT tools (mmt-probe's install script calls systemctl, absent in containers: stub it)
 COPY src/server/mmt-packages/ /tmp/mmt-packages/
-RUN dpkg -i /tmp/mmt-packages/mmt-dpi*.deb /tmp/mmt-packages/mmt-security*.deb /tmp/mmt-packages/mmt-probe*.deb && \
+RUN ln -s /bin/true /usr/local/bin/systemctl && \
+    dpkg -i /tmp/mmt-packages/mmt-dpi*.deb /tmp/mmt-packages/mmt-security*.deb /tmp/mmt-packages/mmt-probe*.deb && \
+    rm /usr/local/bin/systemctl && \
     ldconfig && \
     rm -rf /tmp/mmt-packages
 
