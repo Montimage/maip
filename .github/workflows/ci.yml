@@ -26,8 +26,8 @@ jobs:
       SERVER_PORT: 31057
       USE_SUDO: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -61,8 +61,8 @@ jobs:
       run:
         working-directory: src/client
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -81,6 +81,6 @@ jobs:
     # Python 3.8 as in Dockerfile.server (no longer offered by setup-python on 24.04)
     container: python:3.8-slim
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compile check
         run: python -m compileall -q src/server/deep-learning src/server/python_logger.py
