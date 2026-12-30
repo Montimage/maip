@@ -1,5 +1,5 @@
 /**
- * Job Queue Manager for NDR Training Environment
+ * Job queue manager for MAIP
  * 
  * Handles 30+ concurrent users by queuing resource-intensive tasks
  * Minimal changes to existing code - just wrap existing functions

@@ -3,7 +3,7 @@ ndr.montimage.eu {
     # Caddy will automatically obtain and renew SSL certificates
     
     # Reverse proxy to your React app
-    reverse_proxy ndr_client:3000
+    reverse_proxy maip_client:3000
     
     # Enable compression
     encode gzip zstd
@@ -30,18 +30,18 @@ ndr.montimage.eu {
     
     # Swagger API Documentation
     handle /api-docs* {
-        reverse_proxy ndr_server:31057
+        reverse_proxy maip_server:31057
     }
 
     # Alternative path for Swagger UI (cleaner URL)
     handle /docs* {
         rewrite * /api-docs{uri}
-        reverse_proxy ndr_server:31057
+        reverse_proxy maip_server:31057
     }
 
     # API proxy (if your backend is on a different port)
     handle /api/* {
-        reverse_proxy ndr_server:31057
+        reverse_proxy maip_server:31057
     }
     
     # WebSocket support (if needed)
@@ -50,6 +50,6 @@ ndr.montimage.eu {
         header Upgrade websocket
     }
     handle @websockets {
-        reverse_proxy ndr_client:3000
+        reverse_proxy maip_client:3000
     }
 }

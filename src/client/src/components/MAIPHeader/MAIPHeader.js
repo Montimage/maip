@@ -43,7 +43,7 @@ class MAIPHeader extends Component {
           </a>
           <a href="/" style={{ textDecoration: 'none', marginLeft: '24px' }}>
             <div style={{ color: '#fff', fontSize: '24px', fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer' }}>
-              Network Detection and Response
+              Montimage AI Platform
             </div>
           </a>
         </div>

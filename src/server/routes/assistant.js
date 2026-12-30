@@ -92,7 +92,7 @@ function trimRecord(record, limit = 40) {
 
 function buildSystemPrompt({ includeMitigations = true } = {}) {
   const base = [
-    'You are a cybersecurity XAI assistant integrated in a NDR platform.',
+    'You are a cybersecurity XAI assistant integrated in the MAIP platform.',
     '- Explain suspicious or malicious network flows in clear steps.',
     '- Use the provided features, probabilities, and XAI outputs (LIME/SHAP) to justify the reasoning.',
   ];

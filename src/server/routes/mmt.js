@@ -50,7 +50,7 @@ router.post('/offline', (req, res) => {
     return res.status(403).send({ error: 'Admin access required for filePath' });
   }
 
-  // If filePath is provided (e.g., /tmp/ndr_xxx.pcap), copy it into PCAP_PATH and use its basename
+  // If filePath is provided (e.g., /tmp/maip_xxx.pcap), copy it into PCAP_PATH and use its basename
   if (filePath && !fileName) {
     try {
       // Only files under the pcap directory (e.g. online capture slices)

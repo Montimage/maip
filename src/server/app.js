@@ -186,7 +186,7 @@ module.exports = app;
 let server;
 if (PROTOCOL === 'HTTP') {
   server = app.listen(SERVER_PORT, SERVER_HOST, () => {
-    console.log(`[HTTP SERVER] NDR server started on http://${SERVER_HOST}:${SERVER_PORT}`);
+    console.log(`[HTTP SERVER] MAIP server started on http://${SERVER_HOST}:${SERVER_PORT}`);
     
     // Start periodic cleanup of all sessions (every 15 minutes)
     const sessionManager = require('./utils/sessionManager');

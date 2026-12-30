@@ -43,7 +43,7 @@ RUN curl -fsSLo /tmp/node.tar.xz https://nodejs.org/dist/v${NODE_VERSION}/node-v
     npm install pm2 -g
 
 # Create app directory and set working directory
-WORKDIR /ndr-app
+WORKDIR /maip-app
 
 # Copy only requirements file first
 COPY src/server/deep-learning/requirements.txt ./src/server/deep-learning/

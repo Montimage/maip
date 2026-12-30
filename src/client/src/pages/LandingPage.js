@@ -134,13 +134,13 @@ const LandingPage = () => {
         <div className="hero-section">
           <div className="hero-content">
             <Title level={1} className="hero-title">
-              Network Detection & Response
+              Montimage AI Platform (MAIP)
             </Title>
             <Title level={3} className="hero-subtitle" style={{ fontWeight: 400, color: '#595959' }}>
               AI-Powered Network Anomaly Detection with Explainable Intelligence
             </Title>
             <Paragraph className="hero-description" style={{ fontSize: 18, marginTop: 24, maxWidth: 900, margin: '24px auto' }}>
-              Advanced Cybersecurity Analytics Service (ACAS) for AI-based analysis of network events captured by the Montimage Monitoring Tools (MMT). 
+              MAIP provides AI-based analysis of network events captured by the Montimage Monitoring Tools (MMT). 
               Protect your network infrastructure with advanced machine learning models that detect and respond to 
               network threats and anomalies in real-time. Get early warnings, understand root causes, and automate responses.
             </Paragraph>
@@ -241,8 +241,8 @@ const LandingPage = () => {
               About This Project
             </Title>
             <Paragraph style={{ textAlign: 'center', fontSize: 16, color: '#8c8c8c', marginBottom: 48, maxWidth: 800, margin: '0 auto 48px' }}>
-              Network Detection and Response (NDR) provides an anomaly detection and response capability 
-              for encrypted network traffic. This work has been funded by the European Union's Horizon 
+              MAIP provides anomaly detection and response capabilities for encrypted network
+              traffic. This work has been funded by the European Union's Horizon 
               Programme through multiple research projects.
             </Paragraph>
 

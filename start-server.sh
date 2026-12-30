@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-echo "Starting NDR Server..."
+echo "Starting MAIP server..."
 
 # create the output directories if they don't exist
 mkdir -p src/server/deep-learning/attacks

@@ -20,7 +20,7 @@ let captureState = {
   outputSessionId: null,
 };
 
-const FILE_PREFIX = 'ndr_';
+const FILE_PREFIX = 'maip_';
 
 function isRunning() {
   return captureState.pid !== null;
