@@ -23,14 +23,6 @@ async function checkStatus() {
     console.log(`   Completed: ${stats.featureExtraction.completed || 0}`);
     console.log(`   Failed:    ${stats.featureExtraction.failed || 0}`);
     
-    // Model Training Queue
-    console.log('\n🎓 Model Training Queue:');
-    console.log(`   Workers:   ${stats.modelTraining.workers}`);
-    console.log(`   Waiting:   ${stats.modelTraining.waiting || 0}`);
-    console.log(`   Active:    ${stats.modelTraining.active || 0}`);
-    console.log(`   Completed: ${stats.modelTraining.completed || 0}`);
-    console.log(`   Failed:    ${stats.modelTraining.failed || 0}`);
-    
     // Prediction Queue
     console.log('\n🔮 Prediction Queue:');
     console.log(`   Workers:   ${stats.prediction.workers}`);

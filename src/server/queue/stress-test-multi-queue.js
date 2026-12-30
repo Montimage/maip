@@ -4,7 +4,6 @@
  *
  * Simulates 30+ concurrent users performing various queue-based operations:
  * - Feature Extraction (including DPI)
- * - Model Training
  * - Prediction
  * - Rule-based Detection
  * - XAI Explanations
@@ -15,15 +14,13 @@
  *   node stress-test-multi-queue.js --all
  *   node stress-test-multi-queue.js --feature-extraction --users 20
  *   node stress-test-multi-queue.js --prediction --model model-1
- *   node stress-test-multi-queue.js --training --algorithm random_forest
  *
  * Environment Variables:
  *   NUM_USERS=30                    # Total users to simulate
- *   TEST_FUNCTIONALITY=all          # Which functionality to test (all, feature-extraction, training, prediction, attacks, xai, rule-based)
+ *   TEST_FUNCTIONALITY=all          # Which functionality to test (all, feature-extraction, prediction, attacks, xai, rule-based)
  *   PCAP_FILE=botnet_honeypot.pcap  # Default PCAP file
  *   MODEL_ID=model-1                # Default model for prediction/attacks
  *   ATTACK_TYPE=ctgan               # Default attack type
- *   ALGORITHM=random_forest         # Default training algorithm
  */
 
 const http = require('http');
@@ -38,7 +35,6 @@ const TEST_FUNCTIONALITY = process.env.TEST_FUNCTIONALITY || 'all';
 const PCAP_FILE = process.env.PCAP_FILE || 'botnet_honeypot.pcap';
 const MODEL_ID = process.env.MODEL_ID || 'botnet_model';
 const ATTACK_TYPE = process.env.ATTACK_TYPE || 'ctgan';
-const ALGORITHM = process.env.ALGORITHM || 'random_forest';
 
 // Test scenarios with their weights for realistic distribution
 const TEST_SCENARIOS = {
@@ -64,20 +60,8 @@ const TEST_SCENARIOS = {
       priority: Math.floor(Math.random() * 5) + 1
     })
   },
-  'training': {
-    weight: 0.15,
-    endpoint: '/api/queue/model-training',
-    name: 'Model Training',
-    generatePayload: (userId) => ({
-      sessionId: `stress-test-train-${userId}-${Date.now()}`,
-      modelName: `test-model-${userId}`,
-      datasetPath: '/data/datasets/training-set',
-      algorithm: ALGORITHM,
-      priority: Math.floor(Math.random() * 3) + 3 // Higher priority for training
-    })
-  },
   'prediction': {
-    weight: 0.20,
+    weight: 0.35,
     endpoint: '/api/queue/prediction',
     name: 'Prediction',
     generatePayload: (userId) => ({
@@ -344,12 +328,6 @@ async function monitorQueue(intervalMs = 5000) {
               completed: stats.featureExtraction?.completed || 0,
               failed: stats.featureExtraction?.failed || 0
             },
-            modelTraining: {
-              waiting: stats.modelTraining?.waiting || 0,
-              active: stats.modelTraining?.active || 0,
-              completed: stats.modelTraining?.completed || 0,
-              failed: stats.modelTraining?.failed || 0
-            },
             prediction: {
               waiting: stats.prediction?.waiting || 0,
               active: stats.prediction?.active || 0,
@@ -541,7 +519,6 @@ function saveResults(userResults, queueSnapshots) {
       pcapFile: PCAP_FILE,
       modelId: MODEL_ID,
       attackType: ATTACK_TYPE,
-      algorithm: ALGORITHM,
       serverHost: SERVER_HOST,
       serverPort: SERVER_PORT
     },
@@ -574,7 +551,6 @@ Basic Commands:
 
 Specific Functionality Testing:
   TEST_FUNCTIONALITY=feature-extraction NUM_USERS=10 node stress-test-multi-queue.js
-  TEST_FUNCTIONALITY=training NUM_USERS=5 node stress-test-multi-queue.js
   TEST_FUNCTIONALITY=prediction MODEL_ID=botnet_model NUM_USERS=15 node stress-test-multi-queue.js
   TEST_FUNCTIONALITY=attacks ATTACK_TYPE=ctgan NUM_USERS=5 node stress-test-multi-queue.js
 
@@ -582,7 +558,6 @@ Available Functionalities:
   - all                    # All functionalities (default)
   - feature-extraction     # PCAP feature extraction
   - dpi                    # DPI analysis (subset of feature extraction)
-  - training               # Model training
   - prediction             # ML predictions
   - rule-based             # Rule-based detection
   - xai                    # XAI explanations (SHAP/LIME)
@@ -593,7 +568,6 @@ Configuration Options:
   PCAP_FILE=botnet_honeypot.pcap  # Default PCAP file
   MODEL_ID=botnet_model           # Default model for prediction/attacks
   ATTACK_TYPE=ctgan               # Attack type (ctgan, rsl, tlf)
-  ALGORITHM=random_forest         # Training algorithm
   SERVER_HOST=localhost           # Server hostname
   SERVER_PORT=31057               # Server port
 
@@ -603,9 +577,6 @@ Examples:
 
   # Test prediction workload
   TEST_FUNCTIONALITY=prediction MODEL_ID=botnet_model NUM_USERS=20 node stress-test-multi-queue.js
-
-  # Test training only
-  TEST_FUNCTIONALITY=training ALGORITHM=random_forest NUM_USERS=5 node stress-test-multi-queue.js
 
   # Mixed workload (all functionalities)
   NUM_USERS=30 node stress-test-multi-queue.js
@@ -641,7 +612,6 @@ async function main() {
   console.log(`PCAP File:        ${PCAP_FILE}`);
   console.log(`Model ID:         ${MODEL_ID}`);
   console.log(`Attack Type:      ${ATTACK_TYPE}`);
-  console.log(`Algorithm:        ${ALGORITHM}`);
   console.log('='.repeat(100));
 
   // Check if server is running
