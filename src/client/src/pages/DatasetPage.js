@@ -8,7 +8,6 @@ import {
   getNumberFeaturesModel,
   getFilteredFeaturesModel,
   getConfigScatterPlot,
-  isACModel,
 } from "../utils";
 import {
   requestViewModelDatasets,
@@ -66,34 +65,20 @@ class DatasetPage extends Component {
     const modelId = getBeforeLastPath(2);
     const datasetType = getLastPath(); 
  
-    const shouldFetchData = 
-      (this.props.app === 'ac' && modelId.startsWith('ac-')) || 
-      (this.props.app === 'ad' && !modelId.startsWith('ac-'));
-
     if (this.props.app !== prevProps.app) {
-      const commonStateUpdate = {
+      this.setState({
         selectedFeature: null,
         xScatterFeature: null,
         yScatterFeature: null,
         barFeature: null,
-      };
-  
-      if (shouldFetchData) {
-        this.setState(commonStateUpdate, () => {
-          this.fetchCSVData(modelId, datasetType);
-        });
-      } else {
-        this.setState({
-          ...commonStateUpdate,
-          csvData: [],
-        });
-      }
+      }, () => {
+        this.fetchCSVData(modelId, datasetType);
+      });
     }
   }
 
   render() {
     const modelId = getBeforeLastPath(2);
-    console.log(isACModel(modelId));
     const datasetType = getLastPath();
     const { 
       csvData, 

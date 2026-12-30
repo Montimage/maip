@@ -815,7 +815,7 @@ attackQueue.on('failed', (job, err) => {
  * Wraps existing retraining code from deep-learning-connector.js
  */
 retrainQueue.process('retrain', CONCURRENCY.modelRetraining, async (job) => {
-  const { modelId, trainingDataset, testingDataset, training_parameters, isACApp } = job.data;
+  const { modelId, trainingDataset, testingDataset, training_parameters } = job.data;
   
   logInfo(`[Worker] Processing retrain job ${job.id} for model ${modelId}`);
   

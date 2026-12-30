@@ -392,97 +392,6 @@ const AD_FEATURES_DESCRIPTIONS = {
   },
 };
 
-const AC_FEATURES_DESCRIPTIONS = {
-  'session_time': {
-    description: 'Total time wherein a user interacts with apps',
-    type: 'numerical',
-  },
-  '%tcp_protocol': {
-    description: 'Percentage of TCP traffic',
-    type: 'numerical',
-  },
-  '%udp_protocol': {
-    description: 'Percentage of UDP traffic',
-    type: 'numerical',
-  },
-  'ul_data_volume': {
-    description: 'Uplink data volume in bytes',
-    type: 'numerical',
-  },
-  'max_ul_volume': {
-    description: 'Maximum of uplink data volume',
-    type: 'numerical',
-  },
-  'min_ul_volume': {
-    description: 'Minimum of uplink data volume',
-    type: 'numerical',
-  },
-  'avg_ul_volume': {
-    description: 'Average of uplink data volume',
-    type: 'numerical',
-  },
-  'std_ul_volume': {
-    description: 'Standard deviation of uplink data volume',
-    type: 'numerical',
-  },
-  '%ul_volume': {
-    description: 'Percentage of uplink data volume',
-    type: 'numerical',
-  },
-  'dl_data_volume': {
-    description: 'Downlink data volume in bytes',
-    type: 'numerical',
-  },
-  'max_dl_volume': {
-    description: 'Maximum of downlink data volume',
-    type: 'numerical',
-  },
-  'min_dl_volume': {
-    description: 'Minimum of downlink data volume',
-    type: 'numerical',
-  },
-  'avg_dl_volume': {
-    description: 'Average of downlink data volume',
-    type: 'numerical',
-  },
-  'std_dl_volume': {
-    description: 'Standard deviation of downlink data volume',
-    type: 'numerical',
-  },
-  '%dl_volume': {
-    description: 'Percentage of downlink data volume',
-    type: 'numerical',
-  },
-  'nb_uplink_packet': {
-    description: 'Number of uplink packets',
-    type: 'numerical',
-  },
-  'nb_downlink_packet': {
-    description: 'Number of downlink packets',
-    type: 'numerical',
-  },
-  'ul_packet': {
-    description: 'Percentage of uplink packets',
-    type: 'numerical',
-  },
-  'dl_packet': {
-    description: 'Percentage of downlink packets',
-    type: 'numerical',
-  },
-  'kB/s': {
-    description: 'Number of kB per second',
-    type: 'numerical',
-  },
-  'nb_packet/s': {
-    description: 'Number of packets per second',
-    type: 'numerical',
-  },
-  'output': {
-    description: 'Label (1 means Web, 2 means Interaction and 3 means Video)', // output's label
-    type: 'categorical',
-  },
-};
-
 const FORM_LAYOUT = {
   labelCol: {
     span: 8,
@@ -496,13 +405,6 @@ const BOX_STYLE = {
   padding: '10px 0',
   border: '1px solid black',
 };
-
-// BuildACPage.js
-const AI_MODEL_TYPES = [
-  "Neural Network",
-  "XGBoost",
-  "LightGBM",
-];
 
 // ModelComparisonPage.js
 const CRITERIA_LIST = [
@@ -539,29 +441,6 @@ const AD_COLUMNS_PERF_STATS = [
     title: 'Malware traffic',
     dataIndex: 'class1',
     key: 'class1',
-  },
-];
-
-const AC_COLUMNS_PERF_STATS = [
-  {
-    title: 'Metric',
-    dataIndex: 'metric',
-    key: 'metric',
-  },
-  {
-    title: 'Web',
-    dataIndex: 'class0',
-    key: 'class0',
-  },
-  {
-    title: 'Interactive',
-    dataIndex: 'class1',
-    key: 'class1',
-  },
-  {
-    title: 'Video',
-    dataIndex: 'class2',
-    key: 'class2',
   },
 ];
 
@@ -761,8 +640,6 @@ const XAI_SLIDER_MARKS = {
 const AD_OUTPUT_LABELS = ["Normal traffic", "Malware traffic"];
 const AD_OUTPUT_LABELS_SHORT = ["Normal", "Malware"];
 const AD_OUTPUT_LABELS_XAI = ["", "Malware"];
-const AC_OUTPUT_LABELS = ["Web", "Interactive", "Video"];
-
 // XAILimePage.js
 const LIME_URL = `${SERVER_URL}/api/xai/lime`;
 // Assistant API (LLM explanations)
@@ -801,12 +678,6 @@ const AD_CLASS_MAPPING = {
   1: 'Malware traffic'
 };
 
-const AC_CLASS_MAPPING = {
-  1: 'Web',
-  2: 'Interactive',
-  3: 'Video'
-};
-
 const COLUMNS_ALL_FEATURES = [
   {
     title: 'ID',
@@ -832,18 +703,6 @@ const COLUMNS_ALL_FEATURES = [
   },
 ];
 
-const LABEL_COLORS_AC = {
-  "Web": '#0693e3',
-  "Interactive": '#EB144C',
-  "Video": '#ffd700'
-};
-
-const LABEL_MAPPING_AC = {
-  "1": { label: "Web" },
-  "2": { label: "Interactive" },
-  "3": { label: "Video" }
-};
-
 const LABEL_COLORS_AD = {
   "Normal traffic": '#0693e3',
   "Malware traffic": '#EB144C',
@@ -862,14 +721,11 @@ export {
   MENU_OPTIONS,
   FORM_LAYOUT,
   BOX_STYLE,
-  AI_MODEL_TYPES,
   SERVER_URL,
   AD_FEATURES_DESCRIPTIONS,
   FEATURES_OPTIONS,
-  AC_FEATURES_DESCRIPTIONS,
   CRITERIA_LIST,
   TABLE_BUILD_CONFIGS,
-  AC_COLUMNS_PERF_STATS,
   AD_COLUMNS_PERF_STATS,
   ATTACK_OPTIONS,
   ATTACK_DATASETS_MAPPING,
@@ -884,17 +740,13 @@ export {
   COLUMNS_TOP_FEATURES,
   XAI_SLIDER_MARKS,
   AD_OUTPUT_LABELS,
-  AC_OUTPUT_LABELS,
   LIME_URL,
   COLUMNS_TABLE_PROBS,
   ASSISTANT_URL,
   ATTACKS_SLIDER_MARKS,
   AD_CLASS_MAPPING,
-  AC_CLASS_MAPPING,
   COLUMNS_ALL_FEATURES,
-  LABEL_COLORS_AC,
   LABEL_COLORS_AD,
-  LABEL_MAPPING_AC,
   LABEL_MAPPING_AD,
   AD_OUTPUT_LABELS_XAI,
   AD_OUTPUT_LABELS_SHORT,

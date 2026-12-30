@@ -38,7 +38,6 @@ const PROTOCOL = process.env.PROTOCOL || derivedProtocol || 'HTTP';
 const SERVER_HOST = process.env.SERVER_HOST || '0.0.0.0';
 const SERVER_PORT = (process.env.SERVER_PORT && parseInt(process.env.SERVER_PORT, 10)) || derivedPort || 31057;
 
-const acRouter = require('./routes/ac');
 const mmtRouter = require('./routes/mmt');
 const pcapRouter = require('./routes/pcap');
 const reportRouter = require('./routes/report');
@@ -153,7 +152,6 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', uptime: process.uptime() });
 });
 
-app.use('/api/ac', acRouter);
 app.use('/api/mmt', mmtRouter);
 app.use('/api/pcaps', pcapRouter);
 app.use('/api/reports', reportRouter);

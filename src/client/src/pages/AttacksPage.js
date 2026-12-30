@@ -8,7 +8,6 @@ import {
   requestAttacksStatus,
 } from "../actions";
 import { 
-  isACModel,
   getLastPath,
   getFilteredModelsOptions,
   getLabelsList,
@@ -27,8 +26,8 @@ import { WarningOutlined, ExperimentOutlined, PercentageOutlined, InfoCircleOutl
 import {
   FORM_LAYOUT,
   ATTACK_OPTIONS, ATTACKS_SLIDER_MARKS, 
-  AC_OUTPUT_LABELS, AD_OUTPUT_LABELS,
-  AC_CLASS_MAPPING, AD_CLASS_MAPPING,
+  AD_OUTPUT_LABELS,
+  AD_CLASS_MAPPING,
 } from "../constants";
 const { Text } = Typography;
 
@@ -80,7 +79,7 @@ class AttacksPage extends Component {
       this.setState({ targetClass: null, checkboxValues: [] });
     } else {
       if (checkedValues.length === 1) {
-        const labelMapping = isACModel(modelId) ? AC_CLASS_MAPPING : AD_CLASS_MAPPING;
+        const labelMapping = AD_CLASS_MAPPING;
         const targetClasses = Object.keys(labelMapping).filter(
                                 key => labelMapping[key] === checkedValues[0]);
         
@@ -89,7 +88,7 @@ class AttacksPage extends Component {
         } else {
             notification.error({
               message: 'Invalid Option',
-              description: `Invalid option for ${isACModel(modelId) ? 'AC' : 'AD'} model`,
+              description: 'Invalid option for AD model',
               placement: 'topRight',
               duration: 2,
             });
@@ -279,13 +278,11 @@ class AttacksPage extends Component {
   }
 
   updateData(modelId, csvDataOriginal, csvDataPoisoned) {
-    const CLASS_LABELS = isACModel(modelId) ? AC_OUTPUT_LABELS : AD_OUTPUT_LABELS;
-    const CLASS_MAPPING = isACModel(modelId) ? AC_CLASS_MAPPING : AD_CLASS_MAPPING;
+    const CLASS_LABELS = AD_OUTPUT_LABELS;
+    const CLASS_MAPPING = AD_CLASS_MAPPING;
 
-    const labelsDataOriginal = csvDataOriginal.map((row) => 
-      isACModel(modelId) ? CLASS_MAPPING[row.output] : CLASS_MAPPING[row.malware]);
-    const labelsDataPoisoned = csvDataPoisoned.map((row) => 
-      isACModel(modelId) ? CLASS_MAPPING[parseInt(row.output)] : CLASS_MAPPING[parseInt(row.malware)]);
+    const labelsDataOriginal = csvDataOriginal.map((row) => CLASS_MAPPING[row.malware]);
+    const labelsDataPoisoned = csvDataPoisoned.map((row) => CLASS_MAPPING[parseInt(row.malware)]);
     console.log(labelsDataOriginal);
     console.log(labelsDataPoisoned);
 

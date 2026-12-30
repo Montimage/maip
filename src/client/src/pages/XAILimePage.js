@@ -25,7 +25,7 @@ import {
 import { getFlowParams, fetchInstanceProbs } from "../utils/xaiFlowHelpers";
 import {
   FORM_LAYOUT, BOX_STYLE,
-  AC_OUTPUT_LABELS, AD_OUTPUT_LABELS,
+  AD_OUTPUT_LABELS,
   SERVER_URL,
   LIME_URL, XAI_SLIDER_MARKS, COLUMNS_TABLE_PROBS,
 } from "../constants";
@@ -281,59 +281,26 @@ class XAILimePage extends Component {
 
     let dataTableProbs = [];
     let pieData = [];
-    if (modelId.startsWith('ac-')) {
-      dataTableProbs = [
-        {
-          key: 0,
-          label: 'Web',
-          probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][0].toFixed(6) : '-'
-        },
-        {
-          key: 1,
-          label: 'Interactive',
-          probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][1].toFixed(6) : '-'
-        },
-        {
-          key: 2,
-          label: 'Mail',
-          probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][2].toFixed(6) : '-'
-        },
-        {
-          key: 3,
-          label: 'File Transfer',
-          probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][3].toFixed(6) : '-'
-        },
-      ];
-
-      pieData = sampleId ? yProbs[sampleId].map((prob, i) => {
-        const percentage = parseFloat((prob * 100).toFixed(2));
-        return {
-          type: `${AC_OUTPUT_LABELS[i]}`,
-          value: percentage,
-        };
-      }) : [];
-    } else {
-      dataTableProbs = [
-        {
-          key: 0,
-          label: 'Normal traffic',
-          probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][0].toFixed(6) : '-'
-        },
-        {
-          key: 1,
-          label: 'Malware traffic',
-          probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][1].toFixed(6) : '-'
-        }
-      ];
-
-      pieData = sampleId ? yProbs[sampleId].map((prob, i) => {
-        const percentage = parseFloat((prob * 100).toFixed(2));
-        return {
-          type: `${AD_OUTPUT_LABELS[i]}`,
-          value: percentage,
-        };
-      }) : [];
+    dataTableProbs = [
+      {
+        key: 0,
+        label: 'Normal traffic',
+        probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][0].toFixed(6) : '-'
+      },
+      {
+        key: 1,
+        label: 'Malware traffic',
+        probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][1].toFixed(6) : '-'
       }
+    ];
+
+    pieData = sampleId ? yProbs[sampleId].map((prob, i) => {
+      const percentage = parseFloat((prob * 100).toFixed(2));
+      return {
+        type: `${AD_OUTPUT_LABELS[i]}`,
+        value: percentage,
+      };
+    }) : [];
 
       this.setState({
         pieData: pieData,

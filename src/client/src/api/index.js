@@ -16,78 +16,6 @@ export const requestApp = (state) => {
   return selectedApp;
 };
 
-export const requestDatasetsAC = async () => {
-  const url = `${SERVER_URL}/api/ac/datasets`;
-  const response = await fetch(url);
-  const data = await response.json();
-  if (data.error) {
-    throw data.error;
-  }
-  console.log(data.datasets);
-  return data.datasets;
-};
-
-export const requestBuildModelAC = async (modelType, dataset, featuresList, trainingRatio) => {
-  const url = `${SERVER_URL}/api/ac/build`;
-  const buildACConfig = { modelType, dataset, featuresList, trainingRatio };
-  console.log(buildACConfig);
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ buildACConfig }),
-  });
-  console.log(buildACConfig);
-  const data = await response.json();
-  console.log(`Build an AC model on server with config ${buildACConfig}`);
-  return data;
-};
-
-export const requestBuildStatusAC = async () => {
-  const url = `${SERVER_URL}/api/ac/build`;
-  const response = await fetch(url);
-  const data = await response.json();
-  if (data.error) {
-    throw data.error;
-  }
-  console.log(data.buildStatus);
-  return data.buildStatus;
-};
-
-export const requestRetrainStatusAC = async () => {
-  const url = `${SERVER_URL}/api/ac/retrain`;
-  const response = await fetch(url);
-  const data = await response.json();
-  if (data.error) {
-    throw data.error;
-  }
-  console.log(data.retrainStatus);
-  return data.retrainStatus;
-};
-
-export const requestRetrainModelAC = async (modelId, trainingDataset, testingDataset) => {
-  const url = `${SERVER_URL}/api/ac/retrain`;
-  const retrainACConfig = {
-    "modelId": modelId,
-    "datasetsConfig": {
-      "trainingDataset": trainingDataset,
-      "testingDataset": testingDataset,
-    }
-  };
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ retrainACConfig }),
-  });
-  console.log(retrainACConfig);
-  const data = await response.json();
-  console.log(`Retrain an AC model on server with config ${retrainACConfig}`);
-  return data;
-};
-
 export const requestMMTStatus = async () => {
   const url = `${SERVER_URL}/api/mmt`;
   const response = await fetch(url);
@@ -455,7 +383,7 @@ export const requestRetrainModel = async (modelId, trainingDataset, testingDatas
   return data;
 };
 
-export const requestRetrainOfflineQueued = async (modelId, trainingDataset, testingDataset, params, isACApp = false) => {
+export const requestRetrainOfflineQueued = async (modelId, trainingDataset, testingDataset, params) => {
   const url = `${SERVER_URL}/api/retrain/offline`;
   const response = await fetch(url, {
     method: 'POST',
@@ -465,7 +393,6 @@ export const requestRetrainOfflineQueued = async (modelId, trainingDataset, test
       trainingDataset, 
       testingDataset, 
       training_parameters: params,
-      isACApp,
       useQueue: true 
     })
   });

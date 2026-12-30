@@ -1,16 +1,9 @@
 import React from 'react';
 import { Table, Tag } from 'antd';
-const { AD_FEATURES_DESCRIPTIONS, AC_FEATURES_DESCRIPTIONS } = require('../../constants');
+const { AD_FEATURES_DESCRIPTIONS } = require('../../constants');
 
 function inferDescriptionsFromData(data = []) {
-  if (!Array.isArray(data) || data.length === 0) return AD_FEATURES_DESCRIPTIONS;
-  const keys = new Set(Object.keys(data[0] || {}));
-  // Count overlap with AD/AC definitions
-  const adKeys = Object.keys(AD_FEATURES_DESCRIPTIONS);
-  const acKeys = Object.keys(AC_FEATURES_DESCRIPTIONS);
-  const adOverlap = adKeys.reduce((acc, k) => acc + (keys.has(k) ? 1 : 0), 0);
-  const acOverlap = acKeys.reduce((acc, k) => acc + (keys.has(k) ? 1 : 0), 0);
-  return adOverlap >= acOverlap ? AD_FEATURES_DESCRIPTIONS : AC_FEATURES_DESCRIPTIONS;
+  return AD_FEATURES_DESCRIPTIONS;
 }
 
 export default function FeatureDescriptions({ data = [], modelId, app, title = 'Feature Descriptions', showTitle = true }) {

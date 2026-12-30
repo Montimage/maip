@@ -46,12 +46,12 @@ router.post('/', (req, res) => {
 /**
  * POST /api/retrain/offline
  * Queue-based model retraining (non-blocking)
- * Body: { modelId, trainingDataset, testingDataset, training_parameters, isACApp?, useQueue? }
+ * Body: { modelId, trainingDataset, testingDataset, training_parameters, useQueue? }
  * IMPORTANT: Must be BEFORE /:modelId route to avoid matching "offline" as modelId
  */
 router.post('/offline', async (req, res) => {
   try {
-    const { modelId, trainingDataset, testingDataset, training_parameters, isACApp, useQueue } = req.body || {};
+    const { modelId, trainingDataset, testingDataset, training_parameters, useQueue } = req.body || {};
     
     if (!modelId || !trainingDataset || !testingDataset) {
       return res.status(400).json({ 
@@ -60,7 +60,7 @@ router.post('/offline', async (req, res) => {
       });
     }
     
-    // training_parameters is optional (AC apps may not need it)
+    // training_parameters is optional
     const params = training_parameters || {};
     
     // Queue-based approach is ENABLED BY DEFAULT
@@ -74,7 +74,6 @@ router.post('/offline', async (req, res) => {
         trainingDataset,
         testingDataset,
         training_parameters: params,
-        isACApp: isACApp || false,
         priority: 5
       });
       

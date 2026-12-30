@@ -1,12 +1,12 @@
 import { G2 } from '@ant-design/plots';
 import {
-  AC_FEATURES_DESCRIPTIONS, AD_FEATURES_DESCRIPTIONS,
-  AC_OUTPUT_LABELS, AD_OUTPUT_LABELS,
-  AC_COLUMNS_PERF_STATS, AD_COLUMNS_PERF_STATS,
-  HEADER_ACCURACY_STATS, LABEL_COLORS_AC, LABEL_COLORS_AD,
-  LABEL_MAPPING_AC, LABEL_MAPPING_AD,
+  AD_FEATURES_DESCRIPTIONS,
+  AD_OUTPUT_LABELS,
+  AD_COLUMNS_PERF_STATS,
+  HEADER_ACCURACY_STATS, LABEL_COLORS_AD,
+  LABEL_MAPPING_AD,
   AD_OUTPUT_LABELS_XAI,
-  AC_CLASS_MAPPING, AD_CLASS_MAPPING
+  AD_CLASS_MAPPING
 } from "./constants";
 
 G2.registerInteraction('element-link', {
@@ -187,9 +187,7 @@ export const getFilteredModels = (app, models = []) => {
   if (!Array.isArray(models)) {
     return [];
  }
-  return isACApp(app) ?
-            models.filter(model => model.modelId.startsWith('ac-')) :
-            models.filter(model => !model.modelId.startsWith('ac-'));
+  return models;
 }
 
 export const getFilteredModelsOptions = (app, models = []) => {
@@ -205,45 +203,26 @@ export const getFilteredModelsOptions = (app, models = []) => {
   }));
 }
 
-export const isACModel = modelId => modelId && modelId.startsWith('ac-');
+export const getColumnsPerfStats = (app) => AD_COLUMNS_PERF_STATS;
 
-export const getColumnsPerfStats = (app) => {
-  return isACApp(app) ? AC_COLUMNS_PERF_STATS : AD_COLUMNS_PERF_STATS;
-}
+export const getFilteredFeatures = (app) => AD_FEATURES_DESCRIPTIONS;
 
-export const getFilteredFeatures = (app) => {
-  return isACApp(app) ? AC_FEATURES_DESCRIPTIONS : AD_FEATURES_DESCRIPTIONS;
-}
-
-export const getFilteredFeaturesModel = (modelId) => {
-  return isACModel(modelId) ? AC_FEATURES_DESCRIPTIONS : AD_FEATURES_DESCRIPTIONS;
-}
+export const getFilteredFeaturesModel = (modelId) => AD_FEATURES_DESCRIPTIONS;
 
 // TODO: remove the first two keys and the last one
 export const getFilteredFeaturesOptions = (app) => {
-  const features =  isACApp(app) ?
-            Object.keys(AC_FEATURES_DESCRIPTIONS).sort() :
-            Object.keys(AD_FEATURES_DESCRIPTIONS).sort();
+  const features = Object.keys(AD_FEATURES_DESCRIPTIONS).sort();
   return features.map((label, index) => ({
     value: label, label,
   }));
 }
 
-export const getNumberFeatures = (app) => {
-  return isACApp(app) ?
-            Object.keys(AC_FEATURES_DESCRIPTIONS).length - 1 : // 21
-            Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
-}
+export const getNumberFeatures = (app) => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
 
-export const getNumberFeaturesModel = (modelId) => {
-  return isACModel(modelId) ?
-            Object.keys(AC_FEATURES_DESCRIPTIONS).length - 1 : // 21
-            Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
-}
+export const getNumberFeaturesModel = (modelId) => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
 
 export const getLabelScatterPlot = (modelId, data) => {
-  const dataLabel = isACModel(modelId) ? data.output : data.malware;
-  return isACModel(modelId) ? LABEL_MAPPING_AC[dataLabel] : LABEL_MAPPING_AD[dataLabel];
+  return LABEL_MAPPING_AD[data.malware];
 };
 
 export const getConfigScatterPlot = (modelId, csvData, xScatterFeature, yScatterFeature) => {
@@ -262,7 +241,7 @@ export const getConfigScatterPlot = (modelId, csvData, xScatterFeature, yScatter
     colorField: 'label',
     // Specify points' color based on label
     color: ({ label }) => {
-      return isACModel(modelId) ? LABEL_COLORS_AC[label] : LABEL_COLORS_AD[label];
+      return LABEL_COLORS_AD[label];
     },
     size: 4,
     yAxis: {
@@ -308,21 +287,13 @@ export const getConfigScatterPlot = (modelId, csvData, xScatterFeature, yScatter
   return configScatter;
 }
 
-export const getLabelsList = (modelId) => {
-  return isACModel(modelId) ? AC_OUTPUT_LABELS : AD_OUTPUT_LABELS;
-}
+export const getLabelsList = (modelId) => AD_OUTPUT_LABELS;
 
-export const getLabelsListApp = (app) => {
-  return isACApp(app) ? AC_OUTPUT_LABELS : AD_OUTPUT_LABELS;
-}
+export const getLabelsListApp = (app) => AD_OUTPUT_LABELS;
 
-export const getLabelsListXAI = (modelId) => {
-  return isACModel(modelId) ? AC_OUTPUT_LABELS : AD_OUTPUT_LABELS_XAI;
-}
+export const getLabelsListXAI = (modelId) => AD_OUTPUT_LABELS_XAI;
 
-export const getLabelsListAppXAI = (app) => {
-  return isACApp(app) ? AC_OUTPUT_LABELS : AD_OUTPUT_LABELS_XAI;
-}
+export const getLabelsListAppXAI = (app) => AD_OUTPUT_LABELS_XAI;
 
 export const computeAccuracy = (confusionMatrix) => {
   const correctPredictions = confusionMatrix.reduce((sum, row, i) => sum + row[i], 0);
@@ -375,14 +346,11 @@ export const removeCsvPath = (buildConfig) => {
 }
 
 export const convertBuildConfigStrToJson = (app, buildConfig) => {
-  if (app === "ac") {
-    return JSON.stringify(buildConfig, null, 2);
-  }
   return JSON.stringify(removeCsvPath(buildConfig), null, 2);
 };
 
 export const getConfigConfusionMatrix = (modelId, confusionMatrix) => {
-  const classificationLabels = isACModel(modelId) ? AC_OUTPUT_LABELS : AD_OUTPUT_LABELS;
+  const classificationLabels = AD_OUTPUT_LABELS;
   const cmStr = confusionMatrix.map((row, i) => `${i},${row.join(',')}`).join('\n');
   const rows = cmStr.trim().split('\n');
   const data = rows.flatMap((row, i) => {
@@ -430,7 +398,7 @@ export const getTablePerformanceStats = (modelId, stats, confusionMatrix) => {
   let dataStats = [];
 
   // Determine the number of classes based on model type
-  const classificationLabels = isACModel(modelId) ? AC_OUTPUT_LABELS : AD_OUTPUT_LABELS;
+  const classificationLabels = AD_OUTPUT_LABELS;
   console.log(classificationLabels);
   console.log(classificationLabels.length);
   const numClasses = modelId && classificationLabels.length;
@@ -480,14 +448,6 @@ export const calculateImpactMetric = (app, confusionMatrix, attacksConfusionMatr
     if (app === 'ad') {
       errors = confusionMatrix[0][1] + confusionMatrix[1][0];
       errorsAttack = attacksConfusionMatrix[0][1] + attacksConfusionMatrix[1][0];
-    } else if (app === 'ac' && confusionMatrix.length > 2 && attacksConfusionMatrix.length > 2) { // Check length before accessing
-      errors = confusionMatrix[0][1] + confusionMatrix[0][2] +
-               confusionMatrix[1][0] + confusionMatrix[1][2] +
-               confusionMatrix[2][0] + confusionMatrix[2][1];
-
-      errorsAttack = attacksConfusionMatrix[0][1] + attacksConfusionMatrix[0][2] +
-                     attacksConfusionMatrix[1][0] + attacksConfusionMatrix[1][2] +
-                     attacksConfusionMatrix[2][0] + attacksConfusionMatrix[2][1];
     }
 
     //console.log(errors);
@@ -497,44 +457,25 @@ export const calculateImpactMetric = (app, confusionMatrix, attacksConfusionMatr
   return impact;
 }
 
-export const isACApp = (app) => app === 'ac';
-
-export const isRunningApp = (app, retrainACStatus, retrainStatus) => {
-  return isACApp(app) ? retrainACStatus.isRunning : retrainStatus.isRunning;
-}
+export const isRunningApp = (app, retrainStatus) => retrainStatus.isRunning;
 
 export const updateConfusionMatrix = (app, predictions, cutoffProb) => {
   // TODO: use highCutoff and lowCutoff
   // let highCutoff = cutoffProb;
   // let lowCutoff = 0.33;
-  const isAC = isACApp(app);
-  const classificationLabels = isAC ? AC_OUTPUT_LABELS : AD_OUTPUT_LABELS;
+  const classificationLabels = AD_OUTPUT_LABELS;
   const numClasses = classificationLabels.length;
   let confusionMatrix = Array.from({ length: numClasses }, () => Array(numClasses).fill(0));
   let stats = [];
 
   predictions.forEach((d) => {
     if (isNaN(d.prediction) || isNaN(d.trueLabel)) return;
-    let predictedClass;
-    if (isACApp(app)) {
-      predictedClass = Math.round(d.prediction) - 1;
+    const predictedClass = d.prediction >= cutoffProb ? 1 : 0;
+    if (confusionMatrix[d.trueLabel] &&
+      (confusionMatrix[d.trueLabel][predictedClass] !== undefined)) {
+      confusionMatrix[d.trueLabel][predictedClass]++;
     } else {
-      predictedClass = d.prediction >= cutoffProb ? 1 : 0;
-    }
-    if (isAC) {
-      if (confusionMatrix[d.trueLabel - 1] &&
-        (confusionMatrix[d.trueLabel - 1][predictedClass] !== undefined)) {
-        confusionMatrix[d.trueLabel - 1][predictedClass]++;
-      } else {
-        console.warn(`Unexpected index encountered: ${d.trueLabel - 1}, ${predictedClass}`);
-      }
-    } else {
-      if (confusionMatrix[d.trueLabel] &&
-        (confusionMatrix[d.trueLabel][predictedClass] !== undefined)) {
-        confusionMatrix[d.trueLabel][predictedClass]++;
-      } else {
-        console.warn(`Unexpected index encountered: ${d.trueLabel}, ${predictedClass}`);
-      }
+      console.warn(`Unexpected index encountered: ${d.trueLabel}, ${predictedClass}`);
     }
   });
 
@@ -1020,7 +961,7 @@ export const getConfigLabelsColumn = (dataLabelsColumn) => {
 }
 
 export const getTrueLabel = (modelId, predictions, index) => {
-  const labelMapping = isACModel(modelId) ? AC_CLASS_MAPPING : AD_CLASS_MAPPING;
+  const labelMapping = AD_CLASS_MAPPING;
   const lines = predictions.split('\n');
   const line = lines[index];
   const [_, trueLabel] = line.split(',');

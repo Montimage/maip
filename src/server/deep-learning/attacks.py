@@ -32,12 +32,8 @@ def running_poisoning_attacks(modelId, typePoisoningAttacks, poisoningRate, targ
   train_data_path = os.path.join(output_datasets_path, 'Train_samples.csv')
   test_data_path = os.path.join(output_datasets_path, 'Test_samples.csv')
 
-  if 'ac-' in modelId:
-    train_data = pd.read_csv(train_data_path, delimiter=";")
-    test_data = pd.read_csv(test_data_path, delimiter=";")
-  else:
-    train_data = pd.read_csv(train_data_path, delimiter=",")
-    test_data = pd.read_csv(test_data_path, delimiter=",")
+  train_data = pd.read_csv(train_data_path, delimiter=",")
+  test_data = pd.read_csv(test_data_path, delimiter=",")
 
   X_poisoned_train = train_data.iloc[:, :-1].copy().values.tolist()
   y_poisoned_train = train_data.iloc[:, -1].copy().values.tolist()
@@ -149,11 +145,7 @@ def running_poisoning_attacks(modelId, typePoisoningAttacks, poisoningRate, targ
   pd.DataFrame(poisoned_data).to_csv(poisoned_dataset_file, header=None, index=False)
 
   # work around code to append the header to the beginning of the csv file
-  str_features = None
-  if 'ac-' in modelId:
-    str_features = constants.AC_STR_FEATURES
-  else:
-    str_features = constants.AD_STR_FEATURES
+  str_features = constants.AD_STR_FEATURES
   with open(poisoned_dataset_file, 'r') as file:
     data = file.read()
   with open(poisoned_dataset_file, 'w') as file:

@@ -9,8 +9,6 @@ import {
   requestAllModels,
   requestRetrainModel,
   requestRetrainStatus,
-  requestRetrainModelAC,
-  requestRetrainStatusAC,
 } from "../actions";
 import {
   requestModelDatasets,
@@ -24,7 +22,6 @@ import {
 import { 
   getLastPath,
   getFilteredModelsOptions,
-  isACApp,
   isRunningApp,
 } from "../utils";
 
@@ -46,7 +43,7 @@ class RetrainPage extends Component {
         batch_size_cnn: 32,
         batch_size_sae: 16,
       },
-      isRunning: isRunningApp(this.props.app, this.props.retrainACStatus, this.props.retrainStatus),
+      isRunning: isRunningApp(this.props.app, this.props.retrainStatus),
       currentJobId: null,  // For queue-based retraining
       retrainId: null,     // Result from completed retrain
       retrainResult: null, // Full result data from retrain job
@@ -96,8 +93,7 @@ class RetrainPage extends Component {
           fetchModelId, 
           trainingDataset, 
           testingDataset, 
-          trainingParameters,
-          isACApp(this.props.app)
+          trainingParameters
         );
         
         this.setState({ 
@@ -501,7 +497,7 @@ class RetrainPage extends Component {
               <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
                 <Statistic
                   title="Model Type"
-                  value={this.props.app === 'ad' ? 'Anomaly Detection' : 'Attack Classification'}
+                  value="Anomaly Detection"
                   valueStyle={{ fontSize: 14, fontWeight: 'bold', color: '#722ed1' }}
                 />
               </Card>
@@ -538,8 +534,8 @@ class RetrainPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, models, retrainStatus, retrainACStatus }) => ({
-  app, models, retrainStatus, retrainACStatus
+const mapPropsToStates = ({ app, models, retrainStatus }) => ({
+  app, models, retrainStatus
 });
 
 const mapDispatchToProps = (dispatch) => ({
@@ -548,9 +544,6 @@ const mapDispatchToProps = (dispatch) => ({
   fetchRetrainStatus: () => dispatch(requestRetrainStatus()),
   fetchRetrainModel: (modelId, trainingDataset, testingDataset, params) =>
     dispatch(requestRetrainModel({ modelId, trainingDataset, testingDataset, params })),
-  fetchRetrainStatusAC: () => dispatch(requestRetrainStatusAC()),
-  fetchRetrainModelAC: (modelId, trainingDataset, testingDataset) =>
-    dispatch(requestRetrainModelAC({ modelId, trainingDataset, testingDataset })),
 });
 
 // Wrap with role check

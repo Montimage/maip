@@ -30,7 +30,7 @@ import {
 import {
   FORM_LAYOUT, BOX_STYLE,
   SHAP_URL, COLUMNS_TOP_FEATURES, XAI_SLIDER_MARKS,
-  AC_OUTPUT_LABELS, AD_OUTPUT_LABELS,
+  AD_OUTPUT_LABELS,
 } from "../constants";
 
 const { Option } = Select;

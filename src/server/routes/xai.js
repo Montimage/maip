@@ -20,15 +20,10 @@ const {
 
 const {
   XAI_PATH,
-  AC_OUTPUT_LABELS,
   AD_OUTPUT_LABELS_SHORT,
 } = require('../constants');
 
-const isACModel = modelId => modelId && modelId.startsWith('ac-');
-
-const getLabelsListXAI = (modelId) => {
-  return isACModel(modelId) ? AC_OUTPUT_LABELS : AD_OUTPUT_LABELS_SHORT;
-}
+const getLabelsListXAI = (modelId) => AD_OUTPUT_LABELS_SHORT;
 
 router.get('/', (_, res) => {
   res.send({

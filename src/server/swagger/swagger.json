@@ -800,88 +800,6 @@
         }
       }
     },
-    "/ac/datasets/" : {
-      "get" : {
-        "tags" : [ "models" ],
-        "summary" : "Get datasets for building AC models",
-        "description" : "Get datasets for building AC models",
-        "operationId" : "requestDatasetsAC",
-        "parameters" : [ ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "type" : "object",
-                  "properties" : {
-                    "models" : {
-                      "type" : "array",
-                      "items" : {
-                        "type" : "string",
-                        "example" : "output_full.csv"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ac/build/" : {
-      "get" : {
-        "tags" : [ "models" ],
-        "summary" : "The building AC model process status",
-        "description" : "Get the status of building AC model process",
-        "operationId" : "getBuildingACStatus",
-        "parameters" : [ ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/buildingACStatus"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post" : {
-        "tags" : [ "models" ],
-        "summary" : "Start building an AC model",
-        "description" : "Request building an AC model",
-        "operationId" : "requestBuildModelAC",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/buildACConfig"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/buildingACStatus"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "Failed to process building a model"
-          }
-        }
-      }
-    },
     "/retrain/" : {
       "get" : {
         "tags" : [ "models" ],
@@ -1090,106 +1008,6 @@
         }
       }
     },
-    "/ac/retrain/" : {
-      "get" : {
-        "tags" : [ "models" ],
-        "summary" : "The retraining AC model process status",
-        "description" : "Get the status of retraining AC model process",
-        "operationId" : "getRetrainACStatus",
-        "parameters" : [ ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/retrainACStatus"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post" : {
-        "tags" : [ "models" ],
-        "summary" : "Retraining AC models using different training datasets",
-        "description" : "Retraining AC models using different training datasets",
-        "operationId" : "requestRetrainModelAC",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/retrainACConfig"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/retrainACStatus"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "Failed to process retraining an AC model"
-          }
-        }
-      }
-    },
-    "/ac/retrain/{modelId}" : {
-      "post" : {
-        "tags" : [ "models" ],
-        "summary" : "Retraining a specific AC model using different training datasets",
-        "description" : "Retraining a specific AC model using different training datasets",
-        "operationId" : "requestRetrainACModel",
-        "parameters" : [ {
-          "name" : "modelId",
-          "in" : "path",
-          "description" : "Name of the model file to return",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "example" : "ac-lightgbm"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "type": "object",
-                "properties": {
-                  "datasetsConfig": {
-                    "$ref" : "#/components/schemas/datasetsConfig"
-                  }
-                }
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/retrainStatus"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "Failed to process retraining a model"
-          }
-        }
-      }
-    },
     "/models/" : {
       "get" : {
         "tags" : [ "models" ],
@@ -1233,8 +1051,8 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "enum" : [ "ac", "ad", "rca" ],
-            "example" : "ac"
+            "enum" : [ "ad" ],
+            "example" : "ad"
           }
         } ],
         "responses" : {
@@ -3553,49 +3371,6 @@
           }
         }
       },
-      "buildingACStatus" : {
-        "type" : "object",
-        "properties" : {
-          "isRunning" : {
-            "type" : "boolean",
-            "example" : true
-          },
-          "lastBuildId" : {
-            "type" : "string",
-            "example" : "f5c48e82-f8f1-4bc3-823b-5c4524c0bbb3"
-          },
-          "config" : {
-            "$ref" : "#/components/schemas/buildACConfig"
-          },
-          "lastBuildAt" : {
-            "type" : "string",
-            "example" : "1694699830518"
-          }
-        }
-      },
-      "buildACConfig" : {
-        "type" : "object",
-        "properties" : {
-          "buildACConfig" : {
-            "type" : "object",
-            "properties" : {
-              "modelType" : {
-                "type" : "string",
-                "enum" : [ "Neural Network", "XGBoost", "LightGBM" ],
-                "example" : "LightGBM"
-              },
-              "dataset" : {
-                "type" : "string",
-                "example" : "output_full.csv"
-              },
-              "trainingRatio" : {
-                "type" : "number",
-                "example" : 0.7
-              }
-            }
-          }
-        }
-      },
       "retrainStatus" : {
         "type" : "object",
         "properties" : {
@@ -3657,43 +3432,6 @@
               },
               "training_parameters" : {
                 "$ref" : "#/components/schemas/trainingParameters"
-              }
-            }
-          }
-        }
-      },
-      "retrainACStatus" : {
-        "type" : "object",
-        "properties" : {
-          "isRunning" : {
-            "type" : "boolean",
-            "example" : true
-          },
-          "config" : {
-            "$ref" : "#/components/schemas/retrainACConfig"
-          },
-          "lastRetrainId" : {
-            "type" : "string",
-            "example" : "422e5a74-6b14-4ced-a630-b777fbfbb50c"
-          },
-          "lastRetrainAt" : {
-            "type" : "string",
-            "example" : "1694699830518"
-          }
-        }
-      },
-      "retrainACConfig": {
-        "type" : "object",
-        "properties" : {
-          "retrainACConfig" : {
-            "type": "object",
-            "properties": {
-              "modelId": {
-                "type": "string",
-                "example": "ac-lightgbm"
-              },
-              "datasetsConfig": {
-                "$ref": "#/components/schemas/datasetsConfig"
               }
             }
           }

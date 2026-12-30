@@ -9,7 +9,6 @@ import {
   FORM_LAYOUT,
   SERVER_URL,
   AD_FEATURES_DESCRIPTIONS,
-  AC_FEATURES_DESCRIPTIONS,
   MAX_PCAP_SIZE_BYTES,
   MAX_PCAP_SIZE_MB,
 } from '../constants';
@@ -434,16 +433,11 @@ class FeatureExtractionPage extends Component {
     // Calculate actual feature count (excluding 'key' field which is just for React rendering)
     const actualFeatureCount = featureColumns.filter(col => col.dataIndex !== 'key').length;
 
-    // Compute categorical feature options for bar plot using AD/AC definitions present in data
+    // Compute categorical feature options for bar plot using the AD definitions present in data
     const barCategoricalOptions = (() => {
       if (!featuresData || featuresData.length === 0) return [];
       const keys = new Set(Object.keys(featuresData[0] || {}).filter(k => k !== 'key'));
-      const adKeys = Object.keys(AD_FEATURES_DESCRIPTIONS);
-      const acKeys = Object.keys(AC_FEATURES_DESCRIPTIONS);
-      const adOverlap = adKeys.reduce((acc, k) => acc + (keys.has(k) ? 1 : 0), 0);
-      const acOverlap = acKeys.reduce((acc, k) => acc + (keys.has(k) ? 1 : 0), 0);
-      const desc = adOverlap >= acOverlap ? AD_FEATURES_DESCRIPTIONS : AC_FEATURES_DESCRIPTIONS;
-      return Object.entries(desc)
+      return Object.entries(AD_FEATURES_DESCRIPTIONS)
         .filter(([name, meta]) => meta.type === 'categorical' && keys.has(name))
         .map(([name]) => name);
     })();
