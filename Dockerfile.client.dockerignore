@@ -1,0 +1,6 @@
+# Client image: only the React app sources are needed.
+*
+!src/client
+src/client/node_modules
+src/client/build
+src/client/.env*

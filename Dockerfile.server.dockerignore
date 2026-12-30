@@ -1,12 +1,11 @@
-# Local / generated files that must not end up in the images.
+# Server image: everything except the client, local and generated files.
 # Committed demo data (models, trainings, reports, sample pcaps) is kept.
 .git
 .github
 **/node_modules
-src/client/build
+src/client
 .env
 .env.*
-!env.example
 logs
 src/server/logs/*.log
 src/server/data
