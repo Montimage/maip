@@ -5,7 +5,7 @@
  * Just import existing functions and call them from workers
  */
 
-const { featureQueue, trainingQueue, predictionQueue, ruleBasedQueue, xaiQueue, attackQueue, retrainQueue } = require('./job-queue');
+const { featureQueue, predictionQueue, ruleBasedQueue, xaiQueue, attackQueue, retrainQueue } = require('./job-queue');
 const path = require('path');
 const fs = require('fs');
 
@@ -35,7 +35,6 @@ const {
 // Configuration
 const CONCURRENCY = {
   featureExtraction: parseInt(process.env.FEATURE_WORKERS) || 3,
-  modelTraining: parseInt(process.env.TRAINING_WORKERS) || 2,
   prediction: parseInt(process.env.PREDICTION_WORKERS) || 3,
   ruleBasedDetection: parseInt(process.env.RULEBASED_WORKERS) || 2,
   xaiExplanations: parseInt(process.env.XAI_WORKERS) || 1,  // XAI is CPU intensive
@@ -275,83 +274,6 @@ featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
     
   } catch (error) {
     logError(`[Worker] Feature extraction failed for job ${job.id}:`, error);
-    throw error;
-  }
-});
-
-/**
- * Model Training Worker
- * 
- * Wraps your existing model training code
- */
-trainingQueue.process('train', CONCURRENCY.modelTraining, async (job) => {
-  const { sessionId, modelName, datasetPath, algorithm } = job.data;
-  
-  logInfo(`[Worker] Processing training job ${job.id} for model ${modelName}`);
-  
-  try {
-    await job.progress(10);
-    
-    // Call your existing training function
-    // This is just a wrapper - use YOUR actual training code
-    const { spawn } = require('child_process');
-    
-    const modelDir = path.join('/data/models', sessionId);
-    fs.mkdirSync(modelDir, { recursive: true });
-    
-    await job.progress(20);
-    
-    // Example: Call your Python training script
-    const pythonProcess = spawn('python3', [
-      path.join(__dirname, '../deep-learning/train.py'),
-      '--dataset', datasetPath,
-      '--output', modelDir,
-      '--model-name', modelName,
-      '--algorithm', algorithm || 'random_forest'
-    ]);
-    
-    let stdout = '';
-    let stderr = '';
-    
-    pythonProcess.stdout.on('data', (data) => {
-      stdout += data.toString();
-      // Parse progress from Python output if available
-      const match = data.toString().match(/Progress: (\d+)%/);
-      if (match) {
-        job.progress(parseInt(match[1]));
-      }
-    });
-    
-    pythonProcess.stderr.on('data', (data) => {
-      stderr += data.toString();
-    });
-    
-    // Wait for process to complete
-    await new Promise((resolve, reject) => {
-      pythonProcess.on('close', (code) => {
-        if (code === 0) {
-          resolve();
-        } else {
-          reject(new Error(`Training failed with code ${code}: ${stderr}`));
-        }
-      });
-    });
-    
-    await job.progress(100);
-    
-    logInfo(`[Worker] Training completed for job ${job.id}`);
-    
-    return {
-      success: true,
-      sessionId,
-      modelName,
-      modelDir,
-      modelFile: path.join(modelDir, `${modelName}.h5`),
-      message: 'Model training completed'
-    };
-    
-  } catch (error) {
-    console.error(`[Worker] Training failed for job ${job.id}:`, error);
     throw error;
   }
 });
@@ -600,14 +522,6 @@ featureQueue.on('completed', (job, result) => {
 
 featureQueue.on('failed', (job, err) => {
   console.error(`[Queue] Feature extraction job ${job.id} failed:`, err.message);
-});
-
-trainingQueue.on('completed', (job, result) => {
-  logInfo(`[Queue] Training job ${job.id} completed`);
-});
-
-trainingQueue.on('failed', (job, err) => {
-  console.error(`[Queue] Training job ${job.id} failed:`, err.message);
 });
 
 predictionQueue.on('completed', (job, result) => {
@@ -901,7 +815,7 @@ attackQueue.on('failed', (job, err) => {
  * Wraps existing retraining code from deep-learning-connector.js
  */
 retrainQueue.process('retrain', CONCURRENCY.modelRetraining, async (job) => {
-  const { modelId, trainingDataset, testingDataset, training_parameters, isACApp } = job.data;
+  const { modelId, trainingDataset, testingDataset, training_parameters } = job.data;
   
   logInfo(`[Worker] Processing retrain job ${job.id} for model ${modelId}`);
   

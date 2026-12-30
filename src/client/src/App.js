@@ -18,7 +18,6 @@ import ModelListPage from "./pages/ModelListPage";
 import ModelsComparisonPage from "./pages/ModelsComparisonPage";
 import DatasetPage from "./pages/DatasetPage";
 import BuildADPage from "./pages/BuildADPage";
-import BuildACPage from "./pages/BuildACPage";
 import RetrainPage from "./pages/RetrainPage";
 import AttacksPage from "./pages/AttacksPage";
 import PredictRuleBasedPage from "./pages/PredictRuleBasedPage";
@@ -72,10 +71,6 @@ function App() {
             <Route 
               path="/build/ad" 
               element={<BuildADPage app="ad" />} 
-            />
-            <Route 
-              path="/build/ac" 
-              element={<BuildACPage app="ac" />} 
             />
             
             {/* XAI routes - public */}

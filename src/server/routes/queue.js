@@ -9,7 +9,6 @@ const router = express.Router();
 
 const {
   queueFeatureExtraction,
-  queueModelTraining,
   queuePrediction,
   queueAttack,
   getJobStatus,
@@ -48,45 +47,6 @@ router.post('/feature-extraction', async (req, res) => {
     
   } catch (error) {
     console.error('[Queue API] Feature extraction error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-  }
-});
-
-/**
- * @route POST /api/queue/model-training
- * @desc Queue a model training job
- * @body { sessionId, modelName, datasetPath, algorithm, priority }
- */
-router.post('/model-training', async (req, res) => {
-  try {
-    const { sessionId, modelName, datasetPath, algorithm, priority } = req.body;
-    
-    if (!sessionId || !modelName || !datasetPath) {
-      return res.status(400).json({
-        success: false,
-        message: 'Missing required fields: sessionId, modelName, datasetPath'
-      });
-    }
-    
-    const result = await queueModelTraining({
-      sessionId,
-      modelName,
-      datasetPath,
-      algorithm: algorithm || 'random_forest',
-      priority: priority || 5
-    });
-    
-    res.json({
-      success: true,
-      message: 'Model training job queued',
-      ...result
-    });
-    
-  } catch (error) {
-    console.error('[Queue API] Model training error:', error);
     res.status(500).json({
       success: false,
       message: error.message
@@ -257,11 +217,6 @@ router.get('/health', async (req, res) => {
           active: stats.featureExtraction.active,
           waiting: stats.featureExtraction.waiting,
           workers: stats.featureExtraction.workers
-        },
-        modelTraining: {
-          active: stats.modelTraining.active,
-          waiting: stats.modelTraining.waiting,
-          workers: stats.modelTraining.workers
         },
         prediction: {
           active: stats.prediction.active,

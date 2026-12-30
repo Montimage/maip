@@ -2,7 +2,6 @@ import { all } from "redux-saga/effects";
 
 import requestMMTSaga from "./requestMMTSaga";
 import requestModelSaga from "./requestModelSaga";
-import requestDatasetsSaga from "./requestDatasetsSaga";
 import requestBuildSaga from "./requestBuildSaga";
 import requestRetrainSaga from "./requestRetrainSaga";
 import requestShapSaga from "./requestShapSaga";
@@ -17,7 +16,6 @@ function* rootSaga() {
   yield all([
     requestMMTSaga(),
     requestModelSaga(),
-    requestDatasetsSaga(),
     requestBuildSaga(),
     requestRetrainSaga(),
     requestShapSaga(),

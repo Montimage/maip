@@ -9,8 +9,6 @@ import {
   requestModel,
   requestRetrainModel,
   requestRetrainStatus,
-  requestRetrainStatusAC,
-  requestRetrainModelAC,
 } from "../actions";
 import {
   requestBuildConfigModel,
@@ -25,7 +23,6 @@ import {
   getLastPath,
   getConfigConfusionMatrix,
   calculateImpactMetric,
-  isACApp,
   isRunningApp,
   updateConfusionMatrix,
   removeCsvPath,
@@ -101,7 +98,7 @@ class ResilienceMetricsPage extends Component {
 
   async componentDidUpdate(prevProps, prevState) {
     const { modelId } = this.state;
-    const { app, retrainStatus, retrainACStatus  } = this.props;
+    const { app, retrainStatus } = this.props;
     if (this.props.app !== prevProps.app && !isModelIdPresent) {
       this.setState({
         modelId: null,
@@ -145,16 +142,14 @@ class ResilienceMetricsPage extends Component {
       console.log(buildConfig);
     }
 
-    // Check the retrainStatus or retrainACStatus based on the app type
-    const currentIsRunning = isRunningApp(app, retrainACStatus, retrainStatus);
-    const prevIsRunning = isRunningApp(prevProps.app, prevProps.retrainACStatus, prevProps.retrainStatus);
+    const currentIsRunning = isRunningApp(app, retrainStatus);
+    const prevIsRunning = isRunningApp(prevProps.app, prevProps.retrainStatus);
 
     if (prevIsRunning === true && currentIsRunning === false) {
       console.log('isRunning has been changed from true to false');
       this.setState({ isRunning: currentIsRunning });
       clearInterval(this.intervalId);
-      const retrainId = isACApp(app) ?
-                          retrainACStatus.lastRetrainId : retrainStatus.lastRetrainId;
+      const retrainId = retrainStatus.lastRetrainId;
       await this.loadAttacksPredictions(retrainId);
     }
   }
@@ -265,7 +260,7 @@ class ResilienceMetricsPage extends Component {
         const { requestRetrainOfflineQueued, requestRetrainJobStatus } = require('../api');
         
         let params = {};
-        if (!isACApp(app) && buildConfig) {
+        if (buildConfig) {
           try {
             const transformedBuildConfig = removeCsvPath(JSON.parse(buildConfig));
             params = transformedBuildConfig.training_parameters || {};
@@ -284,8 +279,7 @@ class ResilienceMetricsPage extends Component {
           modelId, 
           trainingDataset, 
           testingDataset, 
-          params,
-          isACApp(app)
+          params
         );
         this.setState({ 
           currentJobId: queueResponse.jobId,
@@ -372,7 +366,7 @@ class ResilienceMetricsPage extends Component {
         label: ATTACK_DATASETS_MAPPING[dataset] || dataset,
     })) : [];
     const configCM = confusionMatrix && getConfigConfusionMatrix(modelId, confusionMatrix);
-    const cmStyle = isACApp(this.props.app) ? "cmAC" : "cmAD";
+    const cmStyle = "cmAD";
 
     if (attacksConfusionMatrix) {
       configAttacksCM = getConfigConfusionMatrix(modelId, attacksConfusionMatrix);
@@ -571,8 +565,8 @@ class ResilienceMetricsPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ app, models, model, metrics, retrainStatus, retrainACStatus }) => ({
-  app, models, model, metrics, retrainStatus, retrainACStatus
+const mapPropsToStates = ({ app, models, model, metrics, retrainStatus }) => ({
+  app, models, model, metrics, retrainStatus
 });
 
 const mapDispatchToProps = (dispatch) => ({
@@ -582,9 +576,6 @@ const mapDispatchToProps = (dispatch) => ({
   fetchModel: (modelId) => dispatch(requestModel(modelId)),
   fetchRetrainModel: (modelId, trainingDataset, testingDataset, params) =>
     dispatch(requestRetrainModel({ modelId, trainingDataset, testingDataset, params })),
-  fetchRetrainStatusAC: () => dispatch(requestRetrainStatusAC()),
-  fetchRetrainModelAC: (modelId, trainingDataset, testingDataset) =>
-    dispatch(requestRetrainModelAC({ modelId, trainingDataset, testingDataset })),
 });
 
 export default connect(mapPropsToStates, mapDispatchToProps)(ResilienceMetricsPage);

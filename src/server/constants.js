@@ -18,8 +18,6 @@ const ATTACKS_PATH = `${DEEP_LEARNING_PATH}attacks/`;
 const DATASETS_PATH = `${DEEP_LEARNING_PATH}datasets/`;
 const PYTHON_CMD = `python3`;
 
-const AC_PATH = `${BASE_PATH}/activity-classification/`;
-const AC_TRAINING_PATH = `${AC_PATH}trainings/`;
 
 const OUTPUT_DIRS = [TRAINING_PATH, PREDICTION_PATH, XAI_PATH, ATTACKS_PATH];
 
@@ -28,11 +26,9 @@ const LOCAL_NATS_URL = 'nats://localhost:4222';
 // Label constants for XAI and predictions
 const AD_OUTPUT_LABELS = ["Normal traffic", "Malware traffic"];
 const AD_OUTPUT_LABELS_SHORT = ["Normal", "Malware"];
-const AC_OUTPUT_LABELS = ["Web", "Interactive", "Video"];
 
 module.exports = {
   PYTHON_CMD,
-  AC_PATH, AC_TRAINING_PATH,
   MMT_PATH,
   REPORT_PATH,
   MMT_PROBE_CONFIG_PATH,
@@ -53,5 +49,4 @@ module.exports = {
   LOCAL_NATS_URL,
   AD_OUTPUT_LABELS,
   AD_OUTPUT_LABELS_SHORT,
-  AC_OUTPUT_LABELS,
 };

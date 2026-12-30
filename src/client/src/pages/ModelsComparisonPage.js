@@ -16,7 +16,6 @@ import {
   getConfigConfusionMatrix,
   getFilteredModels,
   getColumnsPerfStats,
-  isACApp,
 } from "../utils";
 import {
   requestBuildConfigModel,
@@ -190,7 +189,7 @@ class ModelListPage extends Component {
     const filteredModels = getFilteredModels(app, models);
     const columnsPerfStats = getColumnsPerfStats(app);
     const modelIds = filteredModels.map((model) => model.modelId);
-    const cmStyle = isACApp(this.props.app) ? "cmAC" : "cmAD";
+    const cmStyle = "cmAD";
 
     return (
       <LayoutPage pageTitle="Models Comparison" pageSubTitle="Comparing models based on performance metrics">

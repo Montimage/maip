@@ -23,7 +23,6 @@ import {
   computeCutoff,
   getDataPrecision,
   getConfigPrecisionPlot,
-  isACApp,
 } from "../utils";
 import {
   requestBuildConfigModel,
@@ -174,7 +173,7 @@ class AccountabilityMetricsPage extends Component {
     const dataStats = getTablePerformanceStats(modelId, stats, confusionMatrix);
     const configCM = getConfigConfusionMatrix(modelId, confusionMatrix);
     const configClassification = getConfigClassification(classificationData);
-    const cmStyle = isACApp(this.props.app) ? "cmAC" : "cmAD";
+    const cmStyle = "cmAD";
     const configPrecision = getConfigPrecisionPlot(dataPrecision);
 
     const dataCurrentnessMetric = metrics.map((item) => {

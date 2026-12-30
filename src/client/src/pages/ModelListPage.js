@@ -142,15 +142,6 @@ class ModelListPage extends Component {
         return;
       }
 
-      if (this.props.app === 'ac' && !newModelId.startsWith('ac-')) {
-        notification.error({
-          message: 'Invalid model name',
-          description: `AC model names must start with 'ac-'`,
-          placement: 'topRight',
-        });
-        return;
-      }
-
       updateModel(oldModelId, newModelId);
       notification.success({
         message: 'Model name updated',

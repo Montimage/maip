@@ -55,10 +55,8 @@ router.delete('/app/:app', async (req, res, next) => {
     // For 'models' directory
     const filesInModelDir = await fsex.readdir(MODEL_PATH);
     let filesToDelete = [];
-    if (app === "ac") {
-      filesToDelete = filesInModelDir.filter(name => name.startsWith('ac-'));
-    } else if (app === "ad") {
-      filesToDelete = filesInModelDir.filter(name => !name.startsWith('ac-'));
+    if (app === "ad") {
+      filesToDelete = filesInModelDir;
     }
     
     for (let file of filesToDelete) {
@@ -70,10 +68,8 @@ router.delete('/app/:app', async (req, res, next) => {
       const filesAndDirsInCurrentDir = await fsex.readdir(dir);
       // For other directories, remove all folders
       let dirsToDelete = [];
-      if (app === "ac") {
-        dirsToDelete = filesAndDirsInCurrentDir.filter(name => name.startsWith('ac-'));
-      } else if (app === "ad") {
-        dirsToDelete = filesAndDirsInCurrentDir.filter(name => !name.startsWith('ac-'));
+      if (app === "ad") {
+        dirsToDelete = filesAndDirsInCurrentDir;
       }
 
       for (let folder of dirsToDelete) {

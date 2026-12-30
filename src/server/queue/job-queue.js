@@ -24,18 +24,6 @@ const featureQueue = new Queue('feature-extraction', REDIS_URL, {
   }
 });
 
-const trainingQueue = new Queue('model-training', REDIS_URL, {
-  defaultJobOptions: {
-    attempts: 2,
-    backoff: {
-      type: 'exponential',
-      delay: 5000
-    },
-    removeOnComplete: 50,
-    removeOnFail: 25
-  }
-});
-
 const predictionQueue = new Queue('prediction', REDIS_URL, {
   defaultJobOptions: {
     attempts: 3,
@@ -107,7 +95,6 @@ const retrainQueue = new Queue('model-retraining', REDIS_URL, {
 // Configure concurrency (number of parallel workers)
 const CONCURRENCY = {
   featureExtraction: parseInt(process.env.FEATURE_WORKERS) || 3,
-  modelTraining: parseInt(process.env.TRAINING_WORKERS) || 2,
   prediction: parseInt(process.env.PREDICTION_WORKERS) || 3,
   ruleBasedDetection: parseInt(process.env.RULEBASED_WORKERS) || 2,
   xaiExplanations: parseInt(process.env.XAI_WORKERS) || 1,  // XAI is CPU intensive, keep it low
@@ -137,31 +124,6 @@ const queueFeatureExtraction = async (data) => {
     queueName: 'feature-extraction',
     position: position,
     estimatedWait: await estimateWaitTime(featureQueue, job)
-  };
-};
-
-/**
- * Add job to model training queue
- */
-const queueModelTraining = async (data) => {
-  const job = await trainingQueue.add('train', data, {
-    priority: data.priority || 5,
-    timeout: 15 * 60 * 1000 // 15 minutes timeout
-  });
-  
-  // Get position - handle both Bull v3 and v4 API
-  let position = 0;
-  try {
-    position = typeof job.getPosition === 'function' ? await job.getPosition() : 0;
-  } catch (e) {
-    position = 0;
-  }
-  
-  return {
-    jobId: job.id,
-    queueName: 'model-training',
-    position: position,
-    estimatedWait: await estimateWaitTime(trainingQueue, job)
   };
 };
 
@@ -321,7 +283,6 @@ const estimateWaitTime = async (queue, job) => {
     // Average job duration (in seconds) - can be configured per queue
     const avgDuration = {
       'feature-extraction': 60,  // 1 minute
-      'model-training': 300,     // 5 minutes
       'prediction': 30,          // 30 seconds
       'rule-based-detection': 45 // 45 seconds
     }[queue.name] || 60;
@@ -362,7 +323,6 @@ const formatDuration = (seconds) => {
 const getJobStatus = async (jobId, queueName) => {
   const queue = {
     'feature-extraction': featureQueue,
-    'model-training': trainingQueue,
     'prediction': predictionQueue,
     'rule-based-detection': ruleBasedQueue,
     'xai-explanations': xaiQueue,
@@ -411,9 +371,8 @@ const getJobStatus = async (jobId, queueName) => {
  * Get queue statistics
  */
 const getQueueStats = async () => {
-  const [featureStats, trainingStats, predictionStats, ruleBasedStats, xaiStats, attackStats, retrainStats] = await Promise.all([
+  const [featureStats, predictionStats, ruleBasedStats, xaiStats, attackStats, retrainStats] = await Promise.all([
     featureQueue.getJobCounts(),
-    trainingQueue.getJobCounts(),
     predictionQueue.getJobCounts(),
     ruleBasedQueue.getJobCounts(),
     xaiQueue.getJobCounts(),
@@ -425,10 +384,6 @@ const getQueueStats = async () => {
     featureExtraction: {
       ...featureStats,
       workers: CONCURRENCY.featureExtraction
-    },
-    modelTraining: {
-      ...trainingStats,
-      workers: CONCURRENCY.modelTraining
     },
     prediction: {
       ...predictionStats,
@@ -451,10 +406,10 @@ const getQueueStats = async () => {
       workers: CONCURRENCY.modelRetraining
     },
     total: {
-      waiting: (featureStats.waiting || 0) + (trainingStats.waiting || 0) + (predictionStats.waiting || 0) + (ruleBasedStats.waiting || 0) + (xaiStats.waiting || 0) + (attackStats.waiting || 0) + (retrainStats.waiting || 0),
-      active: (featureStats.active || 0) + (trainingStats.active || 0) + (predictionStats.active || 0) + (ruleBasedStats.active || 0) + (xaiStats.active || 0) + (attackStats.active || 0) + (retrainStats.active || 0),
-      completed: (featureStats.completed || 0) + (trainingStats.completed || 0) + (predictionStats.completed || 0) + (ruleBasedStats.completed || 0) + (xaiStats.completed || 0) + (attackStats.completed || 0) + (retrainStats.completed || 0),
-      failed: (featureStats.failed || 0) + (trainingStats.failed || 0) + (predictionStats.failed || 0) + (ruleBasedStats.failed || 0) + (xaiStats.failed || 0) + (attackStats.failed || 0) + (retrainStats.failed || 0)
+      waiting: (featureStats.waiting || 0) + (predictionStats.waiting || 0) + (ruleBasedStats.waiting || 0) + (xaiStats.waiting || 0) + (attackStats.waiting || 0) + (retrainStats.waiting || 0),
+      active: (featureStats.active || 0) + (predictionStats.active || 0) + (ruleBasedStats.active || 0) + (xaiStats.active || 0) + (attackStats.active || 0) + (retrainStats.active || 0),
+      completed: (featureStats.completed || 0) + (predictionStats.completed || 0) + (ruleBasedStats.completed || 0) + (xaiStats.completed || 0) + (attackStats.completed || 0) + (retrainStats.completed || 0),
+      failed: (featureStats.failed || 0) + (predictionStats.failed || 0) + (ruleBasedStats.failed || 0) + (xaiStats.failed || 0) + (attackStats.failed || 0) + (retrainStats.failed || 0)
     }
   };
 };
@@ -465,7 +420,6 @@ const getQueueStats = async () => {
 const cancelJob = async (jobId, queueName) => {
   const queue = {
     'feature-extraction': featureQueue,
-    'model-training': trainingQueue,
     'prediction': predictionQueue,
     'rule-based-detection': ruleBasedQueue,
     'xai-explanations': xaiQueue,
@@ -495,8 +449,6 @@ const cleanupOldJobs = async (olderThanHours = 24) => {
   await Promise.all([
     featureQueue.clean(olderThanHours * 60 * 60 * 1000, 'completed'),
     featureQueue.clean(olderThanHours * 60 * 60 * 1000, 'failed'),
-    trainingQueue.clean(olderThanHours * 60 * 60 * 1000, 'completed'),
-    trainingQueue.clean(olderThanHours * 60 * 60 * 1000, 'failed'),
     predictionQueue.clean(olderThanHours * 60 * 60 * 1000, 'completed'),
     predictionQueue.clean(olderThanHours * 60 * 60 * 1000, 'failed'),
     ruleBasedQueue.clean(olderThanHours * 60 * 60 * 1000, 'completed'),
@@ -520,7 +472,6 @@ setInterval(() => {
 module.exports = {
   // Queues
   featureQueue,
-  trainingQueue,
   predictionQueue,
   ruleBasedQueue,
   xaiQueue,
@@ -529,7 +480,6 @@ module.exports = {
   
   // Queue operations
   queueFeatureExtraction,
-  queueModelTraining,
   queuePrediction,
   queueRuleBasedDetection,
   queueXAI,
