@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const fs = require('fs');
 const path = require('path');
-const { REPORT_PATH, PCAP_PATH } = require('../constants');
+const { REPORT_PATH } = require('../constants');
 const { startMMTOffline, startMMTOnline, stopMMT, getMMTStatus } = require('../mmt/mmt-connector');
 const { listFilesByTypeAsync } = require('../utils/file-utils');
 const { interfaceExist } = require('../utils/utils');
@@ -1086,20 +1086,6 @@ router.get('/data', async (req, res) => {
     console.error('[DPI] Error fetching data:', error);
     console.error('[DPI] Error stack:', error.stack);
     res.status(500).json({ error: error.message, stack: error.stack });
-  }
-});
-
-// GET /api/dpi/pcaps - List available PCAP files
-router.get('/pcaps', (req, res) => {
-  try {
-    const pcapFiles = listFilesByTypeAsync(PCAP_PATH, '.pcap') || [];
-    const pcapngFiles = listFilesByTypeAsync(PCAP_PATH, '.pcapng') || [];
-    const allFiles = [...pcapFiles, ...pcapngFiles];
-    
-    res.json({ pcaps: allFiles });
-  } catch (error) {
-    console.error('[DPI] Error listing PCAP files:', error);
-    res.status(500).json({ error: error.message });
   }
 });
 

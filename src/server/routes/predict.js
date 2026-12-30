@@ -2,7 +2,6 @@ const express = require('express');
 const {
   getPredictingStatus,
   startPredicting,
-  stopOnlinePrediction,
 } = require('../deep-learning/deep-learning-connector');
 const { listNetworkInterfaces } = require('../utils/utils');
 const { queuePrediction, getJobStatus } = require('../queue/job-queue');
@@ -10,14 +9,6 @@ const { v4: uuidv4 } = require('uuid');
 
 const router = express.Router();
 
-router.get('/stop', (req, res) => {
-  stopOnlinePrediction((predictingStatus) => {
-    res.send({
-      predictingStatus,
-    });
-  });
-
-});
 /**
  * Use a selectedModel (modelId) to classify an input traffic
  * The input traffic can be from a pcap file, a dataset or a network interface

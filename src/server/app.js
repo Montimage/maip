@@ -41,7 +41,6 @@ const SERVER_PORT = (process.env.SERVER_PORT && parseInt(process.env.SERVER_PORT
 const mmtRouter = require('./routes/mmt');
 const pcapRouter = require('./routes/pcap');
 const reportRouter = require('./routes/report');
-const logRouter = require('./routes/log');
 const modelRouter = require('./routes/model');
 const buildRouter = require('./routes/build');
 const retrainRouter = require('./routes/retrain');
@@ -167,7 +166,6 @@ app.use('/api', rejectUnsafePaths);
 app.use('/api/mmt', mmtRouter);
 app.use('/api/pcaps', pcapRouter);
 app.use('/api/reports', reportRouter);
-app.use('/api/logs', logRouter);
 app.use('/api/models', modelRouter);
 app.use('/api/build', buildRouter);
 app.use('/api/retrain', retrainRouter);

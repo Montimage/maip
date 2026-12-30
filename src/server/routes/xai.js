@@ -14,7 +14,6 @@ const {
   runLIMEForFlowQueued,
 } = require('../deep-learning/xai-connector');
 const {
-  listFiles,
   isFileExist,
 } = require('../utils/file-utils');
 
@@ -171,20 +170,6 @@ router.post('/lime', async (req, res) => {
       error: error.message
     });
   }
-});
-
-/**
- * Get a list of explanations of a specific model
- */
-router.get('/explanations/:modelId', (req, res, next) => {
-  const { modelId } = req.params;
-  const xaiFilePath = `${XAI_PATH}${modelId.replace('.h5', '')}`;
-
-  listFiles(xaiFilePath, '.json', (files) => {
-    res.send({
-      explanations: files,
-    });
-  });
 });
 
 /**

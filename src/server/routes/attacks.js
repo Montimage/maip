@@ -6,20 +6,19 @@ const { promisify } = require('util');
 const readdirAsync = promisify(fs.readdir);
 const {
   getAttacksStatus,
-  performCTGAN,
   performPoisoningCTGAN,
   performPoisoningRSL,
   performPoisoningTLF,
 } = require('../deep-learning/attacks-connector');
 const {
-  ATTACKS_PATH
+  ATTACKS_PATH,
 } = require('../constants');
 const {
   isFileExist,
   listFiles,
 } = require('../utils/file-utils');
 const {
-  replaceDelimiterInCsv
+  replaceDelimiterInCsv,
 } = require('../utils/utils');
 
 router.get('/', (_, res) => {
@@ -65,47 +64,6 @@ router.delete('/:modelId/datasets', async (req, res, next) => {
     console.error(err);
     res.status(500).send('Server Error');
   }
-});
-
-router.post('/ctgan', (req, res) => {
-  const {
-    ctganConfig,
-  } = req.body;
-  if (!ctganConfig) {
-    res.status(401).send({
-      error: 'Missing CTGAN configuration. Please read the docs',
-    });
-  } else {
-    const attacksStatus = getAttacksStatus();
-    if (attacksStatus.isRunning) {
-      res.status(401).send({
-        error: 'An attack injection process is running. Only one process is allowed at the time. Please try again later',
-      });
-    } else {
-      performCTGAN(ctganConfig, (attacksStatus) => {
-        if (attacksStatus.error) {
-          res.status(401).send({
-            error: attacksStatus.error,
-          });
-        } else {
-          console.log(attacksStatus);
-          res.send(attacksStatus);
-        }
-      });
-    }
-  }
-});
-
-router.get('/ctgan/:modelId/download', (req, res, next) => {
-  const { modelId } = req.params;
-  const ctganFilePath = `${ATTACKS_PATH}${modelId.replace('.h5', '')}/ctgan_samples.csv`;
-  isFileExist(ctganFilePath, (ret) => {
-    if (!ret) {
-      res.status(401).send(`The CTGAN dataset ${ctganFilePath} does not exist`);
-    } else {
-      res.sendFile(ctganFilePath);
-    }
-  });
 });
 
 router.post('/poisoning/ctgan', async (req, res) => {
@@ -195,6 +153,5 @@ router.get('/poisoning/:typeAttack/:modelId/view', (req, res, next) => {
     res.status(500).send(`Error processing dataset: ${error.message}`);
   }
 });
-
 
 module.exports = router;
