@@ -42,9 +42,7 @@ router.post('/shap/flow', async (req, res) => {
       return res.status(401).send({ error: 'Missing SHAP flow configuration. Please read the docs' });
     }
     
-    // Queue-based approach controlled by USE_QUEUE_BY_DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[XAI] Using queue-based processing for SHAP flow');
@@ -74,9 +72,7 @@ router.post('/shap', async (req, res) => {
       });
     }
     
-    // Queue-based approach controlled by USE_QUEUE_BY_DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[XAI] Using queue-based processing for SHAP');
@@ -123,9 +119,7 @@ router.post('/lime/flow', async (req, res) => {
       return res.status(401).send({ error: 'Missing LIME flow configuration. Please read the docs' });
     }
     
-    // Queue-based approach controlled by USE_QUEUE_BY_DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[XAI] Using queue-based processing for LIME flow');
@@ -155,9 +149,7 @@ router.post('/lime', async (req, res) => {
       });
     }
     
-    // Queue-based approach controlled by USE_QUEUE_BY_DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[XAI] Using queue-based processing for LIME');

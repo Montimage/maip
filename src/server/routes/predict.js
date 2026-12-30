@@ -99,9 +99,8 @@ router.post('/offline', async (req, res) => {
     }
     
     // Queue-based approach is ENABLED BY DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
     // The blocking direct mode shares one global predictor, so only admins may choose it
-    let shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    let shouldUseQueue = useQueue !== undefined ? useQueue : true;
     if (!req.isAdmin) shouldUseQueue = true;
     
     if (shouldUseQueue) {

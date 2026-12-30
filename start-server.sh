@@ -10,7 +10,7 @@ SETCAP="setcap"
 [ "$(id -u)" -ne 0 ] && SETCAP="sudo -n setcap"
 for bin in /opt/mmt/security/bin/mmt_security /opt/mmt/probe/bin/probe "$(command -v tcpdump || true)"; do
     if [ -n "$bin" ] && [ -f "$bin" ]; then
-        $SETCAP cap_net_raw,cap_net_admin+eip "$bin" 2>/dev/null || echo "Could not set capabilities on $bin (live capture may need USE_SUDO=true)"
+        $SETCAP cap_net_raw,cap_net_admin+eip "$bin" 2>/dev/null || echo "Could not set capabilities on $bin: live capture will not work"
     fi
 done
 

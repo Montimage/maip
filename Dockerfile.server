@@ -39,7 +39,6 @@ RUN dpkg -i /tmp/mmt-packages/mmt-dpi*.deb /tmp/mmt-packages/mmt-security*.deb /
 COPY . .
 
 ENV DOCKER_ENV=true \
-    USE_SUDO=false \
     NODE_ENV=production
 
 EXPOSE 31057

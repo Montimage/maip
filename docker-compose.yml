@@ -32,9 +32,6 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       NODE_OPTIONS: --max-old-space-size=4096
-    # Lets OLLAMA_URL=http://host.docker.internal:11434 reach an Ollama running on the host
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     cap_add:
       - NET_ADMIN
       - NET_RAW
@@ -62,8 +59,7 @@ services:
         REACT_APP_CLERK_PUBLISHABLE_KEY: ${REACT_APP_CLERK_PUBLISHABLE_KEY:-}
         REACT_APP_ADMIN_EMAILS: ${REACT_APP_ADMIN_EMAILS:-}
         REACT_APP_ADMIN_USER_IDS: ${REACT_APP_ADMIN_USER_IDS:-}
-        REACT_APP_ADMIN_ORG_ID: ${REACT_APP_ADMIN_ORG_ID:-}
-        REACT_APP_MAX_PCAP_SIZE_MB: ${REACT_APP_MAX_PCAP_SIZE_MB:-50}
+        REACT_APP_MAX_PCAP_SIZE_MB: ${MAX_PCAP_SIZE_MB:-50}
     # Port 3000 exposed to host for direct access (Caddy optional)
     ports:
       - "3000:3000"  # Keep accessible for direct frontend access

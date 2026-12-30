@@ -5,7 +5,7 @@ import { Navigate } from 'react-router-dom';
 const { Content } = Layout;
 
 // Check if Clerk is configured at module level
-const HAS_CLERK_KEY = !!(process.env.REACT_APP_CLERK_PUBLISHABLE_KEY || process.env.VITE_CLERK_PUBLISHABLE_KEY);
+const HAS_CLERK_KEY = !!(process.env.REACT_APP_CLERK_PUBLISHABLE_KEY);
 
 // Conditionally import Clerk components
 let SignIn;

@@ -3,11 +3,6 @@
  */
 const { execFile } = require('child_process');
 
-const useSudo = () => process.env.USE_SUDO === 'true';
-
-/** Returns [command, args] prefixed with non-interactive sudo when enabled. */
-const privileged = (bin, args = [], sudo = useSudo()) => (sudo ? ['sudo', ['-n', bin, ...args]] : [bin, args]);
-
 /** Human-readable form of a command, for logs only. */
 const formatCommand = (cmd, args) => [cmd, ...args].join(' ');
 
@@ -41,8 +36,6 @@ const parseIntInRange = (value, min, max) => {
 };
 
 module.exports = {
-  useSudo,
-  privileged,
   formatCommand,
   runFile,
   isValidIface,

@@ -3,7 +3,7 @@
  *
  * Items without a recorded owner (e.g. the demo reports shipped in the repo) are visible
  * to everyone. Items created by a user are visible to that user and to admins.
- * With AUTH_MODE=none every request is the same "anonymous" admin, so nothing changes.
+ * Without Clerk keys every request is the same "anonymous" admin, so nothing changes.
  */
 const fs = require('fs');
 const path = require('path');

@@ -7,14 +7,10 @@ const swaggerUi = require('swagger-ui-express');
 const swaggerDocument = require('./swagger/swagger.json');
 const dotenv = require('dotenv');
 const cors = require('cors');
-const { URL } = require('url');
 
 // Load environment variables from .env (if present)
 dotenv.config();
-// Public URL of the API, used to allow the site's origin in CORS
-const API_URL_STR = process.env.REACT_APP_API_URL;
-
-const SERVER_HOST = process.env.SERVER_HOST || '0.0.0.0';
+const SERVER_HOST = '0.0.0.0';
 const SERVER_PORT = parseInt(process.env.SERVER_PORT, 10) || 31057;
 
 const mmtRouter = require('./routes/mmt');
@@ -46,57 +42,23 @@ const { rejectUnsafePaths } = require('./utils/safePath');
 const { authenticate } = require('./middleware/userAuth');
 const { accessPolicy } = require('./middleware/accessPolicy');
 const { apiLimiter, jobLimiter } = require('./middleware/rateLimits');
+const { allowedOrigins } = require('./utils/origins');
 
 // Trust X-Forwarded-For only from proxies on private networks (Docker, nginx/Caddy on
 // the same host), so clients cannot fake their IP for rate limiting
-app.set('trust proxy', process.env.TRUST_PROXY || 'loopback, linklocal, uniquelocal');
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 app.disable('x-powered-by');
 app.use(compression()); //Compress all routes
 app.use(helmet());
 app.set("port", SERVER_PORT);
 app.use(logger('dev'));
 // Request bodies are small JSON configs; pcaps go through fileUpload below
-const BODY_LIMIT = process.env.JSON_BODY_LIMIT || '10mb';
+const BODY_LIMIT = '10mb';
 app.use(express.json({ limit: BODY_LIMIT }));
 app.use(express.urlencoded({ extended: true, limit: BODY_LIMIT }));
 app.use(cookieParser());
 // Set up CORS
-// Build allowed origins from environment variables
-const allowedOrigins = [
-  'http://localhost:3000',
-  'https://localhost:3000',
-  'http://0.0.0.0:3000',
-];
-
-// Add custom origins from environment variable (comma-separated)
-if (process.env.CORS_ALLOWED_ORIGINS) {
-  const customOrigins = process.env.CORS_ALLOWED_ORIGINS.split(',').map(o => o.trim());
-  allowedOrigins.push(...customOrigins);
-}
-
-// Automatically derive origins from REACT_APP_API_URL if present
-if (API_URL_STR) {
-  try {
-    const parsed = new URL(API_URL_STR);
-    const baseOrigin = `${parsed.protocol}//${parsed.hostname}`;
-    
-    // Add the base domain with common ports
-    allowedOrigins.push(baseOrigin);
-    allowedOrigins.push(`http://${parsed.hostname}:3000`);
-    allowedOrigins.push(`https://${parsed.hostname}:3000`);
-    
-    // If there's a port in the URL, add that too
-    if (parsed.port) {
-      allowedOrigins.push(`${parsed.protocol}//${parsed.hostname}:${parsed.port}`);
-    }
-  } catch (e) {
-    console.warn(`[CORS] Failed to derive origins from REACT_APP_API_URL: ${e.message}`);
-  }
-}
-
-// Remove duplicates
-const uniqueOrigins = [...new Set(allowedOrigins)];
-
+const uniqueOrigins = allowedOrigins();
 console.log('[CORS] Allowed origins:', uniqueOrigins);
 
 // Configure CORS with allowed origins
@@ -124,7 +86,7 @@ app.use('/api', authenticate);
 app.use('/api', apiLimiter, jobLimiter);
 app.use('/api', accessPolicy);
 // Parse uploads only after the caller is allowed to make the request
-// Stop oversized uploads while streaming instead of buffering them (MAX_PCAP_SIZE, default 50 MB)
+// Stop oversized uploads while streaming instead of buffering them (MAX_PCAP_SIZE_MB, default 50 MB)
 const { MAX_FILE_SIZE } = require('./utils/fileSecurityValidator');
 app.use(fileUpload({
   limits: { fileSize: MAX_FILE_SIZE },

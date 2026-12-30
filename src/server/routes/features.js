@@ -44,9 +44,7 @@ router.post('/extract', async (req, res) => {
     }
 
     // Queue-based approach is ENABLED BY DEFAULT for better performance with 30+ users
-    // Can be disabled via: USE_QUEUE_BY_DEFAULT=false in .env or useQueue:false in request
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false'; // Default: true
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[Features] Using queue-based processing for:', pcapFile);

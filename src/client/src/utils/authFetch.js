@@ -48,7 +48,7 @@ function isApiRequest(input) {
 
 /**
  * Patch window.fetch once. With authEnabled=false (no Clerk key) requests go out without
- * a token, which matches a server running with AUTH_MODE=none.
+ * a token, which matches a server running without Clerk keys.
  */
 export function installAuthFetch({ authEnabled }) {
   if (window.__maipAuthFetch) return;

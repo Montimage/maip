@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { PCAP_PATH } = require('../constants');
 
-const { privileged, formatCommand, isValidIface, parseIntInRange } = require('../utils/safeExec');
+const { formatCommand, isValidIface, parseIntInRange } = require('../utils/safeExec');
 
 let captureState = {
   pid: null,
@@ -125,7 +125,7 @@ router.post('/start', (req, res) => {
   // Build tcpdump command (no shell)
   const tcpdumpArgs = ['-i', iface, '-nn', '-G', String(win), '-w', outPattern, '-U'];
   if (bpf) tcpdumpArgs.push(bpf);
-  const [runCmd, runArgs] = privileged('tcpdump', tcpdumpArgs);
+  const [runCmd, runArgs] = ['tcpdump', tcpdumpArgs];
   const tcpdumpCmd = formatCommand(runCmd, runArgs);
 
   console.log('[ONLINE] Executing:', tcpdumpCmd);
@@ -166,10 +166,10 @@ router.post('/start', (req, res) => {
           if (!isRunning()) return;
           console.log('[ONLINE] Auto-stopping tcpdump after totalDurationSec...');
           // use sudo pkill instead of process.kill to avoid EPERM
-          execFile(...privileged('pkill', ['-SIGINT', '-P', String(child.pid)]), (err) => {
+          execFile('pkill', ['-SIGINT', '-P', String(child.pid)], (err) => {
               if (err) {
                   console.warn('[ONLINE] pkill -P failed, trying pkill -f fallback');
-                  execFile(...privileged('pkill', ['-SIGINT', '-f', sessionDir]), () => {});
+                  execFile('pkill', ['-SIGINT', '-f', sessionDir], () => {});
               }
           });
       }, Number(totalDurationSec) * 1000);
@@ -204,7 +204,7 @@ router.post('/stop', (req, res) => {
       const sessionDir = captureState.sessionDir;
       const { execFileSync } = require('child_process');
       try {
-        execFileSync(...privileged('pkill', ['-f', sessionDir]));
+        execFileSync('pkill', ['-f', sessionDir]);
       } catch (e) { /* no matching process */ }
       console.log('[ONLINE] Fallback pkill executed');
     } catch (err) {

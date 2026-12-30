@@ -16,7 +16,6 @@ const {
 } = require('../utils/utils');
 const os = require('os');
 const { resolvePcapPath } = require('../utils/pcapResolver');
-const { privileged } = require('../utils/safeExec');
 const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConverter');
 
 /**
@@ -116,7 +115,7 @@ const startMMTOnline = (netInf, callback) => {
     isOnlineMode: true,
     startedAt: Date.now(),
   };
-  spawnCommand(...privileged('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-i', netInf, '-X', 'input.mode=ONLINE', '-X', `file-output.output-dir=${outputDir}`, '-X', 'file-output.sample-file=true']), logFilePath, () => {
+  spawnCommand('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-i', netInf, '-X', 'input.mode=ONLINE', '-X', `file-output.output-dir=${outputDir}`, '-X', 'file-output.sample-file=true'], logFilePath, () => {
     mmtStatus.isRunning = false;
   }, { suppressOutput: true });  // Suppress verbose mmt-probe output
   return callback(mmtStatus);
@@ -129,7 +128,7 @@ const stopMMT = (callback) => {
   logInfo(mmtStatus);
   if (mmtStatus.isRunning) {
     const logFilePath = `${LOG_PATH + mmtStatus.sessionId}.log`;
-    return spawnCommand(...privileged('pkill', ['-x', 'mmt-probe']), logFilePath, () => {
+    return spawnCommand('pkill', ['-x', 'mmt-probe'], logFilePath, () => {
       mmtStatus.isRunning = false;
       return callback(mmtStatus);
     }, { suppressOutput: true });  // Suppress verbose pkill output

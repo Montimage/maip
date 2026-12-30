@@ -1,5 +1,5 @@
 // Check if Clerk is configured
-const PUBLISHABLE_KEY = process.env.REACT_APP_CLERK_PUBLISHABLE_KEY || process.env.VITE_CLERK_PUBLISHABLE_KEY;
+const PUBLISHABLE_KEY = process.env.REACT_APP_CLERK_PUBLISHABLE_KEY;
 const hasClerkKey = !!PUBLISHABLE_KEY;
 
 // Conditionally import Clerk hooks
@@ -18,9 +18,8 @@ if (hasClerkKey) {
  * Hook when Clerk is enabled
  */
 const useClerkUserRole = () => {
-  const { isLoaded, isSignedIn, userId, orgRole, orgId } = useAuth();
+  const { isLoaded, isSignedIn, userId } = useAuth();
   const { user } = useUser();
-  const viteEnv = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : {};
 
   if (!isLoaded) {
     return {
@@ -46,18 +45,11 @@ const useClerkUserRole = () => {
     };
   }
 
-  // ADMIN DETERMINATION
-  const rawAdminEmails = (
-    viteEnv.VITE_ADMIN_EMAILS || process.env.VITE_ADMIN_EMAILS || process.env.REACT_APP_ADMIN_EMAILS || ''
-  ).split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-
-  const rawAdminUserIds = (
-    viteEnv.VITE_ADMIN_USER_IDS || process.env.VITE_ADMIN_USER_IDS || process.env.REACT_APP_ADMIN_USER_IDS || ''
-  ).split(',').map((e) => e.trim()).filter(Boolean);
-
-  const adminOrgId = (
-    viteEnv.VITE_ADMIN_ORG_ID || process.env.VITE_ADMIN_ORG_ID || process.env.REACT_APP_ADMIN_ORG_ID || ''
-  ).trim();
+  // Same lists as the server (the server makes the real access decisions)
+  const rawAdminEmails = (process.env.REACT_APP_ADMIN_EMAILS || '')
+    .split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const rawAdminUserIds = (process.env.REACT_APP_ADMIN_USER_IDS || '')
+    .split(',').map((e) => e.trim()).filter(Boolean);
 
   const userEmail = (user?.primaryEmailAddress?.emailAddress || user?.emailAddresses?.[0]?.emailAddress || '')?.toLowerCase();
   const allUserEmails = Array.isArray(user?.emailAddresses)
@@ -66,8 +58,7 @@ const useClerkUserRole = () => {
 
   const isAdminByEmail = allUserEmails.some((em) => rawAdminEmails.includes(em));
   const isAdminById = !!(userId && rawAdminUserIds.includes(userId));
-  const isAdminByOrg = !!(adminOrgId && orgId === adminOrgId && (orgRole === 'org:admin' || orgRole === 'admin'));
-  const isAdmin = isAdminByEmail || isAdminById || isAdminByOrg;
+  const isAdmin = isAdminByEmail || isAdminById;
 
   return {
     isLoaded: true,
@@ -77,8 +68,6 @@ const useClerkUserRole = () => {
     canPerformOfflineActions: true,
     userId,
     userEmail: user?.primaryEmailAddress?.emailAddress,
-    orgRole,
-    orgId,
     user,
   };
 };
@@ -95,8 +84,6 @@ const useNoAuthUserRole = () => {
     canPerformOfflineActions: true,
     userId: 'anonymous', // Provide a dummy user ID
     userEmail: 'anonymous@localhost',
-    orgRole: 'admin',
-    orgId: null,
     user: {
       // Minimal user object for compatibility
       id: 'anonymous',

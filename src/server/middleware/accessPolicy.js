@@ -28,8 +28,12 @@ const ADMIN = [
   ['GET', /^\/(predict|dpi)\/interfaces$/],
   // Legacy prediction endpoint with one global predictor (the UI uses /predict/offline)
   ['POST', /^\/predict\/?$/],
+  // Custom mmt-security rules
+  ['POST', /^\/security\/rule-based\/rules\/?$/],
+  ['PUT', /^\/security\/rule-based\/rules\/[^/]+$/],
+  ['DELETE', /^\/security\/rule-based\/rules\/[^/]+$/],
   // AI assistant (spends OpenAI credits) and operations
-  ['POST', /^\/assistant\/(explain\/|tokens\/reset$)/],
+  ['POST', /^\/assistant\/explain\//],
   ['GET', /^\/queue\/(stats|health)$/],
 ];
 

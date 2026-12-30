@@ -3,11 +3,11 @@ MAIP enables security operators to protect network infrastructures using rule-ba
 
 ## Features
 - **Rule-based detection** with [mmt-security](https://github.com/Montimage/mmt-security) 1.2.19, offline (pcap) or online (live interface). The 106 rule XMLs in `src/server/mmt-rules/xml` are compiled at server startup. Alerts are grouped by signature (rule, category, source, destination) with counts and targets.
-- **Security rules management**: browse rules and their XML, select which rules run. Admins can add, edit and remove custom rules when `ENABLE_RULE_EDITING=true`.
+- **Security rules management**: browse rules and their XML, select which rules run. Admins can add, edit and remove custom rules.
 - **Deep packet inspection** and **network topology** views from [mmt-probe](https://github.com/Montimage/mmt-probe) / mmt-dpi.
 - **ML anomaly detection**: feature extraction, model building, prediction and retraining (TensorFlow SAE-CNN).
 - **XAI** (SHAP, LIME), **adversarial attacks**, and **accountability / resilience metrics** for the models.
-- **AI assistant** (OpenAI or Ollama) to explain flows and XAI results.
+- **AI assistant** (OpenAI, admins only) to explain flows and XAI results.
 - Long-running jobs run in Bull queues backed by Redis. Linux cooked (SLL) captures are converted to Ethernet automatically.
 
 ## Installation

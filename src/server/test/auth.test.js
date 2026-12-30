@@ -1,4 +1,4 @@
-// Access control: verified Clerk tokens, roles and the access policy. Run: node --test src/server/test
+// Access control: verified Clerk tokens, roles and the access policy. Run: npm test
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
@@ -6,15 +6,34 @@ const crypto = require('crypto');
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const { privateKey: otherKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 
-// Configure before loading the middleware (mode is read at load time)
-process.env.AUTH_MODE = 'clerk';
-process.env.CLERK_JWT_KEY = publicKey.export({ type: 'spki', format: 'pem' });
-process.env.ADMIN_USER_IDS = 'user_admin';
-process.env.ADMIN_ORG_ID = 'org_admins';
+// Configure before loading the middleware (read at load time)
+process.env.CLERK_SECRET_KEY = 'sk_test_local';
+process.env.REACT_APP_ADMIN_USER_IDS = 'user_admin';
+process.env.REACT_APP_API_URL = 'https://maip.example.org';
 process.env.OWNERSHIP_FILE = require('path').join(require('os').tmpdir(), `maip-ownership-test-${process.pid}.json`);
-delete process.env.CLERK_SECRET_KEY;
-delete process.env.ADMIN_EMAILS;
 delete process.env.REACT_APP_ADMIN_EMAILS;
+
+// Offline stand-in for @clerk/backend: checks signature, expiry and azp like Clerk does,
+// using a local key instead of Clerk's published keys
+let lastVerifyOptions = null;
+const clerkPath = require.resolve('@clerk/backend');
+require.cache[clerkPath] = {
+  id: clerkPath, filename: clerkPath, loaded: true,
+  exports: {
+    verifyToken: async (token, options) => {
+      lastVerifyOptions = options;
+      const [head, body, sig] = String(token).split('.');
+      if (!sig) throw new Error('Invalid JWT form');
+      if (!crypto.verify('RSA-SHA256', Buffer.from(`${head}.${body}`), publicKey, Buffer.from(sig, 'base64url'))) {
+        throw new Error('JWT signature is invalid');
+      }
+      const payload = JSON.parse(Buffer.from(body, 'base64url'));
+      if (payload.exp < Date.now() / 1000) throw new Error('JWT is expired');
+      if (payload.azp && !(options.authorizedParties || []).includes(payload.azp)) throw new Error('Invalid azp');
+      return payload;
+    },
+  },
+};
 
 const express = require('express');
 const { authenticate } = require('../middleware/userAuth');
@@ -22,10 +41,9 @@ const { accessPolicy } = require('../middleware/accessPolicy');
 const { setOwner, canAccess, filterAccessible, ownsSession, publicJobStatus } = require('../utils/ownership');
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-function sign(sub, { expIn = 300, org, key = privateKey } = {}) {
+function sign(sub, { expIn = 300, azp = 'https://maip.example.org', key = privateKey } = {}) {
   const now = Math.floor(Date.now() / 1000);
-  const payload = { sub, iat: now - 5, nbf: now - 5, exp: now + expIn, sid: 'sess_test', v: 2 };
-  if (org) payload.o = org;
+  const payload = { sub, azp, iat: now - 5, nbf: now - 5, exp: now + expIn, sid: 'sess_test', v: 2 };
   const head = b64({ alg: 'RS256', typ: 'JWT', kid: 'ins_test', cat: 'cl_B7d4PD111AAA' });
   const body = b64(payload);
   const sig = crypto.sign('RSA-SHA256', Buffer.from(`${head}.${body}`), key).toString('base64url');
@@ -85,19 +103,22 @@ test('signed-in users run offline analyses but not admin endpoints', async () =>
   }
 });
 
-test('admins by user id or org role', async () => {
-  for (const t of [sign('user_admin'), sign('user_x', { org: { id: 'org_admins', rol: 'admin' } })]) {
-    const r = await call('POST', '/api/build', t);
-    assert.deepStrictEqual([r.status, r.body.isAdmin], [200, true]);
-  }
-  const member = sign('user_y', { org: { id: 'org_admins', rol: 'member' } });
-  assert.strictEqual((await call('POST', '/api/build', member)).status, 403);
+test('admins are listed by user id', async () => {
+  const r = await call('POST', '/api/build', sign('user_admin'));
+  assert.deepStrictEqual([r.status, r.body.isAdmin], [200, true]);
+  assert.strictEqual((await call('POST', '/api/build', sign('user_y'))).status, 403);
 });
 
 test('expired, forged and malformed tokens are rejected', async () => {
   assert.strictEqual((await call('GET', '/api/models', sign('user_admin', { expIn: -60 }))).status, 401);
   assert.strictEqual((await call('GET', '/api/models', sign('user_admin', { key: otherKey }))).status, 401);
   assert.strictEqual((await call('GET', '/api/models', 'not.a.token')).status, 401);
+});
+
+test('tokens issued for another site are rejected', async () => {
+  assert.strictEqual((await call('GET', '/api/models', sign('user_admin', { azp: 'https://evil.example' }))).status, 401);
+  assert.ok(lastVerifyOptions.authorizedParties.includes('https://maip.example.org'));
+  assert.strictEqual(lastVerifyOptions.secretKey, 'sk_test_local');
 });
 
 test('users only see their own reports, predictions and jobs', () => {
