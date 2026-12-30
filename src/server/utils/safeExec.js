@@ -30,7 +30,7 @@ const normalizeExcludeRules = (value) => {
   if (value === undefined || value === null || value === '') return '';
   const s = (Array.isArray(value) ? value.join(',') : String(value)).replace(/\s+/g, '');
   if (!s) return '';
-  return /^[0-9,]{1,256}$/.test(s) ? s : null;
+  return /^[0-9,]{1,2048}$/.test(s) ? s : null;
 };
 
 /** Integer in [min, max], `undefined` when empty, or null when invalid. */

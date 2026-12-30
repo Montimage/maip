@@ -467,7 +467,8 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
     let stdout;
     let stderr;
     try {
-      ({ stdout, stderr } = await runFile(bin, args));
+      // cwd: mmt_security loads ./rules compiled from mmt-rules/xml
+      ({ stdout, stderr } = await runFile(bin, args, { cwd: require('../utils/ruleManager').WORKSPACE }));
     } finally {
       cleanupConvertedPcap(pcap);
     }

@@ -7,7 +7,11 @@ const path = require('path');
 const { USE_SUDO } = process.env;
 
 const { PCAP_PATH } = require('../constants');
-const { identifyUser } = require('../middleware/userAuth');
+const { identifyUser, requireAdmin } = require('../middleware/userAuth');
+const ruleManager = require('../utils/ruleManager');
+
+// Compile rule XMLs in the background at startup
+ruleManager.bootstrap().catch((e) => console.error('[ruleManager] bootstrap error:', e.message));
 const { resolvePcapPath } = require('../utils/pcapResolver');
 const { resolveInside } = require('../utils/safePath');
 const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConverter');
@@ -293,6 +297,70 @@ router.get('/rule-based/alerts', async (req, res) => {
   }
 });
 
+// ------------------------------
+// Rule catalog and management
+// ------------------------------
+
+// Rule editing is off unless ENABLE_RULE_EDITING=true (and the caller is an admin)
+function requireRuleEditing(req, res, next) {
+  if (!ruleManager.isEditingEnabled()) return res.status(403).send('Rule editing is disabled on this server');
+  return requireAdmin(req, res, next);
+}
+
+// List available rules (catalog for the selection table)
+router.get('/rule-based/rules', async (req, res) => {
+  try {
+    const refresh = req.query.refresh === 'true';
+    res.json({ ok: true, editingEnabled: ruleManager.isEditingEnabled(), rules: await ruleManager.listRules({ refresh }) });
+  } catch (e) {
+    res.status(500).send(e.message || 'Failed to list rules');
+  }
+});
+
+// Raw XML source of a single rule
+router.get('/rule-based/rules/:id/xml', (req, res) => {
+  const xml = ruleManager.getRuleXml(req.params.id);
+  if (!xml) return res.status(404).send('No XML source for this rule');
+  res.type('application/xml').send(xml);
+});
+
+// Add a user rule: { filename, xml }. Compiled before it is accepted.
+router.post('/rule-based/rules', requireRuleEditing, async (req, res) => {
+  try {
+    const { filename, xml } = req.body || {};
+    if (!filename || !xml) return res.status(400).send('Missing filename or xml');
+    const r = await ruleManager.addRule(filename, xml);
+    if (!r.ok) return res.status(400).send(r.error);
+    res.json({ ok: true, id: r.id, rules: await ruleManager.listRules({ refresh: true }) });
+  } catch (e) {
+    res.status(500).send(e.message || 'Failed to add rule');
+  }
+});
+
+// Edit a user-added rule's XML. Predefined rules are protected.
+router.put('/rule-based/rules/:id', requireRuleEditing, async (req, res) => {
+  try {
+    const { xml } = req.body || {};
+    if (!xml) return res.status(400).send('Missing xml');
+    const r = await ruleManager.updateRule(req.params.id, xml);
+    if (!r.ok) return res.status(400).send(r.error);
+    res.json({ ok: true, id: r.id, rules: await ruleManager.listRules({ refresh: true }) });
+  } catch (e) {
+    res.status(500).send(e.message || 'Failed to update rule');
+  }
+});
+
+// Remove a user-added rule. Predefined rules are protected.
+router.delete('/rule-based/rules/:id', requireRuleEditing, async (req, res) => {
+  try {
+    const r = await ruleManager.deleteRule(req.params.id);
+    if (!r.ok) return res.status(400).send(r.error);
+    res.json({ ok: true, rules: await ruleManager.listRules({ refresh: true }) });
+  } catch (e) {
+    res.status(500).send(e.message || 'Failed to remove rule');
+  }
+});
+
 router.post('/rule-based/online/start', async (req, res) => {
   try {
     const { iface, intervalSec = 5, verbose = true } = req.body || {};
@@ -344,7 +412,7 @@ router.post('/rule-based/online/start', async (req, res) => {
     console.log('[SECURITY][rule-based][online] Executing:', cmd);
 
     // No shell: arguments are passed directly to the binary
-    const child = spawn(runCmd, runArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(runCmd, runArgs, { stdio: ['ignore', 'pipe', 'pipe'], cwd: ruleManager.WORKSPACE });
     const verdictMap = new Map();
     let combinedLog = '';
     const parseAndUpdate = (txt) => {
@@ -612,7 +680,7 @@ router.post('/rule-based/offline', async (req, res) => {
       cores,
     });
 
-    execFile(bin, args, { maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(bin, args, { cwd: ruleManager.WORKSPACE, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
       cleanupConvertedPcap(pcap);
       if (error) {
         console.error('mmt_security offline error:', stderr || error.message);

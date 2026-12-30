@@ -724,6 +724,55 @@ export const requestRuleAlerts = async (limit = 500, sessionId) => {
   return res.json(); // { ok, file, count, alerts }
 };
 
+// List the available mmt-security rules (catalog for the selection table)
+export const requestRuleList = async ({ refresh = false } = {}) => {
+  const url = `${SERVER_URL}/api/security/rule-based/rules${refresh ? '?refresh=true' : ''}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json(); // { ok, editingEnabled, rules: [{ id, type, description, events, hasXml, userAdded }] }
+};
+
+// Fetch the raw XML source of a single rule
+export const requestRuleXml = async (id) => {
+  const res = await fetch(`${SERVER_URL}/api/security/rule-based/rules/${encodeURIComponent(id)}/xml`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.text();
+};
+
+// Upload a new rule (admin). Server compiles/validates before accepting.
+export const requestRuleUpload = async ({ filename, xml, userRole } = {}) => {
+  const { fetchWithAuth } = require('../utils/fetchWithAuth');
+  const res = await fetchWithAuth(`${SERVER_URL}/api/security/rule-based/rules`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename, xml }),
+  }, userRole);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json(); // { ok, id, rules }
+};
+
+// Edit a user-added rule's XML (admin). Server recompiles and rolls back on failure.
+export const requestRuleUpdate = async ({ id, xml, userRole } = {}) => {
+  const { fetchWithAuth } = require('../utils/fetchWithAuth');
+  const res = await fetchWithAuth(`${SERVER_URL}/api/security/rule-based/rules/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ xml }),
+  }, userRole);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json(); // { ok, id, rules }
+};
+
+// Remove a user-added rule (admin). Predefined rules are protected server-side.
+export const requestRuleDelete = async ({ id, userRole } = {}) => {
+  const { fetchWithAuth } = require('../utils/fetchWithAuth');
+  const res = await fetchWithAuth(`${SERVER_URL}/api/security/rule-based/rules/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  }, userRole);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json(); // { ok, rules }
+};
+
 export const requestRuleOnlineStart = async ({ iface, intervalSec = 5, verbose = true, excludeRules, cores } = {}) => {
   const url = `${SERVER_URL}/api/security/rule-based/online/start`;
   const payload = { iface, intervalSec, verbose };
