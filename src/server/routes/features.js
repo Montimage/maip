@@ -1,4 +1,5 @@
 const express = require('express');
+const { setOwner, canAccess } = require('../utils/ownership');
 const fs = require('fs');
 const path = require('path');
 const router = express.Router();
@@ -57,7 +58,8 @@ router.post('/extract', async (req, res) => {
         sessionId,
         isMalicious: isMalicious !== undefined ? isMalicious : null,
         priority: 5,
-        userId: userId // Pass userId for path resolution
+        userId: userId, // Pass userId for path resolution
+        ownerId: userId,
       });
       
       const jobId = result.jobId;
@@ -117,6 +119,7 @@ router.post('/extract', async (req, res) => {
         return res.status(500).send('Failed to start MMT offline');
       }
       const startedSessionId = sessionId;
+      setOwner('report', `report-${startedSessionId}`, userId);
       const outputDir = path.join(REPORT_PATH, `report-${startedSessionId}`);
       const logFile = path.join(outputDir, `features_${startedSessionId}.log`);
       const intervalMs = 2000;
@@ -211,6 +214,9 @@ router.get('/retrieve/:reportId', async (req, res) => {
       return res.status(400).json({ error: 'Missing reportId parameter' });
     }
     
+    if (!canAccess(req, 'report', reportId)) {
+      return res.status(404).json({ error: `Report directory not found: ${reportId}` });
+    }
     const reportDir = path.join(REPORT_PATH, reportId);
     if (!fs.existsSync(reportDir)) {
       return res.status(404).json({ error: `Report directory not found: ${reportId}` });

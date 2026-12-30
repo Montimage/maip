@@ -1,4 +1,5 @@
 const express = require('express');
+const { setOwner, canAccess, ownsSession, publicJobStatus } = require('../utils/ownership');
 const {
   getPredictingStatus,
   startPredicting,
@@ -87,6 +88,9 @@ router.post('/offline', async (req, res) => {
   try {
     const { modelId, reportId, reportFileName, useQueue } = req.body || {};
     
+    if (reportId && !canAccess(req, 'report', reportId)) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
     if (!modelId || !reportId || !reportFileName) {
       return res.status(400).json({ 
         error: 'Missing required parameters',
@@ -96,7 +100,9 @@ router.post('/offline', async (req, res) => {
     
     // Queue-based approach is ENABLED BY DEFAULT
     const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    // The blocking direct mode shares one global predictor, so only admins may choose it
+    let shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    if (!req.isAdmin) shouldUseQueue = true;
     
     if (shouldUseQueue) {
       console.log('[Prediction] Using queue-based processing for model:', modelId);
@@ -105,7 +111,9 @@ router.post('/offline', async (req, res) => {
       const predictionId = `predict-${Date.now()}-${uuidv4().substring(0, 8)}`;
       
       // Queue the prediction job
+      setOwner('prediction', predictionId, req.userId);
       const jobInfo = await queuePrediction({
+        ownerId: req.userId,
         modelId,
         reportId,
         reportFileName,
@@ -171,7 +179,9 @@ router.get('/job/:jobId', async (req, res) => {
   try {
     const { jobId } = req.params;
     const status = await getJobStatus(jobId, 'prediction');
-    res.json(status);
+    if (!ownsSession(req, status.data)) return res.status(404).json({ error: 'Job not found' });
+    const publicStatus = publicJobStatus(req, status);
+    res.json(publicStatus);
   } catch (error) {
     res.status(500).json({
       error: 'Failed to get job status',

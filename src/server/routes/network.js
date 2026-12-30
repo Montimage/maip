@@ -1,4 +1,5 @@
 const express = require('express');
+const { canAccess } = require('../utils/ownership');
 const router = express.Router();
 const fs = require('fs');
 const path = require('path');
@@ -51,6 +52,8 @@ router.get('/analysis', async (req, res) => {
         const fullPath = path.join(REPORT_PATH, item);
         return fs.statSync(fullPath).isDirectory() && item.startsWith('report-');
       })
+      // Only the requester's own reports (and the shared demo ones)
+      .filter(item => canAccess(req, 'report', item))
       .sort((a, b) => {
         // Sort by modification time (newest first)
         const statA = fs.statSync(path.join(REPORT_PATH, a));

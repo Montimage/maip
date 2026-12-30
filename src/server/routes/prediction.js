@@ -1,5 +1,6 @@
 /* eslint-disable no-unused-vars */
 const express = require('express');
+const { canAccess, filterAccessible } = require('../utils/ownership');
 
 const router = express.Router();
 const {
@@ -14,6 +15,7 @@ const {
  */
 router.get('/:predictionId/attack', (req, res, next) => {
   const { predictionId } = req.params;
+  if (!canAccess(req, 'prediction', predictionId)) return res.status(404).send('Prediction not found');
   const predictionFilePath = `${PREDICTION_PATH}${predictionId}/attacks.csv`;
   isFileExist(predictionFilePath, (ret) => {
     if (!ret) {
@@ -29,6 +31,7 @@ router.get('/:predictionId/attack', (req, res, next) => {
  */
 router.get('/:predictionId', (req, res, next) => {
   const { predictionId } = req.params;
+  if (!canAccess(req, 'prediction', predictionId)) return res.status(404).send({ error: 'Prediction not found' });
   readTextFile(`${PREDICTION_PATH}${predictionId}/stats.csv`, (err, prediction) => {
     if (err) {
       res.status(401).send({ error: 'Something went wrong!' });
@@ -44,7 +47,7 @@ router.get('/:predictionId', (req, res, next) => {
 router.get('/', (req, res, next) => {
   listFiles(PREDICTION_PATH, '*', (files) => {
     res.send({
-      predictions: files,
+      predictions: filterAccessible(req, 'prediction', files),
     });
   });
 });

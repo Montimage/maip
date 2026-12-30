@@ -7,7 +7,8 @@ const fs = require('fs');
 const path = require('path');
 const { PCAP_PATH } = require('../constants');
 const { identifyUser } = require('../middleware/userAuth');
-const { resolveInside } = require('../utils/safePath');
+const { resolveInside, isSafeName } = require('../utils/safePath');
+const { setOwner, canAccess } = require('../utils/ownership');
 
 const router = express.Router();
 
@@ -28,6 +29,27 @@ router.post('/offline', (req, res) => {
     outputSessionId,
   } = req.body;
 
+  // outputSessionId names the report folder: it must be safe and not someone else's report
+  if (outputSessionId !== undefined && outputSessionId !== null) {
+    if (!isSafeName(String(outputSessionId))) {
+      return res.status(400).send({ error: 'Invalid outputSessionId' });
+    }
+    if (!canAccess(req, 'report', `report-${outputSessionId}`)) {
+      return res.status(403).send({ error: 'Report belongs to another user' });
+    }
+  }
+  // Record the requester as owner of the report this run creates
+  const done = (mmtStatus) => {
+    if (mmtStatus.error) return res.status(401).send({ error: mmtStatus.error });
+    if (mmtStatus.sessionId) setOwner('report', `report-${mmtStatus.sessionId}`, req.userId);
+    return res.send(mmtStatus);
+  };
+
+  // filePath (online capture slices) is admin-only: it can point anywhere under the pcap folder
+  if (filePath && !req.isAdmin) {
+    return res.status(403).send({ error: 'Admin access required for filePath' });
+  }
+
   // If filePath is provided (e.g., /tmp/ndr_xxx.pcap), copy it into PCAP_PATH and use its basename
   if (filePath && !fileName) {
     try {
@@ -41,29 +63,13 @@ router.post('/offline', (req, res) => {
       if (!fs.existsSync(dest)) {
         fs.copyFileSync(src, dest);
       }
-      return startMMTOffline(basename, (mmtStatus) => {
-        if (mmtStatus.error) {
-          res.status(401).send({ error: mmtStatus.error });
-        } else {
-          console.log(mmtStatus);
-          res.send(mmtStatus);
-        }
-      }, outputSessionId || null, false, req.userId || null);
+      return startMMTOffline(basename, done, outputSessionId || null, false, req.userId || null);
     } catch (e) {
       return res.status(401).send({ error: e.message || 'Failed to copy pcap' });
     }
   }
 
-  startMMTOffline(fileName, (mmtStatus) => {
-    if (mmtStatus.error) {
-      res.status(401).send({
-        error: mmtStatus.error,
-      });
-    } else {
-      console.log(mmtStatus);
-      res.send(mmtStatus);
-    }
-  }, outputSessionId || null, false, req.userId || null);
+  startMMTOffline(fileName, done, outputSessionId || null, false, req.userId || null);
 });
 
 module.exports = router;

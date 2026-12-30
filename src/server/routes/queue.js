@@ -5,6 +5,7 @@
  */
 
 const express = require('express');
+const { ownsSession, publicJobStatus } = require('../utils/ownership');
 const router = express.Router();
 
 const {
@@ -30,6 +31,7 @@ router.post('/attack', async (req, res) => {
     }
     
     const result = await queueAttack({
+      ownerId: req.userId,
       modelId,
       selectedAttack,
       poisoningRate,
@@ -61,10 +63,14 @@ router.get('/status/:queueName/:jobId', async (req, res) => {
     const { queueName, jobId } = req.params;
     
     const status = await getJobStatus(jobId, queueName);
-    
+    // Job ids are sequential: only the job's owner (or an admin) may read it
+    if (status.data && !ownsSession(req, status.data)) {
+      return res.status(404).json({ success: false, message: 'Job not found' });
+    }
+    const publicStatus = publicJobStatus(req, status);
     res.json({
       success: true,
-      ...status
+      ...publicStatus
     });
     
   } catch (error) {

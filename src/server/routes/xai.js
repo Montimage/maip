@@ -1,4 +1,5 @@
 const express = require('express');
+const { canAccess } = require('../utils/ownership');
 
 const router = express.Router();
 
@@ -34,6 +35,9 @@ router.get('/', (_, res) => {
 router.post('/shap/flow', async (req, res) => {
   try {
     const { shapFlowConfig, useQueue } = req.body;
+    if (shapFlowConfig && shapFlowConfig.predictionId && !canAccess(req, 'prediction', shapFlowConfig.predictionId)) {
+      return res.status(404).send({ error: 'Prediction not found' });
+    }
     if (!shapFlowConfig) {
       return res.status(401).send({ error: 'Missing SHAP flow configuration. Please read the docs' });
     }
@@ -112,6 +116,9 @@ router.get('/lime/instance-probs/:modelId', (req, res) => {
 router.post('/lime/flow', async (req, res) => {
   try {
     const { limeFlowConfig, useQueue } = req.body;
+    if (limeFlowConfig && limeFlowConfig.predictionId && !canAccess(req, 'prediction', limeFlowConfig.predictionId)) {
+      return res.status(404).send({ error: 'Prediction not found' });
+    }
     if (!limeFlowConfig) {
       return res.status(401).send({ error: 'Missing LIME flow configuration. Please read the docs' });
     }

@@ -44,6 +44,7 @@ const CONCURRENCY = {
 
 // Logging configuration - disable verbose logging in production
 const VERBOSE_LOGGING = process.env.NODE_ENV !== 'production' && process.env.VERBOSE_LOGS === 'true';
+const { setOwner } = require('../utils/ownership');
 const logInfo = (...args) => VERBOSE_LOGGING && console.log(...args);
 const logError = (...args) => console.error(...args);
 
@@ -90,6 +91,7 @@ featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
           await job.progress(50);
           
           const outputDir = path.join(REPORT_PATH, `report-${mmtSessionId}`);
+          setOwner('report', `report-${mmtSessionId}`, job.data.ownerId || job.data.userId);
           
           // Poll for MMT completion (optimized intervals)
           const intervalMs = 5000;
@@ -156,6 +158,7 @@ featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
         await job.progress(20);
         
         const outputDir = path.join(REPORT_PATH, `report-${mmtSessionId}`);
+        setOwner('report', `report-${mmtSessionId}`, job.data.ownerId || job.data.userId);
         const logFile = path.join(outputDir, `features_${mmtSessionId}.log`);
         
         // Poll for MMT completion (optimized intervals for feature extraction)
