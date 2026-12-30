@@ -1,89 +1,50 @@
 FROM ubuntu:20.04
 ARG DEBIAN_FRONTEND=noninteractive
 
-# System dependencies
-RUN apt-get update -y && apt-get install -y \
-    git \
-    wget \
-    cmake \
-    gcc \
-    g++ \
-    cpp \
-    curl \
-    software-properties-common \
-    graphviz \
-    libconfuse-dev \
-    libpcap-dev \
-    libxml2-dev \
-    net-tools \
-    libcap2-bin \
-    sudo \
-    tcpreplay \
-    tcpdump \
-    xz-utils \
+# The MMT packages are built for Ubuntu 20.04, whose python3 is 3.8.
+# gcc and the -dev headers compile the mmt-security rules at startup;
+# tcpdump, tcprewrite (tcpreplay) and pkill (procps) are used for live capture and pcap conversion.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl xz-utils \
+        gcc libc6-dev libxml2-dev libpcap-dev libconfuse-dev \
+        libcap2-bin procps tcpdump tcpreplay \
+        python3 python3-pip python3-setuptools python3-wheel \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python 3.8.10
-RUN add-apt-repository ppa:deadsnakes/ppa -y && \
-    apt-get update -y && \
-    apt-get install python3.8 python3.8-venv -y && \
-    rm -rf /var/lib/apt/lists/*
-
-# Install specific pip version
-RUN curl https://bootstrap.pypa.io/pip/3.8/get-pip.py -o get-pip.py && \
-    python3.8 get-pip.py pip==20.0.2
-
-# Install Node.js 22 LTS from the official binaries (pinned, checksum-verified)
+# Node.js 22 LTS from the official binaries (pinned, checksum-verified)
 ARG NODE_VERSION=22.24.0
 ARG NODE_SHA256=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
 RUN curl -fsSLo /tmp/node.tar.xz https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz && \
     echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - && \
     tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 && \
-    rm /tmp/node.tar.xz && \
-    npm install pm2 -g
+    rm /tmp/node.tar.xz
 
-# Create app directory and set working directory
-WORKDIR /ndr-app
+WORKDIR /maip-app
 
-# Copy only requirements file first
+# Python dependencies (CPU-only TensorFlow)
 COPY src/server/deep-learning/requirements.txt ./src/server/deep-learning/
+RUN python3 -m pip install --no-cache-dir --upgrade pip && \
+    python3 -m pip install --no-cache-dir -r src/server/deep-learning/requirements.txt
 
-# Install Python dependencies
-RUN python3.8 -m pip install --upgrade pip && \
-    pip3 install --no-cache-dir -r src/server/deep-learning/requirements.txt
+# Node dependencies, exactly as locked
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
 
-# Copy package.json and package-lock.json
-COPY package*.json ./
+# MMT tools (mmt-probe's install script calls systemctl, absent in containers: stub it)
+COPY src/server/mmt-packages/ /tmp/mmt-packages/
+RUN ln -s /bin/true /usr/local/bin/systemctl && \
+    dpkg -i /tmp/mmt-packages/mmt-dpi*.deb /tmp/mmt-packages/mmt-security*.deb /tmp/mmt-packages/mmt-probe*.deb && \
+    rm /usr/local/bin/systemctl && \
+    ldconfig && \
+    rm -rf /tmp/mmt-packages
 
-# Install Node dependencies
-RUN npm install
-
-# Now copy the rest of the application
 COPY . .
 
-# Install MMT packages
-RUN dpkg -i src/server/mmt-packages/mmt-dpi*.deb && \
-    dpkg -i src/server/mmt-packages/mmt-security*.deb && \
-    dpkg -i src/server/mmt-packages/mmt-probe*.deb 2>/dev/null||true && \
-    ldconfig && \
-    mkdir -p src/server/mmt/outputs && \
-    if [ -f /opt/mmt/security/bin/mmt_security ]; then setcap cap_net_raw,cap_net_admin+eip /opt/mmt/security/bin/mmt_security || true; fi
-
-# Create necessary directories
-RUN mkdir -p src/server/deep-learning/attacks \
-    src/server/deep-learning/models \
-    src/server/deep-learning/trainings \
-    src/server/deep-learning/predictions \
-    src/server/deep-learning/xai \
-    src/server/mmt/outputs
-
-ENV DOCKER_ENV=true
-ENV USE_SUDO=false
-ENV NODE_ENV=production
+ENV DOCKER_ENV=true \
+    NODE_ENV=production
 
 EXPOSE 31057
 
-# Add healthcheck endpoint support
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -f http://localhost:31057/health || exit 1
 

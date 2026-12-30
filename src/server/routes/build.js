@@ -2,7 +2,7 @@ const express = require('express');
 const {
   getBuildingStatus,
   startBuildingModel,
-} = require('../deep-learning/deep-learning-connector');
+} = require('../deep-learning/deepLearningConnector');
 
 const {
   TRAINING_PATH

@@ -8,12 +8,8 @@ const fs = require('fs');
 const path = require('path');
 const { PCAP_EXTENSIONS } = require('../constants');
 
-// Maximum upload size in bytes (MAX_PCAP_SIZE env var, default 50 MB)
-const MAX_FILE_SIZE = parseInt(process.env.MAX_PCAP_SIZE, 10) > 0 ? parseInt(process.env.MAX_PCAP_SIZE, 10) : 50 * 1024 * 1024;
-
-// Pattern scan is off by default: captures of real attacks legitimately contain
-// payloads like <?php or system(). Set STRICT_PCAP_VALIDATION=true to enable it.
-const STRICT_VALIDATION = String(process.env.STRICT_PCAP_VALIDATION || '').toLowerCase() === 'true';
+// Maximum upload size (MAX_PCAP_SIZE_MB, default 50 MB)
+const MAX_FILE_SIZE = (parseInt(process.env.MAX_PCAP_SIZE_MB, 10) > 0 ? parseInt(process.env.MAX_PCAP_SIZE_MB, 10) : 50) * 1024 * 1024;
 
 // PCAP magic numbers (file signatures)
 const PCAP_MAGIC_NUMBERS = [
@@ -22,26 +18,6 @@ const PCAP_MAGIC_NUMBERS = [
   Buffer.from([0x4d, 0x3c, 0xb2, 0xa1]), // pcap with nanosecond timestamps (little-endian)
   Buffer.from([0xa1, 0xb2, 0x3c, 0x4d]), // pcap with nanosecond timestamps (big-endian)
   Buffer.from([0x0a, 0x0d, 0x0d, 0x0a]), // pcapng
-];
-
-// Suspicious patterns that might indicate malware or scripts
-const SUSPICIOUS_PATTERNS = [
-  // Shell scripts
-  /^#!\/bin\/(bash|sh|zsh|ksh|csh)/m,
-  /<\?php/i,
-  /<script[\s>]/i,
-  /eval\s*\(/i,
-  /exec\s*\(/i,
-  /system\s*\(/i,
-  /shell_exec\s*\(/i,
-  /passthru\s*\(/i,
-  /base64_decode\s*\(/i,
-  // Python
-  /__import__\s*\(/i,
-  /import\s+(os|subprocess|sys)\s*$/m,
-  // Executable signatures
-  /^MZ/,  // PE/DOS executable
-  /^\x7fELF/,  // ELF executable
 ];
 
 /**
@@ -89,33 +65,6 @@ function validateMimeType(fileBuffer) {
   }
 
   return false;
-}
-
-/**
- * Scan file content for suspicious patterns
- * @param {Buffer|string} content - File content to scan
- * @returns {object} - { safe: boolean, threats: string[] }
- */
-function scanForMalware(content) {
-  const threats = [];
-  const textContent = Buffer.isBuffer(content) ? content.toString('utf8', 0, Math.min(content.length, 8192)) : content;
-
-  for (const pattern of SUSPICIOUS_PATTERNS) {
-    if (pattern.test(textContent)) {
-      threats.push(`Suspicious pattern detected: ${pattern.toString()}`);
-    }
-  }
-
-  // Check for null byte injection (common in malicious files)
-  if (textContent.includes('\0') && textContent.indexOf('\0') < 100) {
-    // Note: PCAP files are binary, so null bytes are expected deeper in the file
-    // But suspicious if found very early (before the header)
-  }
-
-  return {
-    safe: threats.length === 0,
-    threats,
-  };
 }
 
 /**
@@ -174,28 +123,6 @@ async function validatePcapFile(file, filePath = null) {
       errors.push('Invalid file format. File does not appear to be a valid PCAP file');
     }
 
-    // 4. Optional scan for suspicious patterns in the first 8 KB (STRICT_PCAP_VALIDATION=true)
-    if (STRICT_VALIDATION) {
-      const scanSize = Math.min(file.size, 8192);
-      let scanBuffer = null;
-      if (filePath && fs.existsSync(filePath)) {
-        const fd = fs.openSync(filePath, 'r');
-        try {
-          scanBuffer = Buffer.alloc(scanSize);
-          fs.readSync(fd, scanBuffer, 0, scanSize, 0);
-        } finally {
-          fs.closeSync(fd);
-        }
-      } else if (file.data) {
-        scanBuffer = file.data.slice(0, scanSize);
-      }
-      if (scanBuffer) {
-        const malwareScan = scanForMalware(scanBuffer);
-        if (!malwareScan.safe) {
-          errors.push(`Security threat detected: ${malwareScan.threats.join(', ')}`);
-        }
-      }
-    }
   } catch (err) {
     console.error('Error validating file:', err);
     errors.push('Failed to validate file content');
@@ -244,7 +171,6 @@ module.exports = {
   validateExtension,
   validateFileSize,
   validateMimeType,
-  scanForMalware,
   sanitizeFilename,
   MAX_FILE_SIZE,
   PCAP_MAGIC_NUMBERS,

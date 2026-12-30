@@ -5,91 +5,14 @@
  */
 
 const express = require('express');
+const { ownsSession, publicJobStatus } = require('../utils/ownership');
 const router = express.Router();
 
 const {
-  queueFeatureExtraction,
-  queuePrediction,
   queueAttack,
   getJobStatus,
   getQueueStats,
-} = require('../queue/job-queue');
-
-/**
- * @route POST /api/queue/feature-extraction
- * @desc Queue a feature extraction job
- * @body { pcapFile, sessionId, isMalicious, priority }
- */
-router.post('/feature-extraction', async (req, res) => {
-  try {
-    const { pcapFile, sessionId, isMalicious, priority } = req.body;
-    
-    if (!pcapFile || !sessionId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Missing required fields: pcapFile, sessionId'
-      });
-    }
-    
-    const result = await queueFeatureExtraction({
-      pcapFile,
-      sessionId,
-      isMalicious: isMalicious !== undefined ? isMalicious : null,
-      priority: priority || 5
-    });
-    
-    res.json({
-      success: true,
-      message: 'Feature extraction job queued',
-      ...result
-    });
-    
-  } catch (error) {
-    console.error('[Queue API] Feature extraction error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-  }
-});
-
-/**
- * @route POST /api/queue/prediction
- * @desc Queue a prediction job
- * @body { modelId, datasetId, sessionId, priority }
- */
-router.post('/prediction', async (req, res) => {
-  try {
-    const { modelId, datasetId, sessionId, priority } = req.body;
-    
-    if (!modelId || !datasetId || !sessionId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Missing required fields: modelId, datasetId, sessionId'
-      });
-    }
-    
-    const result = await queuePrediction({
-      modelId,
-      datasetId,
-      sessionId,
-      priority: priority || 5
-    });
-    
-    res.json({
-      success: true,
-      message: 'Prediction job queued',
-      ...result
-    });
-    
-  } catch (error) {
-    console.error('[Queue API] Prediction error:', error);
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-  }
-});
+} = require('../queue/jobQueue');
 
 /**
  * @route POST /api/queue/attack
@@ -108,6 +31,7 @@ router.post('/attack', async (req, res) => {
     }
     
     const result = await queueAttack({
+      ownerId: req.userId,
       modelId,
       selectedAttack,
       poisoningRate,
@@ -139,10 +63,14 @@ router.get('/status/:queueName/:jobId', async (req, res) => {
     const { queueName, jobId } = req.params;
     
     const status = await getJobStatus(jobId, queueName);
-    
+    // Job ids are sequential: only the job's owner (or an admin) may read it
+    if (status.data && !ownsSession(req, status.data)) {
+      return res.status(404).json({ success: false, message: 'Job not found' });
+    }
+    const publicStatus = publicJobStatus(req, status);
     res.json({
       success: true,
-      ...status
+      ...publicStatus
     });
     
   } catch (error) {

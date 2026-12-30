@@ -8,7 +8,7 @@ import "./styles.css";
 import { useUserRole } from '../../hooks/useUserRole';
 
 // Determine if Clerk is configured at build time
-const HAS_CLERK_KEY = !!(process.env.REACT_APP_CLERK_PUBLISHABLE_KEY || process.env.VITE_CLERK_PUBLISHABLE_KEY);
+const HAS_CLERK_KEY = !!(process.env.REACT_APP_CLERK_PUBLISHABLE_KEY);
 
 // Conditionally import Clerk components only if key is present
 let SignedIn, SignedOut, SignInButton, UserButton;
@@ -43,7 +43,7 @@ class MAIPHeader extends Component {
           </a>
           <a href="/" style={{ textDecoration: 'none', marginLeft: '24px' }}>
             <div style={{ color: '#fff', fontSize: '24px', fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer' }}>
-              Network Detection and Response
+              Montimage AI Platform
             </div>
           </a>
         </div>

@@ -8,16 +8,6 @@ const UNSAFE_NAME = /[\/\\\0]|^\.\.?$/;
 /** True if `name` is a single, non-empty path segment (no separators, no `..`). */
 const isSafeName = (name) => typeof name === 'string' && name.length > 0 && name.length <= 255 && !UNSAFE_NAME.test(name);
 
-/** Returns `name` if safe, otherwise throws an error with status 400. */
-const safeName = (name, label = 'name') => {
-  if (!isSafeName(name)) {
-    const err = new Error(`Invalid ${label}`);
-    err.status = 400;
-    throw err;
-  }
-  return name;
-};
-
 /** Resolves `target` and returns it only if it lies inside `baseDir`, otherwise null. */
 const resolveInside = (baseDir, target) => {
   if (typeof target !== 'string' || !target || target.includes('\0')) return null;
@@ -64,7 +54,6 @@ const rejectUnsafePaths = (req, res, next) => {
 
 module.exports = {
   isSafeName,
-  safeName,
   resolveInside,
   rejectUnsafePaths,
 };

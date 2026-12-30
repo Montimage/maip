@@ -2,8 +2,8 @@ const express = require('express');
 const {
   getRetrainStatus,
   retrainModel,
-} = require('../deep-learning/deep-learning-connector');
-const { queueRetrain, getJobStatus } = require('../queue/job-queue');
+} = require('../deep-learning/deepLearningConnector');
+const { queueRetrain, getJobStatus } = require('../queue/jobQueue');
 
 const router = express.Router();
 
@@ -64,8 +64,7 @@ router.post('/offline', async (req, res) => {
     const params = training_parameters || {};
     
     // Queue-based approach is ENABLED BY DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       // Queue the retrain job

@@ -54,7 +54,6 @@ class XAIShapPage extends Component {
       isLabelEnabled: false,
       assistantText: '',
       assistantLoading: false,
-      assistantTokenInfo: null,
     };
     this.handleContributionsChange = this.handleContributionsChange.bind(this);
     this.handleShapClick = this.handleShapClick.bind(this);
@@ -66,7 +65,7 @@ class XAIShapPage extends Component {
     if (!modelId || !shapValues || shapValues.length === 0) return;
     // Build concise explanation payload (top maxDisplay items)
     const topItems = shapValues.slice(0, maxDisplay);
-    this.setState({ assistantLoading: true, assistantText: '', assistantTokenInfo: null });
+    this.setState({ assistantLoading: true, assistantText: '' });
     try {
       const resp = await requestAssistantExplainXAI({
         method: 'shap',
@@ -79,31 +78,7 @@ class XAIShapPage extends Component {
       this.setState({ 
         assistantText: resp.text, 
         assistantLoading: false,
-        assistantTokenInfo: resp.tokenUsage 
       });
-      
-      // Show token usage notification
-      if (resp.tokenUsage) {
-        const { thisRequest, totalUsed, remaining, limit, percentUsed } = resp.tokenUsage;
-        if (limit === Infinity) {
-          notification.success({
-            message: 'AI Explanation Generated',
-            description: `Scroll down to view the explanation. Tokens used: ${thisRequest} - Unlimited (Admin)`,
-            placement: 'topRight',
-            duration: 5,
-          });
-        } else {
-          const color = percentUsed >= 90 ? 'warning' : 'success';
-          const remainingStr = remaining != null && remaining !== Infinity ? remaining.toLocaleString() : '0';
-          const limitStr = limit != null && limit !== Infinity ? limit.toLocaleString() : '0';
-          notification[color]({
-            message: 'AI Explanation Generated',
-            description: `Scroll down to view the explanation. Tokens used: ${thisRequest} - Remaining: ${remainingStr}/${limitStr} (${percentUsed}% used)`,
-            placement: 'topRight',
-            duration: 5,
-          });
-        }
-      }
     } catch (e) {
       console.error(e);
       this.setState({ assistantText: `Error: ${e.message}`, assistantLoading: false });
@@ -214,7 +189,6 @@ class XAIShapPage extends Component {
     this.setState({
       maskedFeatures: [],
       assistantText: '',
-      assistantTokenInfo: null,
       assistantLoading: false,
       isRunning: true,
       shapValues: [],
@@ -378,7 +352,6 @@ class XAIShapPage extends Component {
                       shapValues: [],
                       isLabelEnabled: false,
                       assistantText: '',
-                      assistantTokenInfo: null,
                       assistantLoading: false
                     });
                     console.log(`Select model ${value}`);
@@ -468,8 +441,7 @@ class XAIShapPage extends Component {
             >
               SHAP Explain
             </Button>
-            <Tooltip title={!this.props.userRole?.isSignedIn ? "Sign in required" : 
-                           this.props.userRole?.tokenLimitReached ? "Token limit reached" : 
+            <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : 
                            "Get AI explanation of SHAP results"}>
               <Button 
                 style={{ marginLeft: 8 }} 
@@ -477,8 +449,7 @@ class XAIShapPage extends Component {
                 type="primary"
                 onClick={() => this.handleAskAssistantShap()}
                 disabled={!this.state.modelId || this.state.shapValues.length === 0 || 
-                         !this.props.userRole?.isSignedIn || 
-                         this.props.userRole?.tokenLimitReached}
+                         !this.props.userRole?.isAdmin}
                 loading={this.state.assistantLoading}
               >
                 Ask Assistant
@@ -587,18 +558,6 @@ class XAIShapPage extends Component {
                         {this.state.assistantText || ''}
                       </ReactMarkdown>
                     </div>
-                    {this.state.assistantTokenInfo && (
-                      <div style={{ marginTop: 16, padding: '12px', backgroundColor: '#f6f8fa', borderRadius: '4px' }}>
-                        <Typography.Text type="secondary" style={{ fontSize: '12px' }}>
-                          <strong>Token Usage:</strong> {this.state.assistantTokenInfo.thisRequest} tokens used this request
-                          {this.state.assistantTokenInfo.limit !== Infinity && (
-                            <> - <strong>Total:</strong> {(this.state.assistantTokenInfo.totalUsed != null ? this.state.assistantTokenInfo.totalUsed : 0).toLocaleString()}/{(this.state.assistantTokenInfo.limit != null ? this.state.assistantTokenInfo.limit : 0).toLocaleString()} 
-                            ({this.state.assistantTokenInfo.percentUsed}% used) - <strong>Remaining:</strong> {(this.state.assistantTokenInfo.remaining != null ? this.state.assistantTokenInfo.remaining : 0).toLocaleString()} tokens</>
-                          )}
-                          {this.state.assistantTokenInfo.limit === Infinity && <> - <strong>Unlimited</strong> (Admin)</>}
-                        </Typography.Text>
-                      </div>
-                    )}
                   </>
                 )}
               </Card>

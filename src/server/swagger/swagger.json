@@ -1,8 +1,8 @@
 {
   "openapi" : "3.0.2",
   "info" : {
-    "title" : "Network Detection and Response (NDR)",
-    "description" : "The APIs provided by the NDR component",
+    "title" : "Montimage AI Platform (MAIP)",
+    "description" : "The APIs provided by MAIP",
     "termsOfService" : "https://github.com/Montimage/maip",
     "contact" : {
       "email" : "developer@montimage.com"
@@ -17,6 +17,9 @@
     "description" : "Find out more about Montimage open-source projects",
     "url" : "https://github.com/montimage"
   },
+  "security" : [ { }, {
+    "clerkSession" : [ ]
+  } ],
   "servers": [
     {
       "description": "Localhost Server",
@@ -1752,7 +1755,7 @@
       "get" : {
         "tags" : [ "security" ],
         "summary" : "List security rules",
-        "description" : "Rules loaded by mmt_security (compiled from src/server/mmt-rules/xml at startup). editingEnabled reflects ENABLE_RULE_EDITING.",
+        "description" : "Rules loaded by mmt_security (compiled from src/server/mmt-rules/xml at startup). editingEnabled is true for admins.",
         "operationId" : "listSecurityRules",
         "parameters" : [ {
           "name" : "refresh",
@@ -1821,7 +1824,7 @@
       "post" : {
         "tags" : [ "security" ],
         "summary" : "Add a security rule",
-        "description" : "Admin only, requires ENABLE_RULE_EDITING=true. The XML is validated and compiled with compile_rule; the id in the filename must match property_id in the XML and must not already exist.",
+        "description" : "Admin only. The XML is validated and compiled with compile_rule; the id in the filename must match property_id in the XML and must not already exist.",
         "operationId" : "addSecurityRule",
         "requestBody" : {
           "required" : true,
@@ -1853,7 +1856,7 @@
             "description" : "Invalid filename or XML, duplicate id or compile error"
           },
           "403" : {
-            "description" : "Rule editing is disabled (ENABLE_RULE_EDITING is not true) or the user is not an admin"
+            "description" : "The user is not an admin"
           }
         }
       }
@@ -1862,7 +1865,7 @@
       "put" : {
         "tags" : [ "security" ],
         "summary" : "Update a user-added rule",
-        "description" : "Admin only, requires ENABLE_RULE_EDITING=true. Predefined rules cannot be changed.",
+        "description" : "Admin only. Predefined rules cannot be changed.",
         "operationId" : "updateSecurityRule",
         "parameters" : [ {
           "name" : "id",
@@ -1897,14 +1900,14 @@
             "description" : "Invalid XML, compile error or predefined rule"
           },
           "403" : {
-            "description" : "Rule editing is disabled (ENABLE_RULE_EDITING is not true) or the user is not an admin"
+            "description" : "The user is not an admin"
           }
         }
       },
       "delete" : {
         "tags" : [ "security" ],
         "summary" : "Remove a user-added rule",
-        "description" : "Admin only, requires ENABLE_RULE_EDITING=true. Predefined rules cannot be removed.",
+        "description" : "Admin only. Predefined rules cannot be removed.",
         "operationId" : "deleteSecurityRule",
         "parameters" : [ {
           "name" : "id",
@@ -1923,7 +1926,7 @@
             "description" : "Unknown or predefined rule"
           },
           "403" : {
-            "description" : "Rule editing is disabled (ENABLE_RULE_EDITING is not true) or the user is not an admin"
+            "description" : "The user is not an admin"
           }
         }
       }
@@ -2063,9 +2066,7 @@
                   "type" : "object",
                   "properties" : {
                     "ok" : {"type" : "boolean"},
-                    "provider" : {"type" : "string"},
-                    "model" : {"type" : "string"},
-                    "unlimited" : {"type" : "boolean"}
+                    "model" : {"type" : "string"}
                   }
                 }
               }
@@ -2405,6 +2406,14 @@
     }
   },
   "components" : {
+    "securitySchemes" : {
+      "clerkSession" : {
+        "type" : "http",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT",
+        "description" : "Clerk session token. Only needed when the server has Clerk keys; local installs without Clerk need no token."
+      }
+    },
     "schemas" : {
       "mmtStatus" : {
         "type" : "object",

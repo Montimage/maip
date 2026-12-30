@@ -12,7 +12,6 @@ import {
   MAX_PCAP_SIZE_BYTES,
   MAX_PCAP_SIZE_MB,
 } from '../constants';
-import { getUserHeaders, fetchWithAuth } from '../utils/fetchWithAuth';
 import {
   requestRuleStatus,
   requestRuleAlerts,
@@ -59,11 +58,10 @@ class PredictRuleBasedPage extends Component {
       assistantModalVisible: false,
       assistantText: '',
       assistantLoading: false,
-      assistantTokenInfo: null,
       // Rule selection / management
       rules: [],
       rulesLoading: false,
-      ruleEditingEnabled: false, // server flag ENABLE_RULE_EDITING
+      ruleEditingEnabled: false, // true for admins (from the server)
       enabledRuleIds: [], // checked = run; unchecked rules become -x exclude list
       useRulesInput: '', // include-spec mirror of enabledRuleIds, e.g. "110-117, 56" ('' = all)
       ruleXmlModal: { visible: false, id: null, xml: '', loading: false },
@@ -301,7 +299,7 @@ class PredictRuleBasedPage extends Component {
       const modelId = 'rule-based';
       const predictionId = '';
       const { userRole } = this.props;
-      this.setState({ assistantModalVisible: true, assistantLoading: true, assistantText: '', assistantTokenInfo: null });
+      this.setState({ assistantModalVisible: true, assistantLoading: true, assistantText: '' });
       requestAssistantExplainFlow({
         flowRecord: record,
         modelId,
@@ -310,30 +308,7 @@ class PredictRuleBasedPage extends Component {
         userId: userRole?.userId,
         isAdmin: userRole?.isAdmin,
       }).then((resp) => {
-        this.setState({ assistantText: resp.text || '', assistantLoading: false, assistantTokenInfo: resp.tokenUsage });
-        
-        // Show token usage notification
-        if (resp.tokenUsage) {
-          const { thisRequest, remaining, limit, percentUsed } = resp.tokenUsage;
-          if (limit === Infinity) {
-            notification.success({
-              message: 'AI Explanation Generated',
-              description: `Tokens used: ${thisRequest} - Unlimited (Admin)`,
-              placement: 'topRight',
-              duration: 2,
-            });
-          } else {
-            const color = percentUsed >= 90 ? 'warning' : 'success';
-            const remainingStr = remaining != null && remaining !== Infinity ? remaining.toLocaleString() : '0';
-            const limitStr = limit != null && limit !== Infinity ? limit.toLocaleString() : '0';
-            notification[color]({
-              message: 'AI Explanation Generated',
-              description: `Tokens used: ${thisRequest} - Remaining: ${remainingStr}/${limitStr} (${percentUsed}% used)`,
-              placement: 'topRight',
-              duration: 5,
-            });
-          }
-        }
+        this.setState({ assistantText: resp.text || '', assistantLoading: false });
       }).catch((e) => {
         this.setState({ assistantText: `Error: ${e.message || String(e)}`, assistantLoading: false });
         notification.error({
@@ -355,7 +330,7 @@ class PredictRuleBasedPage extends Component {
   componentDidMount() {
     this.fetchInterfaces();
     this.fetchRules();
-    // Load PCAP files only after auth is loaded so x-user-id is sent
+    // Load PCAP files only after auth is loaded so the session token is sent
     if (this.props.isAuthLoaded) {
       this.fetchPcapFiles();
     }
@@ -401,7 +376,7 @@ class PredictRuleBasedPage extends Component {
 
   fetchPcapFiles = async () => {
     try {
-      const res = await fetchWithAuth(`${SERVER_URL}/api/pcaps`, {}, this.props.userRole);
+      const res = await fetch(`${SERVER_URL}/api/pcaps`);
       if (!res.ok) return;
       const data = await res.json();
       this.setState({ pcapFiles: data.pcaps || [] });
@@ -587,8 +562,7 @@ class PredictRuleBasedPage extends Component {
     try {
       const formData = new FormData();
       formData.append('pcapFile', file);
-      const headers = getUserHeaders(this.props.userRole);
-      const response = await fetch(`${SERVER_URL}/api/pcaps`, { method: 'POST', body: formData, headers });
+      const response = await fetch(`${SERVER_URL}/api/pcaps`, { method: 'POST', body: formData });
       if (!response.ok) {
         let errorText = await response.text();
         try { const j = JSON.parse(errorText); errorText = j.error || j.message || errorText; } catch {}
@@ -725,7 +699,7 @@ class PredictRuleBasedPage extends Component {
     { title: 'Actions', key: 'actions', width: 140, fixed: 'right', align: 'center', render: (_, row) => {
       try {
         const { userRole } = this.props;
-        const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
+        const assistantDisabled = !userRole?.isAdmin;
         const menu = (
           <Menu onClick={({ key }) => key === 'explain-gpt' && this.onAssistantExplain(row)}>
             <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -1109,18 +1083,6 @@ class PredictRuleBasedPage extends Component {
                   {this.state.assistantText || ''}
                 </ReactMarkdown>
               </div>
-              {this.state.assistantTokenInfo && (
-                <div style={{ marginTop: 16, padding: '12px', backgroundColor: '#f6f8fa', borderRadius: '4px' }}>
-                  <Typography.Text type="secondary" style={{ fontSize: '12px' }}>
-                    <strong>Token Usage:</strong> {this.state.assistantTokenInfo.thisRequest} tokens used this request
-                    {this.state.assistantTokenInfo.limit !== Infinity && this.state.assistantTokenInfo.limit != null && (
-                      <> - <strong>Total:</strong> {(this.state.assistantTokenInfo.totalUsed || 0).toLocaleString()}/{this.state.assistantTokenInfo.limit.toLocaleString()} 
-                      ({this.state.assistantTokenInfo.percentUsed}% used) - <strong>Remaining:</strong> {(this.state.assistantTokenInfo.remaining || 0).toLocaleString()} tokens</>
-                    )}
-                    {(this.state.assistantTokenInfo.limit === Infinity || this.state.assistantTokenInfo.limit == null) && <> - <strong>Unlimited</strong> (Admin)</>}
-                  </Typography.Text>
-                </div>
-              )}
             </>
           )}
         </Modal>

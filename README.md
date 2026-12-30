@@ -1,13 +1,13 @@
 # Montimage AI Platform (MAIP)
-MAIP enables security operators to protect network infrastructures using rule-based detection and advanced machine learning models to detect and respond to network threats and anomalies in (near) real time. It also provides capabilities for performing adversarial attacks and mechanisms to assess the robustness and accountability of AI models. Additionally, MAIP supports automated responses through integration with Security Orchestration, Automation, and Response (SOAR) platforms. By integrating widely used Explainable AI (XAI) techniques, such as SHAP and LIME, as well as Large Language Models (LLMs), the tool helps security operators better understand alerts, identify malicious traffic flows, and receive recommended mitigation actions.
+MAIP enables security operators to protect network infrastructures using rule-based detection and advanced machine learning models to detect and respond to network threats and anomalies in (near) real time. It also provides capabilities for performing adversarial attacks and mechanisms to assess the robustness and accountability of AI models. By integrating widely used Explainable AI (XAI) techniques, such as SHAP and LIME, as well as Large Language Models (LLMs), the tool helps security operators better understand alerts, identify malicious traffic flows, and receive recommended mitigation actions.
 
 ## Features
 - **Rule-based detection** with [mmt-security](https://github.com/Montimage/mmt-security) 1.2.19, offline (pcap) or online (live interface). The 106 rule XMLs in `src/server/mmt-rules/xml` are compiled at server startup. Alerts are grouped by signature (rule, category, source, destination) with counts and targets.
-- **Security rules management**: browse rules and their XML, select which rules run. Admins can add, edit and remove custom rules when `ENABLE_RULE_EDITING=true`.
+- **Security rules management**: browse rules and their XML, select which rules run. Admins can add, edit and remove custom rules.
 - **Deep packet inspection** and **network topology** views from [mmt-probe](https://github.com/Montimage/mmt-probe) / mmt-dpi.
 - **ML anomaly detection**: feature extraction, model building, prediction and retraining (TensorFlow SAE-CNN).
 - **XAI** (SHAP, LIME), **adversarial attacks**, and **accountability / resilience metrics** for the models.
-- **AI assistant** (OpenAI or Ollama) to explain flows and XAI results.
+- **AI assistant** (OpenAI, admins only) to explain flows and XAI results.
 - Long-running jobs run in Bull queues backed by Redis. Linux cooked (SLL) captures are converted to Ethernet automatically.
 
 ## Installation
@@ -15,7 +15,7 @@ MAIP enables security operators to protect network infrastructures using rule-ba
 ```bash
 git clone https://github.com/Montimage/maip.git
 cd maip
-cp env.example .env   # adjust if needed, see Configuration
+cp env.example .env   # all settings, with defaults and comments
 docker compose build
 docker compose up -d
 ```
@@ -28,7 +28,7 @@ sudo dpkg -i src/server/mmt-packages/*.deb
 python3.8 -m venv venv && . venv/bin/activate
 pip install -r src/server/deep-learning/requirements.txt
 
-cp env.example .env   # set REDIS_URL=redis://127.0.0.1:6379, DOCKER_ENV=false
+cp env.example .env   # set PYTHON_CMD=$PWD/venv/bin/python3
 npm install
 npm run dev           # server with auto-reload on :31057 (npm start for production)
 
@@ -37,24 +37,5 @@ npm install
 npm start             # client dev server on :3000
 ```
 
-Helper scripts for the job queues are in `scripts/`: `node scripts/check-queue-status.js` prints queue stats and `node scripts/stress-test-multi-queue.js` runs a load test.
+`node scripts/check-queue-status.js` prints the state of the job queues.
 
-## Configuration
-All settings live in `.env`. Defaults below are the values in `env.example`:
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `SERVER_PORT` | `31057` | API port |
-| `REDIS_URL` | `redis://redis:6379` | Redis used by the job queues |
-| `USE_QUEUE_BY_DEFAULT` | `true` | Run long tasks through the queues |
-| `USE_SUDO` | `false` | Run MMT tools with `sudo -n`. The server uses sudo unless this is `false`; needed for live capture when the binaries lack capabilities |
-| `SWAGGER_TRY_IT_OUT` | `true` | Allow "Try it out" in the API docs; set `false` on public servers for read-only docs |
-| `ENABLE_RULE_EDITING` | `false` | Let admins add, edit and remove custom mmt-security rules |
-| `MAX_PCAP_SIZE` | `52428800` | Max pcap upload size in bytes (50 MB) |
-| `REACT_APP_MAX_PCAP_SIZE_MB` | `50` | Same limit for the client build; keep it in sync with `MAX_PCAP_SIZE` |
-| `STRICT_PCAP_VALIDATION` | `false` | Reject uploads containing script/exploit patterns (off because real attack captures contain them) |
-| `REACT_APP_API_URL` | `http://localhost:31057` | API URL used by the browser |
-| `CORS_ALLOWED_ORIGINS` | | Extra allowed origins, comma separated |
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | | AI assistant via OpenAI |
-| `OLLAMA_URL`, `OLLAMA_MODEL` | | AI assistant via Ollama, used when no OpenAI key is set |
-| `*_WORKERS` | see `env.example` | Concurrency per queue |

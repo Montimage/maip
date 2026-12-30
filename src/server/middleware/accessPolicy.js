@@ -1,0 +1,50 @@
+/**
+ * Who may call what (paths are relative to /api):
+ *   Anonymous visitors  read-only: browse models, metrics, rules, demo reports, API docs.
+ *   Signed-in users     run offline analyses (DPI, network analysis, feature extraction,
+ *                       rule-based detection, prediction, SHAP/LIME) and upload pcaps.
+ *                       Their uploads and results are private (see utils/ownership.js).
+ *   Admins              everything, including the entries below.
+ * Any request other than GET needs a signed-in user; ADMIN entries need an admin.
+ */
+const { requireAuth, requireAdmin } = require('./userAuth');
+
+const ADMIN = [
+  // Models
+  ['POST', /^\/build\/?$/],
+  ['POST', /^\/retrain(\/|$)/],
+  ['GET', /^\/retrain\/(job|predictions)\//],
+  ['PUT', /^\/models\/[^/]+$/],
+  ['DELETE', /^\/models\//],
+  // Adversarial attacks (CPU-heavy, write datasets next to the shared models)
+  ['POST', /^\/attacks\//],
+  ['POST', /^\/queue\/attack$/],
+  ['DELETE', /^\/attacks\/[^/]+\/datasets$/],
+  // Live capture on the server's network interfaces
+  ['POST', /^\/online\/(start|stop)$/],
+  ['GET', /^\/online\/(status|files)$/],
+  ['POST', /^\/dpi\/(start\/online|stop)$/],
+  ['POST', /^\/security\/rule-based\/online\/(start|stop)$/],
+  ['GET', /^\/(predict|dpi)\/interfaces$/],
+  // Legacy prediction endpoint with one global predictor (the UI uses /predict/offline)
+  ['POST', /^\/predict\/?$/],
+  // Custom mmt-security rules
+  ['POST', /^\/security\/rule-based\/rules\/?$/],
+  ['PUT', /^\/security\/rule-based\/rules\/[^/]+$/],
+  ['DELETE', /^\/security\/rule-based\/rules\/[^/]+$/],
+  // AI assistant (spends OpenAI credits) and operations
+  ['POST', /^\/assistant\/explain\//],
+  ['GET', /^\/queue\/(stats|health)$/],
+];
+
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+const matches = (rules, method, path) => rules.some(([m, re]) => m === method && re.test(path));
+
+function accessPolicy(req, res, next) {
+  if (matches(ADMIN, req.method, req.path)) return requireAdmin(req, res, next);
+  if (!READ_METHODS.has(req.method)) return requireAuth(req, res, next);
+  return next();
+}
+
+module.exports = { accessPolicy, ADMIN };

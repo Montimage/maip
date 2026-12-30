@@ -1,80 +1,145 @@
 /**
- * User Authentication Middleware
- * Extracts user identification from request headers
- * Supports both authenticated users and anonymous users
+ * Request authentication.
+ *
+ * Without Clerk keys (local install) there is no login: every request is an admin
+ * ("anonymous" user). With Clerk configured, the client sends its session token as
+ * `Authorization: Bearer <token>`; it is verified here with CLERK_SECRET_KEY and identity
+ * and admin rights never come from client-supplied headers. Requests without a token are
+ * anonymous visitors. With only the publishable key set nobody can sign in (fail closed).
  */
+const crypto = require('crypto');
+const { allowedOrigins } = require('../utils/origins');
 
-/**
- * Middleware to extract and attach user information to request
- * For authenticated users: uses x-user-id header from Clerk
- * For anonymous users: generates a session-based anonymous ID
- */
-function identifyUser(req, res, next) {
-  // Try to get user ID from headers (Clerk authentication)
-  // IDs end up in file paths (per-user uploads), so only accept safe characters
-  const rawUserId = req.headers['x-user-id'];
-  const userId = typeof rawUserId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(rawUserId) ? rawUserId : null;
-  const isAdmin = req.headers['x-is-admin'] === 'true';
-  
-  if (userId) {
-    // Authenticated user
-    req.userId = userId;
-    req.isAdmin = isAdmin;
-    req.isAnonymous = false;
+const env = process.env;
+const list = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+const SECRET_KEY = env.CLERK_SECRET_KEY || '';
+const AUTH_ENABLED = !!(SECRET_KEY || env.REACT_APP_CLERK_PUBLISHABLE_KEY);
+// Tokens are only accepted when issued for one of our own origins (azp claim)
+const AUTHORIZED_PARTIES = allowedOrigins();
+
+// Same variables as the client build, so admins are configured once in .env
+const ADMIN_USER_IDS = list(env.REACT_APP_ADMIN_USER_IDS);
+const ADMIN_EMAILS = list(env.REACT_APP_ADMIN_EMAILS).map((e) => e.toLowerCase());
+
+const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+let clerk = null;
+if (AUTH_ENABLED) {
+  clerk = require('@clerk/backend');
+  if (!SECRET_KEY) {
+    console.error('[auth] Clerk publishable key set without CLERK_SECRET_KEY: all requests are anonymous');
   } else {
-    // Anonymous user - use session-based ID or generate one
-    // For anonymous users, we'll use their session or a combination of IP + user-agent
-    const rawSessionId = req.headers['x-session-id'] || req.session?.id;
-    const sessionId = typeof rawSessionId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(rawSessionId) ? rawSessionId : null;
-
-    if (sessionId) {
-      req.userId = `anonymous_${sessionId}`;
-    } else {
-      // Fallback: create a temporary ID based on IP and user-agent
-      const ip = req.ip || req.connection.remoteAddress || 'unknown';
-      const userAgent = req.headers['user-agent'] || 'unknown';
-      const hash = require('crypto')
-        .createHash('md5')
-        .update(`${ip}_${userAgent}`)
-        .digest('hex')
-        .substring(0, 16);
-      req.userId = `anonymous_${hash}`;
-    }
-    
-    req.isAdmin = false;
-    req.isAnonymous = true;
+    console.log('[auth] Clerk authentication enabled');
   }
-  
+} else {
+  console.warn('[auth] No Clerk keys: no authentication, every request has admin rights. Do not expose this server publicly.');
+}
+
+// userId -> { emails, expires }
+const emailCache = new Map();
+const EMAIL_TTL_MS = 5 * 60 * 1000;
+
+async function userEmails(userId) {
+  const hit = emailCache.get(userId);
+  if (hit && hit.expires > Date.now()) return hit.emails;
+  const client = clerk.createClerkClient({ secretKey: SECRET_KEY });
+  const user = await client.users.getUser(userId);
+  const emails = (user.emailAddresses || []).map((e) => String(e.emailAddress || '').toLowerCase());
+  emailCache.set(userId, { emails, expires: Date.now() + EMAIL_TTL_MS });
+  return emails;
+}
+
+async function isAdminClaims(payload) {
+  if (ADMIN_USER_IDS.includes(payload.sub)) return true;
+  if (ADMIN_EMAILS.length && SECRET_KEY) {
+    try {
+      const emails = await userEmails(payload.sub);
+      return emails.some((e) => ADMIN_EMAILS.includes(e));
+    } catch (e) {
+      console.error('[auth] Failed to load user emails:', e.message);
+    }
+  }
+  return false;
+}
+
+function setAnonymous(req) {
+  // Anonymous visitors only get a namespace for their own sessions, no privileges
+  const raw = req.headers['x-session-id'];
+  let id = typeof raw === 'string' && SAFE_ID.test(raw) ? raw : null;
+  if (!id) {
+    id = crypto.createHash('sha256')
+      .update(`${req.ip || ''}_${req.headers['user-agent'] || ''}`)
+      .digest('hex').substring(0, 16);
+  }
+  req.userId = `anonymous_${id}`;
+  req.isAdmin = false;
+  req.isAnonymous = true;
+}
+
+/** Sets req.userId, req.isAdmin and req.isAnonymous for every /api request. */
+async function authenticate(req, res, next) {
+  if (!AUTH_ENABLED) {
+    req.userId = 'anonymous';
+    req.isAdmin = true;
+    req.isAnonymous = false;
+    return next();
+  }
+
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token || !SECRET_KEY) {
+    setAnonymous(req);
+    return next();
+  }
+
+  try {
+    // Resolves to the token claims, rejects when the token is invalid or expired
+    const payload = await clerk.verifyToken(token, { secretKey: SECRET_KEY, authorizedParties: AUTHORIZED_PARTIES });
+    if (!payload || !SAFE_ID.test(String(payload.sub || ''))) {
+      return res.status(401).json({ error: 'Invalid or expired session', message: 'Please sign in again' });
+    }
+    req.userId = payload.sub;
+    req.isAdmin = await isAdminClaims(payload);
+    req.isAnonymous = false;
+    return next();
+  } catch (e) {
+    console.error('[auth] Token verification failed:', e.message);
+    return res.status(401).json({ error: 'Invalid or expired session', message: 'Please sign in again' });
+  }
+}
+
+/** Kept for routers that still call it: identity is already set by authenticate(). */
+function identifyUser(req, res, next) {
+  if (!req.userId) setAnonymous(req);
   next();
 }
 
-/**
- * Middleware to require authentication (blocks anonymous users)
- */
+/** Blocks anonymous visitors. */
 function requireAuth(req, res, next) {
   if (!req.userId || req.isAnonymous) {
     return res.status(401).json({
       error: 'Authentication required',
-      message: 'Please sign in to access this resource'
+      message: 'Please sign in to access this resource',
     });
   }
   next();
 }
 
-/**
- * Middleware to require admin access
- */
+/** Blocks everyone except admins. */
 function requireAdmin(req, res, next) {
   if (!req.isAdmin) {
-    return res.status(403).json({
+    return res.status(req.isAnonymous ? 401 : 403).json({
       error: 'Admin access required',
-      message: 'You do not have permission to access this resource'
+      message: 'You do not have permission to access this resource',
     });
   }
   next();
 }
 
 module.exports = {
+  AUTH_ENABLED,
+  authenticate,
   identifyUser,
   requireAuth,
   requireAdmin,

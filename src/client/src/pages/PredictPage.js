@@ -13,7 +13,6 @@ import {
   MAX_PCAP_SIZE_BYTES,
   MAX_PCAP_SIZE_MB,
 } from "../constants";
-import { getUserHeaders, fetchWithAuth } from '../utils/fetchWithAuth';
 import {
   requestBuildConfigModel,
   requestAllReports,
@@ -94,7 +93,6 @@ class PredictPage extends Component {
       assistantModalVisible: false,
       assistantText: '',
       assistantLoading: false,
-      assistantTokenInfo: null,
     };
     this.handleButtonStart = this.handleButtonStart.bind(this);
     this.handleButtonStop = this.handleButtonStop.bind(this);
@@ -263,7 +261,7 @@ class PredictPage extends Component {
 
   async fetchPcapFiles() {
     try {
-      const res = await fetchWithAuth(`${SERVER_URL}/api/pcaps`, {}, this.props.userRole);
+      const res = await fetch(`${SERVER_URL}/api/pcaps`);
       if (!res.ok) return;
       const data = await res.json();
       this.setState({ pcapFiles: data.pcaps || [] });
@@ -371,7 +369,6 @@ class PredictPage extends Component {
       const response = await fetch(`${SERVER_URL}/api/pcaps`, {
         method: 'POST',
         body: formData,
-        headers: getUserHeaders(this.props.userRole),
       });
 
       if (response.ok) {
@@ -537,7 +534,7 @@ class PredictPage extends Component {
                         onAction: (key, record) => this.onMitigationAction(key, record),
                         buildMenu: (record, onAction) => {
                           const { userRole } = this.props;
-                          const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
+                          const assistantDisabled = !userRole?.isAdmin;
                           return (
                             <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                               <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -693,7 +690,7 @@ class PredictPage extends Component {
                 onAction: (key, record) => this.onMitigationAction(key, record),
                 buildMenu: (record, onAction) => {
                   const { userRole } = this.props;
-                  const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
+                  const assistantDisabled = !userRole?.isAdmin;
                   return (
                     <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                       <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -751,7 +748,7 @@ class PredictPage extends Component {
           onAction: (key, record) => this.onMitigationAction(key, record),
           buildMenu: (record, onAction) => {
             const { userRole } = this.props;
-            const assistantDisabled = !userRole?.isSignedIn || userRole?.tokenLimitReached;
+            const assistantDisabled = !userRole?.isAdmin;
             return (
               <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                 <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
@@ -816,7 +813,7 @@ class PredictPage extends Component {
       const predictionId = this.props.predictStatus?.lastPredictedId || '';
       const { userRole } = this.props;
       if (!modelId) return;
-      this.setState({ assistantModalVisible: true, assistantLoading: true, assistantText: '', assistantTokenInfo: null });
+      this.setState({ assistantModalVisible: true, assistantLoading: true, assistantText: '' });
       requestAssistantExplainFlow({
         flowRecord: record,
         modelId,
@@ -825,30 +822,7 @@ class PredictPage extends Component {
         userId: userRole?.userId,
         isAdmin: userRole?.isAdmin,
       }).then((resp) => {
-        this.setState({ assistantText: resp.text || '', assistantLoading: false, assistantTokenInfo: resp.tokenUsage });
-        
-        // Show token usage notification
-        if (resp.tokenUsage) {
-          const { thisRequest, remaining, limit, percentUsed } = resp.tokenUsage;
-          if (limit === Infinity) {
-            notification.success({
-              message: 'AI Explanation Generated',
-              description: `Tokens used: ${thisRequest} - Unlimited (Admin)`,
-              placement: 'topRight',
-              duration: 2,
-            });
-          } else {
-            const color = percentUsed >= 90 ? 'warning' : 'success';
-            const remainingStr = remaining != null && remaining !== Infinity ? remaining.toLocaleString() : '0';
-            const limitStr = limit != null && limit !== Infinity ? limit.toLocaleString() : '0';
-            notification[color]({
-              message: 'AI Explanation Generated',
-              description: `Tokens used: ${thisRequest} - Remaining: ${remainingStr}/${limitStr} (${percentUsed}% used)`,
-              placement: 'topRight',
-              duration: 5,
-            });
-          }
-        }
+        this.setState({ assistantText: resp.text || '', assistantLoading: false });
       }).catch((e) => {
         this.setState({ assistantText: `Error: ${e.message || String(e)}`, assistantLoading: false });
         notification.error({
@@ -1757,18 +1731,6 @@ class PredictPage extends Component {
                       {this.state.assistantText || ''}
                     </ReactMarkdown>
                   </div>
-                  {this.state.assistantTokenInfo && (
-                    <div style={{ marginTop: 16, padding: '12px', backgroundColor: '#f6f8fa', borderRadius: '4px' }}>
-                      <Typography.Text type="secondary" style={{ fontSize: '12px' }}>
-                        <strong>Token Usage:</strong> {this.state.assistantTokenInfo.thisRequest} tokens used this request
-                        {this.state.assistantTokenInfo.limit !== Infinity && this.state.assistantTokenInfo.limit != null && (
-                          <> - <strong>Total:</strong> {(this.state.assistantTokenInfo.totalUsed || 0).toLocaleString()}/{this.state.assistantTokenInfo.limit.toLocaleString()} 
-                          ({this.state.assistantTokenInfo.percentUsed}% used) - <strong>Remaining:</strong> {(this.state.assistantTokenInfo.remaining || 0).toLocaleString()} tokens</>
-                        )}
-                        {(this.state.assistantTokenInfo.limit === Infinity || this.state.assistantTokenInfo.limit == null) && <> - <strong>Unlimited</strong> (Admin)</>}
-                      </Typography.Text>
-                    </div>
-                  )}
                 </>
               )}
             </Modal>

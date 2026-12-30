@@ -14,29 +14,33 @@ concurrency:
 
 jobs:
   server:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    # Same OS as Dockerfile.server: the MMT packages are built for Ubuntu 20.04
+    container: ubuntu:20.04
     services:
       redis:
         image: redis:7-alpine
-        ports: ['6379:6379']
     env:
-      REDIS_URL: redis://127.0.0.1:6379
+      DEBIAN_FRONTEND: noninteractive
+      REDIS_URL: redis://redis:6379
       SERVER_PORT: 31057
-      USE_SUDO: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Syntax check
         run: find src/server scripts -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
+      - name: Access control tests
+        run: npm test
       - name: Install MMT
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libxml2-dev libpcap-dev libconfuse-dev gcc tcpreplay
-          sudo dpkg -i src/server/mmt-packages/mmt-dpi*.deb src/server/mmt-packages/mmt-security*.deb
+          apt-get update
+          apt-get install -y curl libxml2-dev libpcap-dev libconfuse-dev gcc tcpreplay
+          dpkg -i src/server/mmt-packages/mmt-dpi*.deb src/server/mmt-packages/mmt-security*.deb
+          ldconfig
       - name: Smoke test
         run: |
           node src/server/app.js > server.log 2>&1 &
@@ -51,13 +55,13 @@ jobs:
           grep -E 'rules ready, 0 failed' server.log
 
   client:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: src/client
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -72,11 +76,10 @@ jobs:
           CI: 'false'
 
   python:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    # Python 3.8 as in Dockerfile.server (no longer offered by setup-python on 24.04)
+    container: python:3.8-slim
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.8'
+      - uses: actions/checkout@v7
       - name: Compile check
         run: python -m compileall -q src/server/deep-learning src/server/python_logger.py

@@ -107,41 +107,7 @@ function resolvePcapInfo(pcapFileName, userId = null) {
   };
 }
 
-/**
- * Check if user has access to a pcap file
- * Users can access: their own uploads + all sample files
- * 
- * @param {string} pcapFileName - Name of the pcap file
- * @param {string} userId - User ID requesting access
- * @returns {boolean} - True if user has access
- */
-function userHasAccess(pcapFileName, userId) {
-  const info = resolvePcapInfo(pcapFileName, userId);
-  
-  if (!info || !info.exists) {
-    return false;
-  }
-
-  // User can access their own files
-  if (info.type === 'user' && info.userId === userId) {
-    return true;
-  }
-
-  // Everyone can access sample files
-  if (info.type === 'sample') {
-    return true;
-  }
-
-  // Legacy files are accessible (backward compatibility)
-  if (info.type === 'legacy') {
-    return true;
-  }
-
-  return false;
-}
-
 module.exports = {
   resolvePcapPath,
   resolvePcapInfo,
-  userHasAccess,
 };

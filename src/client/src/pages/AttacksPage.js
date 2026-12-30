@@ -1,6 +1,7 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
 import LayoutPage from "./LayoutPage";
+import { useUserRole } from "../hooks/useUserRole";
 import {
   requestAllModels,
   requestPerformAttack,
@@ -439,10 +440,10 @@ class AttacksPage extends Component {
                   console.log({ modelId, selectedAttack, poisoningRate, targetClass });
                   this.handlePerformAttackClick(modelId, selectedAttack, poisoningRate, targetClass);
                 }}
-                disabled={ isRunning || !this.state.modelId || !this.state.selectedAttack || 
+                disabled={ !this.props.isAdmin || isRunning || !this.state.modelId || !this.state.selectedAttack || 
                   (this.state.selectedAttack === 'tlf' && this.state.targetClass === null) }
               >
-                Perform Attack
+                {this.props.isAdmin ? 'Perform Attack' : 'Perform Attack (admin only)'}
               </Button>
               
               <Button
@@ -572,4 +573,11 @@ const mapDispatchToProps = (dispatch) => ({
     dispatch(requestPerformAttack({ modelId, selectedAttack, poisoningRate, targetClass })),
 });
 
-export default connect(mapPropsToStates, mapDispatchToProps)(AttacksPage);
+const ConnectedAttacksPage = connect(mapPropsToStates, mapDispatchToProps)(AttacksPage);
+
+const AttacksPageWithRole = (props) => {
+  const { isAdmin } = useUserRole();
+  return <ConnectedAttacksPage {...props} isAdmin={isAdmin} />;
+};
+
+export default AttacksPageWithRole;

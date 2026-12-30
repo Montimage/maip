@@ -1,16 +1,17 @@
 const express = require('express');
+const { setOwner, ownsSession } = require('../utils/ownership');
 const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const { REPORT_PATH } = require('../constants');
-const { startMMTOffline, startMMTOnline, stopMMT, getMMTStatus } = require('../mmt/mmt-connector');
-const { listFilesByTypeAsync } = require('../utils/file-utils');
+const { startMMTOffline, startMMTOnline, stopMMT, getMMTStatus } = require('../mmt/mmtConnector');
+const { listFilesByTypeAsync } = require('../utils/fileUtils');
 const { interfaceExist } = require('../utils/utils');
-const { queueFeatureExtraction } = require('../queue/job-queue');
+const { queueFeatureExtraction } = require('../queue/jobQueue');
 const sessionManager = require('../utils/sessionManager');
 const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
-const { identifyProtocolByPort } = require('../constants/protocols');
+const { identifyProtocolByPort } = require('../utils/protocols');
 
 // Apply user identification middleware to all routes
 router.use(identifyUser);
@@ -31,7 +32,6 @@ let dpiState = {
   cumulativeConversations: {},
   cumulativePacketSizes: [],
   cumulativeStatistics: null,
-  viewers: 0,
   startedBy: null,
 };
 
@@ -677,7 +677,10 @@ function aggregateTrafficData(trafficTimeSeries, windowSize = 1, isOnlineMode = 
 // GET /api/dpi/status - Get current DPI analysis status
 router.get('/status', (req, res) => {
   const mmtStatus = getMMTStatus();
-  
+  // dpiState holds the live (online) capture: only admins see it
+  if (!req.isAdmin) {
+    return res.json({ isRunning: false, mode: null, sessionId: null, mmtRunning: mmtStatus.isRunning });
+  }
   res.json({
     ...dpiState,
     mmtRunning: mmtStatus.isRunning,
@@ -701,9 +704,7 @@ router.post('/start/offline', async (req, res) => {
     }
     
     // Queue-based approach is ENABLED BY DEFAULT for better performance with 30+ users
-    // Can be disabled via: USE_QUEUE_BY_DEFAULT=false in .env or useQueue:false in request
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false'; // Default: true
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[DPI] Using queue-based processing for:', pcapFile);
@@ -717,7 +718,8 @@ router.post('/start/offline', async (req, res) => {
         isMalicious: null,
         priority: 5,
         jobType: 'dpi', // Mark as DPI job
-        userId: userId // Pass userId for path resolution
+        userId: userId, // Pass userId for path resolution
+        ownerId: userId,
       });
       
       const jobId = result.jobId;
@@ -725,6 +727,7 @@ router.post('/start/offline', async (req, res) => {
       
       // Create session in session manager
       sessionManager.createSession('dpi', sessionId, 'offline', {
+        ownerId: req.userId,
         pcapFile,
         interface: null,
         hierarchyData: null,
@@ -750,8 +753,10 @@ router.post('/start/offline', async (req, res) => {
         return res.status(500).json({ error: status.error });
       }
       
+      setOwner('report', `report-${status.sessionId}`, req.userId);
       // Create session in session manager
       sessionManager.createSession('dpi', status.sessionId, 'offline', {
+        ownerId: req.userId,
         pcapFile,
         interface: null,
         hierarchyData: null,
@@ -783,11 +788,8 @@ router.post('/start/online', async (req, res) => {
     if (dpiState.isRunning && dpiState.mode === 'online') {
       return res.status(409).json({ 
         error: 'Online DPI session already running',
-        message: 'Online DPI is already running. You can view the live data, but cannot start a new session.',
+        message: 'Online DPI is already running. Stop it before starting a new session.',
         currentSession: dpiState.sessionId,
-        startedBy: dpiState.startedBy,
-        viewers: dpiState.viewers,
-        hint: 'Use GET /api/dpi/data to view live capture data'
       });
     }
     
@@ -811,18 +813,17 @@ router.post('/start/online', async (req, res) => {
         cumulativeConversations: {},
         cumulativePacketSizes: [],
         cumulativeStatistics: null,
-        viewers: 1,
-        startedBy: req.ip || 'unknown',
+        startedBy: req.userId,
       };
       
       // Create session in session manager (for online mode)
       sessionManager.createSession('dpi', status.sessionId, 'online', {
+        ownerId: req.userId,
         interface: netInterface,
         pcapFile: null,
         hierarchyData: null,
         trafficData: [],
-        viewers: 1,
-        startedBy: req.ip || 'unknown',
+        startedBy: req.userId,
       });
       
       res.json({ 
@@ -840,6 +841,10 @@ router.post('/start/online', async (req, res) => {
 // POST /api/dpi/stop - Stop the running DPI analysis
 router.post('/stop', async (req, res) => {
   try {
+    // Live (interface) analysis is admin-only, so only admins may stop it
+    if (dpiState.isRunning && dpiState.mode === 'online' && !req.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required to stop online analysis' });
+    }
     console.log('[DPI] Stop request received');
     console.log('[DPI] Stopping analysis...');
     
@@ -881,6 +886,10 @@ router.get('/data', async (req, res) => {
     if (sessionId) {
       // Explicit sessionId provided - use session manager (offline mode)
       session = sessionManager.getSession('dpi', sessionId);
+      // Sessions are private to their owner; live (online) sessions to admins
+      if (session && (!ownsSession(req, session) || (session.mode === 'online' && !req.isAdmin))) {
+        session = null;
+      }
       if (!session) {
         console.log('[DPI] Session not found:', sessionId);
         return res.status(404).json({ 
@@ -889,8 +898,14 @@ router.get('/data', async (req, res) => {
         });
       }
       console.log('[DPI] Using session from session manager:', sessionId);
+    } else if (!req.isAdmin) {
+      // Without a sessionId this returns the live capture, which only admins may see
+      return res.status(404).json({
+        error: 'No DPI session active',
+        message: 'Provide the sessionId of your analysis.'
+      });
     } else {
-      // No sessionId - check for online session (backward compatibility)
+      // No sessionId - live (online) session, admins only
       const onlineSession = sessionManager.getOnlineSession('dpi');
       if (onlineSession) {
         session = onlineSession;
@@ -906,11 +921,6 @@ router.get('/data', async (req, res) => {
           message: 'No DPI analysis is currently running. Start one first, or provide sessionId parameter.'
         });
       }
-    }
-    
-    // Increment viewer count for online sessions
-    if (session.mode === 'online') {
-      session.viewers = Math.max(session.viewers || 1, 1);
     }
     
     const outputDir = path.join(REPORT_PATH, `report-${session.sessionId}`);

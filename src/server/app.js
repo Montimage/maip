@@ -1,42 +1,17 @@
-const { expressCspHeader, INLINE, NONE, SELF } = require('express-csp-header');
+const { expressCspHeader } = require('express-csp-header');
 var express = require('express');
-const https = require('https');
-const fs = require('fs');
-var path = require('path');
 var cookieParser = require('cookie-parser');
 const logger = require('morgan');
 const fileUpload = require('express-fileupload');
 const swaggerUi = require('swagger-ui-express');
 const swaggerDocument = require('./swagger/swagger.json');
-var bodyParser = require('body-parser');
 const dotenv = require('dotenv');
 const cors = require('cors');
-const { URL } = require('url');
 
 // Load environment variables from .env (if present)
 dotenv.config();
-// Derive server configuration, preferring REACT_APP_API_URL when present
-const API_URL_STR = process.env.REACT_APP_API_URL;
-let derivedProtocol = undefined;
-let derivedPort = undefined;
-if (API_URL_STR) {
-  try {
-    const parsed = new URL(API_URL_STR);
-    derivedProtocol = parsed.protocol === 'https:' ? 'HTTPS' : 'HTTP';
-    // If no explicit port in the URL, fall back to standard ports
-    const portFromUrl = parsed.port ? parseInt(parsed.port, 10) : (derivedProtocol === 'HTTPS' ? 443 : 80);
-    if (!Number.isNaN(portFromUrl)) {
-      derivedPort = portFromUrl;
-    }
-  } catch (e) {
-    console.warn(`[CONFIG] Failed to parse REACT_APP_API_URL='${API_URL_STR}': ${e.message}`);
-  }
-}
-
-// Server configuration with sensible defaults and overrides
-const PROTOCOL = process.env.PROTOCOL || derivedProtocol || 'HTTP';
-const SERVER_HOST = process.env.SERVER_HOST || '0.0.0.0';
-const SERVER_PORT = (process.env.SERVER_PORT && parseInt(process.env.SERVER_PORT, 10)) || derivedPort || 31057;
+const SERVER_HOST = '0.0.0.0';
+const SERVER_PORT = parseInt(process.env.SERVER_PORT, 10) || 31057;
 
 const mmtRouter = require('./routes/mmt');
 const pcapRouter = require('./routes/pcap');
@@ -64,89 +39,34 @@ const app = express();
 var compression = require('compression');
 var helmet = require('helmet');
 const { rejectUnsafePaths } = require('./utils/safePath');
+const { authenticate } = require('./middleware/userAuth');
+const { accessPolicy } = require('./middleware/accessPolicy');
+const { apiLimiter, jobLimiter } = require('./middleware/rateLimits');
+const { allowedOrigins } = require('./utils/origins');
 
+// Trust X-Forwarded-For only from proxies on private networks (Docker, nginx/Caddy on
+// the same host), so clients cannot fake their IP for rate limiting
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+app.disable('x-powered-by');
 app.use(compression()); //Compress all routes
 app.use(helmet());
 app.set("port", SERVER_PORT);
 app.use(logger('dev'));
-// Set generous limits for JSON and urlencoded bodies to accommodate large payloads
-app.use(express.json({ limit: '200mb' }));
-app.use(express.urlencoded({ extended: true, limit: '200mb' }));
+// Request bodies are small JSON configs; pcaps go through fileUpload below
+const BODY_LIMIT = '10mb';
+app.use(express.json({ limit: BODY_LIMIT }));
+app.use(express.urlencoded({ extended: true, limit: BODY_LIMIT }));
 app.use(cookieParser());
-// Stop oversized uploads while streaming instead of buffering them (MAX_PCAP_SIZE, default 50 MB)
-const { MAX_FILE_SIZE } = require('./utils/fileSecurityValidator');
-app.use(fileUpload({
-  limits: { fileSize: MAX_FILE_SIZE },
-  abortOnLimit: true,
-  responseOnLimit: JSON.stringify({
-    error: 'File too large',
-    message: `File size exceeds maximum limit of ${Math.round(MAX_FILE_SIZE / (1024 * 1024))} MB`,
-  }),
-}));
 // Set up CORS
-// Build allowed origins from environment variables
-const allowedOrigins = [
-  'http://localhost:3000',
-  'https://localhost:3000',
-  'http://0.0.0.0:3000',
-];
-
-// Add custom origins from environment variable (comma-separated)
-if (process.env.CORS_ALLOWED_ORIGINS) {
-  const customOrigins = process.env.CORS_ALLOWED_ORIGINS.split(',').map(o => o.trim());
-  allowedOrigins.push(...customOrigins);
-}
-
-// Automatically derive origins from REACT_APP_API_URL if present
-if (API_URL_STR) {
-  try {
-    const parsed = new URL(API_URL_STR);
-    const baseOrigin = `${parsed.protocol}//${parsed.hostname}`;
-    
-    // Add the base domain with common ports
-    allowedOrigins.push(baseOrigin);
-    allowedOrigins.push(`http://${parsed.hostname}:3000`);
-    allowedOrigins.push(`https://${parsed.hostname}:3000`);
-    
-    // If there's a port in the URL, add that too
-    if (parsed.port) {
-      allowedOrigins.push(`${parsed.protocol}//${parsed.hostname}:${parsed.port}`);
-    }
-  } catch (e) {
-    console.warn(`[CORS] Failed to derive origins from REACT_APP_API_URL: ${e.message}`);
-  }
-}
-
-// Remove duplicates
-const uniqueOrigins = [...new Set(allowedOrigins)];
-
+const uniqueOrigins = allowedOrigins();
 console.log('[CORS] Allowed origins:', uniqueOrigins);
 
 // Configure CORS with allowed origins
 app.use(cors({
   origin: uniqueOrigins,
   methods: ['GET', 'POST', 'DELETE', 'PUT'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Session-Id', 'X-Requested-With'],
 }));
-/* // Add headers
-app.use((req, res, next) => {
-  // Website you wish to allow to connect
-  res.setHeader('Access-Control-Allow-Origin', '*');
-
-  // Request methods you wish to allow
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, PUT');
-
-  // Request headers you wish to allow
-  res.setHeader('Access-Control-Allow-Headers', 'X-Requested-With, content-type, authorization');
-
-  // Set to true if you need the website to include cookies in the requests sent
-  // to the API (e.g. in case you use sessions)
-  res.setHeader('Access-Control-Allow-Credentials', true);
-
-  // Log the request
-  // logInfo(`${req.method} ${req.protocol}://${req.hostname}${req.path} ${res.statusCode}`);
-  // Pass to next layer of middleware
-  next();
-}); */
 
 app.use(expressCspHeader({
   policies: {
@@ -161,6 +81,21 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/api', rejectUnsafePaths);
+// Identity (verified Clerk token or anonymous), then rate limits, then who-can-call-what
+app.use('/api', authenticate);
+app.use('/api', apiLimiter, jobLimiter);
+app.use('/api', accessPolicy);
+// Parse uploads only after the caller is allowed to make the request
+// Stop oversized uploads while streaming instead of buffering them (MAX_PCAP_SIZE_MB, default 50 MB)
+const { MAX_FILE_SIZE } = require('./utils/fileSecurityValidator');
+app.use(fileUpload({
+  limits: { fileSize: MAX_FILE_SIZE },
+  abortOnLimit: true,
+  responseOnLimit: JSON.stringify({
+    error: 'File too large',
+    message: `File size exceeds maximum limit of ${Math.round(MAX_FILE_SIZE / (1024 * 1024))} MB`,
+  }),
+}));
 
 app.use('/api/mmt', mmtRouter);
 app.use('/api/pcaps', pcapRouter);
@@ -193,24 +128,22 @@ app.use(['/api-docs', '/docs'], swaggerUi.serve, swaggerUi.setup(swaggerDocument
 
 module.exports = app;
 
-let server;
-if (PROTOCOL === 'HTTP') {
-  server = app.listen(SERVER_PORT, SERVER_HOST, () => {
-    console.log(`[HTTP SERVER] NDR server started on http://${SERVER_HOST}:${SERVER_PORT}`);
-    
-    // Start periodic cleanup of all sessions (every 15 minutes)
-    const sessionManager = require('./utils/sessionManager');
-    
-    setInterval(() => {
-      console.log('[SessionManager] Running periodic cleanup for all session types...');
-      const cleaned = sessionManager.cleanupOldSessions();
-      if (cleaned === 0) {
-        console.log('[SessionManager] No old sessions to clean up');
-      }
-    }, 15 * 60 * 1000); // 15 minutes
-    
-    console.log('[SessionManager] Periodic cleanup scheduled (every 15 minutes) for all session types (DPI, Prediction, XAI, Attacks)');
-  });
-}
+// Plain HTTP: TLS is terminated by the reverse proxy (Caddy)
+const server = app.listen(SERVER_PORT, SERVER_HOST, () => {
+  console.log(`[HTTP SERVER] MAIP server started on http://${SERVER_HOST}:${SERVER_PORT}`);
+  
+  // Start periodic cleanup of all sessions (every 15 minutes)
+  const sessionManager = require('./utils/sessionManager');
+  
+  setInterval(() => {
+    console.log('[SessionManager] Running periodic cleanup for all session types...');
+    const cleaned = sessionManager.cleanupOldSessions();
+    if (cleaned === 0) {
+      console.log('[SessionManager] No old sessions to clean up');
+    }
+  }, 15 * 60 * 1000); // 15 minutes
+  
+  console.log('[SessionManager] Periodic cleanup scheduled (every 15 minutes) for all session types (DPI, Prediction, XAI, Attacks)');
+});
 
 module.exports = server;

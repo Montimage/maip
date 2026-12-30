@@ -4,11 +4,14 @@ const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const { USE_SUDO } = process.env;
+// Responses carry only the file name, never the server's directory layout
+const fileName = (f) => (f ? path.basename(f) : f);
+
 
 const { PCAP_PATH } = require('../constants');
 const { identifyUser, requireAdmin } = require('../middleware/userAuth');
 const ruleManager = require('../utils/ruleManager');
+const { ownsSession } = require('../utils/ownership');
 const {
   MAX_SESSION_ALERTS, resolveSecurityBin, findLatestSecurityCsv, parseSecurityCsv,
   parseRuleVerdictsFromText, readSessionAlerts, alertsPayload,
@@ -20,7 +23,7 @@ const { resolvePcapPath } = require('../utils/pcapResolver');
 const { resolveInside } = require('../utils/safePath');
 const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConverter');
 const {
-  privileged, formatCommand, runFile,
+  formatCommand,
   isValidIface, normalizeExcludeRules, parseIntInRange,
 } = require('../utils/safeExec');
 // Output folder for mmt_security CSVs
@@ -28,11 +31,7 @@ const SECURITY_OUT_DIR = path.join(__dirname, '../mmt/outputs');
 // Import unified session manager
 const sessionManager = require('../utils/sessionManager');
 // Import queue functions
-const { queueRuleBasedDetection, getJobStatus } = require('../queue/job-queue');
-
-// Default to sudo unless explicitly disabled; use non-interactive to avoid blocking
-const SUDO_ENABLED = USE_SUDO !== 'false';
-const sudoCmd = (bin, args) => privileged(bin, args, SUDO_ENABLED);
+const { queueRuleBasedDetection, getJobStatus } = require('../queue/jobQueue');
 
 // Validates common mmt_security options; returns { error } or normalized values
 function parseSecurityOptions({ excludeRules, cores }) {
@@ -84,7 +83,7 @@ router.get('/rule-based/status', async (req, res) => {
     if (sessionId) {
       // Get specific session status
       const session = sessionManager.getSession('attacks', sessionId);
-      if (!session) {
+      if (!canReadSession(req, session)) {
         return res.status(404).json({ error: 'Session not found', sessionId });
       }
       const lastFile = session.outputFile || findLatestSecurityCsv(session.outputDir);
@@ -103,7 +102,10 @@ router.get('/rule-based/status', async (req, res) => {
       });
     }
     
-    // Legacy: return global secState (for backward compatibility)
+    // Legacy global state = the live (online) capture: admins only
+    if (!isAdmin) {
+      return res.send({ ok: true, isRunning: false, isAdmin, canStartOnline: false });
+    }
     const lastFile = secState.outputFile || findLatestSecurityCsv(secState.outputDir);
     if (lastFile) secState.outputFile = lastFile;
     // Check if requester is the owner
@@ -130,13 +132,14 @@ router.get('/rule-based/alerts', async (req, res) => {
     if (sessionId) {
       // Get alerts for specific session
       const session = sessionManager.getSession('attacks', sessionId);
-      if (!session) {
+      if (!canReadSession(req, session)) {
         return res.status(404).json({ error: 'Session not found', sessionId });
       }
       file = session.outputFile || findLatestSecurityCsv(session.outputDir);
       outputDir = session.outputDir;
     } else {
-      // Legacy: use global secState
+      // Legacy global state = the live (online) capture: admins only
+      if (!req.isAdmin) return res.send({ ok: true, count: 0, total: 0, aggregated: true, alerts: [] });
       file = secState.outputFile || findLatestSecurityCsv(secState.outputDir);
       outputDir = secState.outputDir;
     }
@@ -145,7 +148,7 @@ router.get('/rule-based/alerts', async (req, res) => {
     const raw = req.query.raw === 'true';
     const rawAlerts = readSessionAlerts(outputDir, file);
     if (rawAlerts.length === 0) return res.send({ ok: true, count: 0, total: 0, aggregated: !raw, alerts: [] });
-    res.send({ ok: true, file, ...alertsPayload(rawAlerts, raw, limit) });
+    res.send({ ok: true, file: fileName(file), ...alertsPayload(rawAlerts, raw, limit) });
   } catch (e) {
     res.status(500).send(e.message || 'Failed to read alerts');
   }
@@ -155,17 +158,17 @@ router.get('/rule-based/alerts', async (req, res) => {
 // Rule catalog and management
 // ------------------------------
 
-// Rule editing is off unless ENABLE_RULE_EDITING=true (and the caller is an admin)
-function requireRuleEditing(req, res, next) {
-  if (!ruleManager.isEditingEnabled()) return res.status(403).send('Rule editing is disabled on this server');
-  return requireAdmin(req, res, next);
+/** Sessions are private to their owner; live (online) sessions to admins. */
+function canReadSession(req, session) {
+  if (!session || !ownsSession(req, session)) return false;
+  return session.mode !== 'online' || !!req.isAdmin;
 }
 
 // List available rules (catalog for the selection table)
 router.get('/rule-based/rules', async (req, res) => {
   try {
     const refresh = req.query.refresh === 'true';
-    res.json({ ok: true, editingEnabled: ruleManager.isEditingEnabled(), rules: await ruleManager.listRules({ refresh }) });
+    res.json({ ok: true, editingEnabled: !!req.isAdmin, rules: await ruleManager.listRules({ refresh }) });
   } catch (e) {
     res.status(500).send(e.message || 'Failed to list rules');
   }
@@ -179,7 +182,7 @@ router.get('/rule-based/rules/:id/xml', (req, res) => {
 });
 
 // Add a user rule: { filename, xml }. Compiled before it is accepted.
-router.post('/rule-based/rules', requireRuleEditing, async (req, res) => {
+router.post('/rule-based/rules', requireAdmin, async (req, res) => {
   try {
     const { filename, xml } = req.body || {};
     if (!filename || !xml) return res.status(400).send('Missing filename or xml');
@@ -192,7 +195,7 @@ router.post('/rule-based/rules', requireRuleEditing, async (req, res) => {
 });
 
 // Edit a user-added rule's XML. Predefined rules are protected.
-router.put('/rule-based/rules/:id', requireRuleEditing, async (req, res) => {
+router.put('/rule-based/rules/:id', requireAdmin, async (req, res) => {
   try {
     const { xml } = req.body || {};
     if (!xml) return res.status(400).send('Missing xml');
@@ -205,7 +208,7 @@ router.put('/rule-based/rules/:id', requireRuleEditing, async (req, res) => {
 });
 
 // Remove a user-added rule. Predefined rules are protected.
-router.delete('/rule-based/rules/:id', requireRuleEditing, async (req, res) => {
+router.delete('/rule-based/rules/:id', requireAdmin, async (req, res) => {
   try {
     const r = await ruleManager.deleteRule(req.params.id);
     if (!r.ok) return res.status(400).send(r.error);
@@ -236,17 +239,6 @@ router.post('/rule-based/online/start', async (req, res) => {
       });
     }
 
-    // If sudo is enabled, verify non-interactive sudo works; otherwise return guidance
-    if (SUDO_ENABLED) {
-      try {
-        await runFile('sudo', ['-n', '-v']);
-      } catch (e) {
-        return res.status(403).send(
-          'sudo is configured but requires a password. Either set USE_SUDO=false and grant capabilities to mmt_security (setcap cap_net_raw,cap_net_admin+eip), or configure sudoers NOPASSWD for the binary.'
-        );
-      }
-    }
-
     const outDirBase = SECURITY_OUT_DIR;
     // Use a unique folder per run to avoid reading previous alerts
     const runDir = path.join(outDirBase, `run-${Date.now()}`);
@@ -261,7 +253,7 @@ router.post('/rule-based/online/start', async (req, res) => {
     // ensure trailing slash and include rotation interval so files are created under the run folder
     args.push('-f', `${runDir}/:${interval === undefined ? 5 : interval}`);
 
-    const [runCmd, runArgs] = sudoCmd(bin, args);
+    const [runCmd, runArgs] = [bin, args];
     const cmd = formatCommand(runCmd, runArgs);
     console.log('[SECURITY][rule-based][online] Executing:', cmd);
 
@@ -326,6 +318,7 @@ router.post('/rule-based/online/start', async (req, res) => {
 
     // Create session in session manager
     sessionManager.createSession('attacks', sessionId, 'online', {
+      ownerId: req.userId,
       pid: child.pid,
       iface,
       pcapFile: null,
@@ -365,8 +358,8 @@ router.post('/rule-based/online/stop', async (req, res) => {
       process.kill(stoppedPid, 'SIGINT');
     } catch (e) {
       console.warn('[SECURITY] Failed SIGINT by PID, trying pkill');
-      execFile(...sudoCmd('pkill', ['-f', 'mmt_security']), (err) => {
-        if (err) execFile(...sudoCmd('pkill', ['-f', 'mmt-security']), () => {});
+      execFile('pkill', ['-f', 'mmt_security'], (err) => {
+        if (err) execFile('pkill', ['-f', 'mmt-security'], () => {});
       });
     }
     // Wait briefly for the process to exit so ruleVerdicts can be finalized
@@ -408,7 +401,8 @@ router.post('/rule-based/offline', async (req, res) => {
     const { excludeRules, cores } = opts;
     let inputPath = null;
     if (filePath) {
-      // Only files under the pcap directory (e.g. online capture slices)
+      // Online capture slices: admin-only, since it can point anywhere under the pcap folder
+      if (!req.isAdmin) return res.status(403).send('Admin access required for filePath');
       inputPath = resolveInside(PCAP_PATH, String(filePath));
       if (!inputPath) return res.status(400).send('Invalid filePath');
     }
@@ -417,20 +411,20 @@ router.post('/rule-based/offline', async (req, res) => {
       inputPath = resolvePcapPath(pcapFile, userId);
     }
     if (!inputPath) return res.status(400).send('Missing pcapFile or filePath');
-    if (!fs.existsSync(inputPath)) return res.status(404).send(`PCAP not found: ${inputPath}`);
+    if (!fs.existsSync(inputPath)) return res.status(404).send(`PCAP not found: ${pcapFile || path.basename(inputPath)}`);
 
     // Generate unique session ID for this offline detection
     const sessionId = `security_offline_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     
     // Queue-based approach is ENABLED BY DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[SECURITY][rule-based][offline] Using queue-based processing for session:', sessionId);
       
       // Queue the job
       const result = await queueRuleBasedDetection({
+        ownerId: req.userId,
         pcapFile,
         filePath: inputPath,
         sessionId,
@@ -445,6 +439,7 @@ router.post('/rule-based/offline', async (req, res) => {
       
       // Create session in session manager
       sessionManager.createSession('attacks', sessionId, 'offline', {
+        ownerId: req.userId,
         pcapFile,
         filePath: inputPath,
         outputDir: null, // Will be set by worker
@@ -481,7 +476,7 @@ router.post('/rule-based/offline', async (req, res) => {
           return res.send({ 
             ok: true, 
             sessionId, 
-            file, 
+            file: fileName(file), 
             ...alertsPayload(rawAlerts), 
             ruleVerdicts: status.result?.ruleVerdicts || [],
             queued: true,
@@ -524,6 +519,7 @@ router.post('/rule-based/offline', async (req, res) => {
 
     // Create session in session manager
     sessionManager.createSession('attacks', sessionId, 'offline', {
+      ownerId: req.userId,
       pcapFile,
       filePath: inputPath,
       outputDir: outDir,
@@ -556,7 +552,7 @@ router.post('/rule-based/offline', async (req, res) => {
       res.send({ 
         ok: true, 
         sessionId, 
-        file, 
+        file: fileName(file), 
         ...payload, 
         ruleVerdicts 
       });

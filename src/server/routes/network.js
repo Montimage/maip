@@ -1,10 +1,11 @@
 const express = require('express');
+const { canAccess } = require('../utils/ownership');
 const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const { REPORT_PATH } = require('../constants');
 const { identifyUser } = require('../middleware/userAuth');
-const { listFilesByTypeAsync } = require('../utils/file-utils');
+const { listFilesByTypeAsync } = require('../utils/fileUtils');
 const geoip = require('geoip-lite');
 
 // Country code to name mapping (common countries)
@@ -51,6 +52,8 @@ router.get('/analysis', async (req, res) => {
         const fullPath = path.join(REPORT_PATH, item);
         return fs.statSync(fullPath).isDirectory() && item.startsWith('report-');
       })
+      // Only the requester's own reports (and the shared demo ones)
+      .filter(item => canAccess(req, 'report', item))
       .sort((a, b) => {
         // Sort by modification time (newest first)
         const statA = fs.statSync(path.join(REPORT_PATH, a));

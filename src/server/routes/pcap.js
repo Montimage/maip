@@ -9,7 +9,7 @@ const {
 } = require('../constants');
 const {
   createFolderSync,
-} = require('../utils/file-utils');
+} = require('../utils/fileUtils');
 const { identifyUser } = require('../middleware/userAuth');
 const {
   validatePcapFile,

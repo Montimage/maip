@@ -5,7 +5,6 @@ import { PlayCircleOutlined, StopOutlined, DownOutlined, FolderOpenOutlined, Loc
 import { Line, Pie, Column, Area, Histogram } from '@ant-design/plots';
 import { SERVER_URL, MAX_PCAP_SIZE_BYTES, MAX_PCAP_SIZE_MB } from '../constants';
 import { useUserRole } from '../hooks/useUserRole';
-import { getUserHeaders, fetchWithAuth } from '../utils/fetchWithAuth';
 
 const { Option } = Select;
 
@@ -222,7 +221,7 @@ class DPIPage extends Component {
 
   loadPcapFiles = async () => {
     try {
-      const response = await fetchWithAuth(`${SERVER_URL}/api/pcaps`, {}, this.props.userRole);
+      const response = await fetch(`${SERVER_URL}/api/pcaps`);
       if (response.ok) {
         const data = await response.json();
         // data now contains: { pcaps: [{name, type, path}], samples: [...], userUploads: [...] }
@@ -271,12 +270,9 @@ class DPIPage extends Component {
       const formData = new FormData();
       formData.append('pcapFile', file);
       
-      // Add user authentication headers
-      const userHeaders = getUserHeaders(this.props.userRole);
       const res = await fetch(`${SERVER_URL}/api/pcaps`, { 
         method: 'POST', 
         body: formData,
-        headers: userHeaders,
       });
       
       if (!res.ok) {
@@ -722,7 +718,7 @@ class DPIPage extends Component {
         ? { pcapFile: selectedPcap }
         : { interface: selectedInterface };
       
-      const response = await fetchWithAuth(endpoint, {
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

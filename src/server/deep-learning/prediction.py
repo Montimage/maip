@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
 from tensorflow.keras.models import load_model
-from eventToFeature import eventsToFeatures
+from event_to_feature import eventsToFeatures
 
 sys.path.append(sys.path[0] + '/..')
 

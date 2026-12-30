@@ -18,7 +18,6 @@ import {
 import { buildAttackTable } from '../utils/attacksTable';
 import FeatureCharts from '../components/FeatureCharts';
 import FeatureDescriptions from '../components/FeatureDescriptions';
-import { getUserHeaders, fetchWithAuth } from '../utils/fetchWithAuth';
 
 class FeatureExtractionPage extends Component {
   constructor(props) {
@@ -149,7 +148,7 @@ class FeatureExtractionPage extends Component {
 
   loadPcapFiles = async () => {
     try {
-      const res = await fetchWithAuth(`${SERVER_URL}/api/pcaps`, {}, this.props.userRole);
+      const res = await fetch(`${SERVER_URL}/api/pcaps`);
       if (!res.ok) return;
       const data = await res.json();
       const pcaps = (data && data.pcaps) ? data.pcaps : [];
@@ -216,12 +215,9 @@ class FeatureExtractionPage extends Component {
       const formData = new FormData();
       formData.append('pcapFile', file);
       
-      // Add user authentication headers
-      const userHeaders = getUserHeaders(this.props.userRole);
       const res = await fetch(`${SERVER_URL}/api/pcaps`, { 
         method: 'POST', 
         body: formData,
-        headers: userHeaders,
       });
       
       if (!res.ok) {

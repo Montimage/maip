@@ -12,8 +12,7 @@ const ProtectedRoute = ({ children }) => {
 
   // Check if Clerk is configured
   const hasClerkKey = !!(
-    process.env.REACT_APP_CLERK_PUBLISHABLE_KEY ||
-    process.env.VITE_CLERK_PUBLISHABLE_KEY
+    process.env.REACT_APP_CLERK_PUBLISHABLE_KEY
   );
 
   // If Clerk is not configured, allow access (backwards compatibility)

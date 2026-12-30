@@ -7,7 +7,7 @@
  * deb-installed /opt/mmt/security/rules only when ./rules is absent, so
  * detection runs with cwd=WORKSPACE.
  *
- * Adding/editing/removing rules is disabled unless ENABLE_RULE_EDITING=true.
+ * Adding/editing/removing rules is reserved to admins (see middleware/accessPolicy.js).
  * Predefined rules (shipped XML) can never be edited or removed.
  */
 const fs = require('fs');
@@ -20,7 +20,6 @@ const SO_DIR = path.join(WORKSPACE, 'rules'); // must be named "rules" for mmt_s
 const USER_RULES_FILE = path.join(WORKSPACE, 'user-rules.json'); // ids added at runtime (gitignored)
 const MAX_XML_BYTES = 256 * 1024;
 
-const isEditingEnabled = () => process.env.ENABLE_RULE_EDITING === 'true';
 
 function resolveBin(name) {
   const installed = `/opt/mmt/security/bin/${name}`;
@@ -245,7 +244,6 @@ module.exports = {
   WORKSPACE,
   XML_DIR,
   SO_DIR,
-  isEditingEnabled,
   bootstrap,
   listRules,
   getRuleXml,

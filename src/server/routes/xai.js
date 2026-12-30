@@ -1,4 +1,5 @@
 const express = require('express');
+const { canAccess } = require('../utils/ownership');
 
 const router = express.Router();
 
@@ -12,10 +13,10 @@ const {
   runLIMEQueued,
   runSHAPForFlowQueued,
   runLIMEForFlowQueued,
-} = require('../deep-learning/xai-connector');
+} = require('../deep-learning/xaiConnector');
 const {
   isFileExist,
-} = require('../utils/file-utils');
+} = require('../utils/fileUtils');
 
 const {
   XAI_PATH,
@@ -34,13 +35,14 @@ router.get('/', (_, res) => {
 router.post('/shap/flow', async (req, res) => {
   try {
     const { shapFlowConfig, useQueue } = req.body;
+    if (shapFlowConfig && shapFlowConfig.predictionId && !canAccess(req, 'prediction', shapFlowConfig.predictionId)) {
+      return res.status(404).send({ error: 'Prediction not found' });
+    }
     if (!shapFlowConfig) {
       return res.status(401).send({ error: 'Missing SHAP flow configuration. Please read the docs' });
     }
     
-    // Queue-based approach controlled by USE_QUEUE_BY_DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[XAI] Using queue-based processing for SHAP flow');
@@ -70,9 +72,7 @@ router.post('/shap', async (req, res) => {
       });
     }
     
-    // Queue-based approach controlled by USE_QUEUE_BY_DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[XAI] Using queue-based processing for SHAP');
@@ -112,13 +112,14 @@ router.get('/lime/instance-probs/:modelId', (req, res) => {
 router.post('/lime/flow', async (req, res) => {
   try {
     const { limeFlowConfig, useQueue } = req.body;
+    if (limeFlowConfig && limeFlowConfig.predictionId && !canAccess(req, 'prediction', limeFlowConfig.predictionId)) {
+      return res.status(404).send({ error: 'Prediction not found' });
+    }
     if (!limeFlowConfig) {
       return res.status(401).send({ error: 'Missing LIME flow configuration. Please read the docs' });
     }
     
-    // Queue-based approach controlled by USE_QUEUE_BY_DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[XAI] Using queue-based processing for LIME flow');
@@ -148,9 +149,7 @@ router.post('/lime', async (req, res) => {
       });
     }
     
-    // Queue-based approach controlled by USE_QUEUE_BY_DEFAULT
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false';
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[XAI] Using queue-based processing for LIME');

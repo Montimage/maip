@@ -1,13 +1,13 @@
 services:
   redis:
-    container_name: resilmesh_sap_ndr_redis
+    container_name: maip_redis
     image: redis:7-alpine
     restart: unless-stopped
     command: redis-server --appendonly yes
     ports:
       - "127.0.0.1:6379:6379"  # Bind to localhost only
     networks:
-      - resilmesh_network
+      - maip_network
     volumes:
       - redis_data:/data
     healthcheck:
@@ -16,9 +16,9 @@ services:
       timeout: 3s
       retries: 3
 
-  ndr_server:
-    container_name: resilmesh_sap_ndr_server
-    image: mont/ndr-server
+  maip_server:
+    container_name: maip_server
+    image: mont/maip-server
     restart: unless-stopped
     build:
       context: .
@@ -26,33 +26,30 @@ services:
     ports:
       - "31057:31057"  # Keep accessible for API access
     networks:
-      - resilmesh_network
+      - maip_network
     env_file:
       - .env
+    environment:
+      REDIS_URL: redis://redis:6379
+      NODE_OPTIONS: --max-old-space-size=4096
     cap_add:
       - NET_ADMIN
       - NET_RAW
     volumes:
-      - ./src/server/deep-learning/models:/ndr-app/src/server/deep-learning/models
-      - ./src/server/deep-learning/trainings:/ndr-app/src/server/deep-learning/trainings
-      - ./src/server/deep-learning/predictions:/ndr-app/src/server/deep-learning/predictions
-      - ./src/server/deep-learning/xai:/ndr-app/src/server/deep-learning/xai
-      - ./src/server/deep-learning/attacks:/ndr-app/src/server/deep-learning/attacks
-      - ./src/server/mmt/outputs:/ndr-app/src/server/mmt/outputs
-      - ./src/server/mmt/pcaps:/ndr-app/src/server/mmt/pcaps
+      - ./src/server/deep-learning/models:/maip-app/src/server/deep-learning/models
+      - ./src/server/deep-learning/trainings:/maip-app/src/server/deep-learning/trainings
+      - ./src/server/deep-learning/predictions:/maip-app/src/server/deep-learning/predictions
+      - ./src/server/deep-learning/xai:/maip-app/src/server/deep-learning/xai
+      - ./src/server/deep-learning/attacks:/maip-app/src/server/deep-learning/attacks
+      - ./src/server/mmt/outputs:/maip-app/src/server/mmt/outputs
+      - ./src/server/mmt/pcaps:/maip-app/src/server/mmt/pcaps
     depends_on:
       redis:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:31057/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
 
-  ndr_client:
-    container_name: resilmesh_sap_ndr_client
-    image: mont/ndr-client
+  maip_client:
+    container_name: maip_client
+    image: mont/maip-client
     restart: unless-stopped
     build:
       context: .
@@ -62,45 +59,44 @@ services:
         REACT_APP_CLERK_PUBLISHABLE_KEY: ${REACT_APP_CLERK_PUBLISHABLE_KEY:-}
         REACT_APP_ADMIN_EMAILS: ${REACT_APP_ADMIN_EMAILS:-}
         REACT_APP_ADMIN_USER_IDS: ${REACT_APP_ADMIN_USER_IDS:-}
-        REACT_APP_ADMIN_ORG_ID: ${REACT_APP_ADMIN_ORG_ID:-}
-        REACT_APP_MAX_PCAP_SIZE_MB: ${REACT_APP_MAX_PCAP_SIZE_MB:-50}
+        REACT_APP_MAX_PCAP_SIZE_MB: ${MAX_PCAP_SIZE_MB:-50}
     # Port 3000 exposed to host for direct access (Caddy optional)
     ports:
       - "3000:3000"  # Keep accessible for direct frontend access
     networks:
-      - resilmesh_network
+      - maip_network
     depends_on:
-      - ndr_server
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
+      - maip_server
 
   caddy:
-    container_name: resilmesh_sap_ndr_caddy
+    container_name: maip_caddy
     image: caddy:2-alpine
     restart: unless-stopped
+    environment:
+      MAIP_DOMAIN: ${MAIP_DOMAIN:-localhost}
     ports:
       - "80:80"     # HTTP (for Let's Encrypt challenge and redirect)
       - "443:443"   # HTTPS
       - "443:443/udp" # HTTP/3 (QUIC)
     networks:
-      - resilmesh_network
+      - maip_network
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
       - caddy_logs:/var/log/caddy
     depends_on:
-      - ndr_client
+      - maip_client
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80"]
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:80"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 10s
+
+networks:
+  maip_network:
+    driver: bridge
 
 volumes:
   redis_data:

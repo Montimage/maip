@@ -1,4 +1,5 @@
 const express = require('express');
+const { setOwner, canAccess } = require('../utils/ownership');
 const fs = require('fs');
 const path = require('path');
 const router = express.Router();
@@ -8,9 +9,9 @@ const {
   DEEP_LEARNING_PATH,
   PYTHON_CMD,
 } = require('../constants');
-const { listFilesByTypeAsync } = require('../utils/file-utils');
+const { listFilesByTypeAsync } = require('../utils/fileUtils');
 const { spawnCommand } = require('../utils/utils');
-const { startMMTOffline, getMMTStatus } = require('../mmt/mmt-connector');
+const { startMMTOffline, getMMTStatus } = require('../mmt/mmtConnector');
 const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
 
@@ -21,7 +22,7 @@ router.use(identifyUser);
 const {
   queueFeatureExtraction,
   getJobStatus,
-} = require('../queue/job-queue');
+} = require('../queue/jobQueue');
 
 // POST /api/features/extract
 // Body: { pcapFile: string, isMalicious?: boolean, useQueue?: boolean }
@@ -43,9 +44,7 @@ router.post('/extract', async (req, res) => {
     }
 
     // Queue-based approach is ENABLED BY DEFAULT for better performance with 30+ users
-    // Can be disabled via: USE_QUEUE_BY_DEFAULT=false in .env or useQueue:false in request
-    const useQueueDefault = process.env.USE_QUEUE_BY_DEFAULT !== 'false'; // Default: true
-    const shouldUseQueue = useQueue !== undefined ? useQueue : useQueueDefault;
+    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
     
     if (shouldUseQueue) {
       console.log('[Features] Using queue-based processing for:', pcapFile);
@@ -57,7 +56,8 @@ router.post('/extract', async (req, res) => {
         sessionId,
         isMalicious: isMalicious !== undefined ? isMalicious : null,
         priority: 5,
-        userId: userId // Pass userId for path resolution
+        userId: userId, // Pass userId for path resolution
+        ownerId: userId,
       });
       
       const jobId = result.jobId;
@@ -117,6 +117,7 @@ router.post('/extract', async (req, res) => {
         return res.status(500).send('Failed to start MMT offline');
       }
       const startedSessionId = sessionId;
+      setOwner('report', `report-${startedSessionId}`, userId);
       const outputDir = path.join(REPORT_PATH, `report-${startedSessionId}`);
       const logFile = path.join(outputDir, `features_${startedSessionId}.log`);
       const intervalMs = 2000;
@@ -145,14 +146,14 @@ router.post('/extract', async (req, res) => {
             // Determine label choice
             const hasLabel = (isMalicious === true || isMalicious === false);
             const featParams = [
-              path.join(DEEP_LEARNING_PATH, 'trafficToFeature.py'),
+              path.join(DEEP_LEARNING_PATH, 'traffic_to_feature.py'),
               finalReportCsv,
               outPkl,
               String(Boolean(isMalicious)),
             ];
             spawnCommand(PYTHON_CMD, featParams, logFile, (err2) => {
               if (err2) {
-                console.error('[features] trafficToFeature.py failed:', err2.message || err2);
+                console.error('[features] traffic_to_feature.py failed:', err2.message || err2);
                 return res.status(500).send('Feature extraction failed');
               }
 
@@ -211,6 +212,9 @@ router.get('/retrieve/:reportId', async (req, res) => {
       return res.status(400).json({ error: 'Missing reportId parameter' });
     }
     
+    if (!canAccess(req, 'report', reportId)) {
+      return res.status(404).json({ error: `Report directory not found: ${reportId}` });
+    }
     const reportDir = path.join(REPORT_PATH, reportId);
     if (!fs.existsSync(reportDir)) {
       return res.status(404).json({ error: `Report directory not found: ${reportId}` });

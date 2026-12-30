@@ -1,0 +1,81 @@
+name: Docker
+
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile.*'
+      - 'docker-compose.yml'
+      - 'Caddyfile'
+      - 'start-server.sh'
+      - 'package*.json'
+      - 'src/client/package*.json'
+      - 'src/server/deep-learning/requirements.txt'
+      - '.github/workflows/docker.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'Dockerfile.*'
+      - 'docker-compose.yml'
+      - 'Caddyfile'
+      - 'start-server.sh'
+      - 'package*.json'
+      - 'src/client/package*.json'
+      - 'src/server/deep-learning/requirements.txt'
+      - '.github/workflows/docker.yml'
+  workflow_dispatch:
+
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build images
+        run: |
+          cp env.example .env
+          docker compose build
+
+      - name: Image sizes
+        run: docker images --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep maip
+
+      - name: Start the stack
+        run: |
+          docker compose up -d
+          for i in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' maip_server)" = healthy ] && break
+            sleep 5
+          done
+          docker compose ps
+
+      - name: Smoke test through Caddy (HTTPS)
+        run: |
+          set -e
+          api() { curl -fsSk "$@"; }
+          B=https://localhost
+          api $B/ | grep -q '<title>MAIP</title>'
+          api $B/api/models | head -c 200; echo
+          api $B/api/security/rule-based/rules | grep -q '"ok":true'
+          # mmt-security, mmt-probe (DPI), Python feature extraction
+          api -X POST -H 'Content-Type: application/json' -d '{"pcapFile":"brave.pcap"}' \
+            $B/api/security/rule-based/offline | grep -q '"ok":true'
+          api -X POST -H 'Content-Type: application/json' -d '{"pcapFile":"brave.pcap","useQueue":false}' \
+            $B/api/dpi/start/offline | grep -q '"success":true'
+          api -X POST -H 'Content-Type: application/json' -d '{"pcapFile":"youtube7.pcap","useQueue":false}' \
+            $B/api/features/extract | grep -q '"csvContent"'
+          # TensorFlow prediction with a demo model and report
+          job=$(api -X POST -H 'Content-Type: application/json' \
+            -d '{"modelId":"model_1","reportId":"report-youtube7.pcap-624b4fe1-422c-4b81-bc4a-2d3a47919b8a","reportFileName":"1695745314.129769_0_youtube7.pcap.csv","useQueue":true}' \
+            $B/api/predict/offline | python3 -c 'import sys,json; print(json.load(sys.stdin)["jobId"])')
+          for i in $(seq 1 60); do
+            status=$(api $B/api/predict/job/$job | python3 -c 'import sys,json; print(json.load(sys.stdin)["status"])')
+            [ "$status" = completed ] && break
+            [ "$status" = failed ] && exit 1
+            sleep 5
+          done
+          echo "prediction: $status"
+          [ "$status" = completed ]
+
+      - name: Logs
+        if: always()
+        run: docker compose logs --no-color | tail -200

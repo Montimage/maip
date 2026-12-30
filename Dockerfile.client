@@ -1,63 +1,25 @@
-FROM ubuntu:20.04
+# Build the React app
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY src/client/package.json src/client/package-lock.json ./
+RUN npm ci --legacy-peer-deps
+COPY src/client/ ./
 
-# Set environment variable for non-interactive frontend
-ARG DEBIAN_FRONTEND=noninteractive
-
-# Accept build arguments for React environment variables
+# Build-time settings baked into the static files
 ARG REACT_APP_API_URL
 ARG REACT_APP_CLERK_PUBLISHABLE_KEY
 ARG REACT_APP_ADMIN_EMAILS
 ARG REACT_APP_ADMIN_USER_IDS
-ARG REACT_APP_ADMIN_ORG_ID
 ARG REACT_APP_MAX_PCAP_SIZE_MB
-
-# Set as environment variables for build process
-ENV REACT_APP_API_URL=$REACT_APP_API_URL
-ENV REACT_APP_CLERK_PUBLISHABLE_KEY=$REACT_APP_CLERK_PUBLISHABLE_KEY
-ENV REACT_APP_ADMIN_EMAILS=$REACT_APP_ADMIN_EMAILS
-ENV REACT_APP_ADMIN_USER_IDS=$REACT_APP_ADMIN_USER_IDS
-ENV REACT_APP_ADMIN_ORG_ID=$REACT_APP_ADMIN_ORG_ID
-ENV REACT_APP_MAX_PCAP_SIZE_MB=$REACT_APP_MAX_PCAP_SIZE_MB
-
-# Install necessary dependencies
-RUN apt-get update && \
-    apt-get install -y git wget cmake gcc g++ cpp curl xz-utils software-properties-common && \
-    rm -rf /var/lib/apt/lists/*
-
-# Install Node.js 22 LTS from the official binaries (pinned, checksum-verified)
-ARG NODE_VERSION=22.24.0
-ARG NODE_SHA256=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
-RUN curl -fsSLo /tmp/node.tar.xz https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz && \
-    echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - && \
-    tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 && \
-    rm /tmp/node.tar.xz
-
-# Install serve globally
-RUN npm install -g serve
-
-# Set working directory
-WORKDIR /ndr-app
-
-# Copy package files first for better caching
-COPY src/client/package*.json ./src/client/
-
-# Install dependencies
-WORKDIR /ndr-app/src/client
-RUN npm install -f
-
-# Copy the rest of the application
-WORKDIR /ndr-app
-COPY . .
-
-# Build the React app
-WORKDIR /ndr-app/src/client
 RUN npm run build
 
+# Serve the static files
+FROM node:22-alpine
+RUN npm install -g serve@14 && npm cache clean --force
+WORKDIR /app
+COPY --from=build /app/build ./
+USER node
 EXPOSE 3000
-
-# Add healthcheck
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:3000 || exit 1
-
-WORKDIR /ndr-app/src/client/build
+    CMD wget -q --spider http://localhost:3000 || exit 1
 CMD ["serve", "-s", ".", "-l", "3000"]

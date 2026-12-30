@@ -4,7 +4,6 @@ import { Button, Card, Select, Alert, Spin, Row, Col, Divider, Space, Tag, Table
 import { PlayCircleOutlined, StopOutlined, GlobalOutlined, ApartmentOutlined, UserOutlined, SwapOutlined, ReloadOutlined, EnvironmentOutlined, UploadOutlined, DatabaseOutlined, LockOutlined, FolderOpenOutlined, ApiOutlined } from '@ant-design/icons';
 import { Pie, Column } from '@ant-design/plots';
 import { SERVER_URL, MAX_PCAP_SIZE_BYTES, MAX_PCAP_SIZE_MB } from '../constants';
-import { getUserHeaders, fetchWithAuth } from '../utils/fetchWithAuth';
 import { useUserRole } from '../hooks/useUserRole';
 
 const { Option } = Select;
@@ -226,7 +225,7 @@ class NetworkPage extends Component {
 
   loadPcapFiles = async () => {
     try {
-      const response = await fetchWithAuth(`${SERVER_URL}/api/pcaps`, {}, this.props.userRole);
+      const response = await fetch(`${SERVER_URL}/api/pcaps`);
       if (response.ok) {
         const data = await response.json();
         console.log('[Network] Loaded PCAP files:', data);
@@ -245,7 +244,7 @@ class NetworkPage extends Component {
       const endpoint = `${SERVER_URL}/api/dpi/start/offline`;
       const body = { pcapFile };
       
-      const response = await fetchWithAuth(endpoint, {
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -287,7 +286,6 @@ class NetworkPage extends Component {
     while (attempts < maxAttempts) {
       try {
         const response = await fetch(`${SERVER_URL}/api/dpi/status?sessionId=${sessionId}`, {
-          headers: getUserHeaders(),
         });
         
         if (response.ok) {
@@ -323,7 +321,6 @@ class NetworkPage extends Component {
 
     try {
       const response = await fetch(`${SERVER_URL}/api/network/analysis?pcap=${encodeURIComponent(selectedPcap)}`, {
-        headers: getUserHeaders(),
       });
 
       if (response.ok) {
@@ -382,7 +379,6 @@ class NetworkPage extends Component {
               
               while (retryCount < maxRetries) {
                 retryResponse = await fetch(`${SERVER_URL}/api/network/analysis?pcap=${encodeURIComponent(selectedPcap)}`, {
-                  headers: getUserHeaders(),
                 });
                 
                 if (retryResponse.ok) {
@@ -535,12 +531,9 @@ class NetworkPage extends Component {
       const formData = new FormData();
       formData.append('pcapFile', file);
       
-      // Add user authentication headers
-      const userHeaders = getUserHeaders(this.props.userRole);
       const res = await fetch(`${SERVER_URL}/api/pcaps`, { 
         method: 'POST', 
         body: formData,
-        headers: userHeaders,
       });
       
       if (!res.ok) {
