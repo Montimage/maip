@@ -408,6 +408,7 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
   
   try {
     const { runFile, formatCommand, normalizeExcludeRules, parseIntInRange } = require('../utils/safeExec');
+    const { resolveSecurityBin, findLatestSecurityCsv, parseRuleVerdictsFromText } = require('../utils/securityAlerts');
 
     
     // Resolve input path
@@ -429,22 +430,6 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
     const pcap = await ensureEthernetPcap(inputPath, outDir, '[Worker][pcap-preprocess]');
     
     await job.progress(10);
-    
-    // Resolve mmt_security binary
-    const resolveSecurityBin = () => {
-      const candidates = [
-        '/opt/mmt/security/bin/mmt_security',
-        '/opt/mmt/security/bin/mmt-security',
-        'mmt_security',
-        'mmt-security',
-      ];
-      for (const p of candidates) {
-        try {
-          if (p.includes('/') && fs.existsSync(p)) return p;
-        } catch (e) {}
-      }
-      return candidates[0];
-    };
     
     const bin = resolveSecurityBin();
     const args = [];
@@ -475,41 +460,7 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
     
     await job.progress(80);
     
-    // Find latest CSV file
-    const findLatestSecurityCsv = (dir) => {
-      try {
-        if (!dir || !fs.existsSync(dir)) return null;
-        const files = fs.readdirSync(dir)
-          .filter(f => f.endsWith('.csv'))
-          .map(f => ({ f, full: path.join(dir, f), st: fs.statSync(path.join(dir, f)) }))
-          .sort((a, b) => b.st.mtimeMs - a.st.mtimeMs);
-        return files.length > 0 ? files[0].full : null;
-      } catch (e) {
-        return null;
-      }
-    };
-    
     const file = findLatestSecurityCsv(outDir);
-    
-    // Parse rule verdicts from stdout/stderr
-    const parseRuleVerdictsFromText = (text) => {
-      try {
-        const map = new Map();
-        String(text || '')
-          .split(/\r?\n/)
-          .forEach((line) => {
-            const m = line.match(/-\s*rule\s+(\d+)\s+generated\s+(\d+)\s+verdicts/i);
-            if (m) {
-              const rule = Number(m[1]);
-              const verdicts = Number(m[2]);
-              map.set(rule, verdicts);
-            }
-          });
-        return Array.from(map.entries()).map(([rule, verdicts]) => ({ rule, verdicts }));
-      } catch {
-        return [];
-      }
-    };
     
     const ruleVerdicts = parseRuleVerdictsFromText(`${stdout}\n${stderr}`);
     
