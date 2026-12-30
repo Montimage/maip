@@ -9,7 +9,7 @@ import argparse
 sys.path.append(sys.path[0] + '/..')
 
 # Add parent directory to path for imports
-sys.path.append(Path(__file__).parent.parent.parent)
+sys.path.append(str(Path(__file__).parent.parent.parent))
 from python_logger import get_logger
 
 logger = get_logger('eventToFeature')
