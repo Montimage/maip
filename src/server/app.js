@@ -182,9 +182,13 @@ app.use('/api/dpi', dpiRouter);
 app.use('/api/network', networkRouter);
 
 // Swagger UI documentation
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, {
+// Swagger UI. "Try it out" is on for local installs; public deployments set
+// SWAGGER_TRY_IT_OUT=false so the docs are read-only.
+const swaggerTryItOut = process.env.SWAGGER_TRY_IT_OUT !== 'false';
+app.use(['/api-docs', '/docs'], swaggerUi.serve, swaggerUi.setup(swaggerDocument, {
   customCss: '.swagger-ui .topbar { display: none }',
-  customSiteTitle: 'NDR API Documentation'
+  customSiteTitle: 'MAIP API Documentation',
+  swaggerOptions: swaggerTryItOut ? {} : { supportedSubmitMethods: [] },
 }));
 
 module.exports = app;
