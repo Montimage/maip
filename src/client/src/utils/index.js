@@ -243,24 +243,25 @@ export const getConfigConfusionMatrix = (modelId, confusionMatrix) => {
     xField: 'predicted',
     yField: 'actual',
     colorField: 'count',
-    shape: 'square',
+    // Medium to dark blue: white labels stay readable on every cell, in light and dark mode
+    color: ['#4a86e0', '#0b2a6f'],
     tooltip: false,
-    xAxis: { title: { style: { fontSize: 20 }, text: 'Predicted', } },
-    yAxis: { title: { style: { fontSize: 20 }, text: 'Observed', } },
+    // The 4 cells touch: no gaps, borders or grid lines between them
+    xAxis: { title: { style: { fontSize: 20 }, text: 'Predicted', }, grid: null },
+    yAxis: { title: { style: { fontSize: 20 }, text: 'Observed', }, grid: null },
     label: {
       visible: true,
       position: 'middle',
       style: {
-        fontSize: '18',
+        fontSize: 18,
+        fill: '#ffffff',
       },
       formatter: (datum) => {
         return `${datum.count}\n(${datum.percentage})`;
       },
     },
     heatmapStyle: {
-      padding: 0,
-      stroke: '#fff',
-      lineWidth: 1,
+      lineWidth: 0,
     },
   };
 
