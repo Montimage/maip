@@ -1,12 +1,11 @@
 import React, { Component } from 'react';
 import LayoutPage from './LayoutPage';
-import { Button, Card, Row, Col, Divider, Space, Alert, Spin, Upload, Tag, message, notification, Checkbox, Select, Statistic, Tooltip, Table } from 'antd';
+import { Button, Card, Row, Col, Space, Upload, Tag, message, Checkbox, Select, Statistic, Tooltip, Table, Typography } from 'antd';
 import { UploadOutlined, DownloadOutlined, ApartmentOutlined, FolderOpenOutlined, FileTextOutlined, DatabaseOutlined, CheckCircleOutlined, SendOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
 import Papa from 'papaparse';
 import { connect } from 'react-redux';
 import { useUserRole } from '../hooks/useUserRole';
 import {
-  FORM_LAYOUT,
   SERVER_URL,
   AD_FEATURES_DESCRIPTIONS,
   MAX_PCAP_SIZE_BYTES,
@@ -18,6 +17,9 @@ import {
 import { buildAttackTable } from '../utils/attacksTable';
 import FeatureCharts from '../components/FeatureCharts';
 import FeatureDescriptions from '../components/FeatureDescriptions';
+import { SectionTitle } from '../components/ui';
+import notify from '../utils/notify';
+import { colors } from '../theme';
 
 class FeatureExtractionPage extends Component {
   constructor(props) {
@@ -99,11 +101,7 @@ class FeatureExtractionPage extends Component {
                 // Calculate actual feature count (excluding 'key' field)
                 const actualFeatureCount = flowColumns.filter(col => col.dataIndex !== 'key').length;
                 
-                notification.success({
-                  message: 'Features Restored',
-                  description: `Loaded previously extracted features for "${pendingPcap}" (${rows.length} flows, ${actualFeatureCount} features)`,
-                  placement: 'topRight',
-                });
+                notify.success('Features Restored', `Loaded previously extracted features for "${pendingPcap}" (${rows.length} flows, ${actualFeatureCount} features)`);
                 
                 return;
               }
@@ -123,11 +121,7 @@ class FeatureExtractionPage extends Component {
         });
         localStorage.removeItem('pendingFeatureExtractionPcap');
         localStorage.removeItem('pendingFeatureExtractionFromDPI');
-        notification.info({
-          message: 'PCAP Loaded from DPI',
-          description: `Ready to extract features from "${pendingPcap}"`,
-          placement: 'topRight',
-        });
+        notify.info('PCAP Loaded from DPI', `Ready to extract features from "${pendingPcap}"`);
       }
     } catch (e) {
       // ignore storage errors
@@ -167,18 +161,10 @@ class FeatureExtractionPage extends Component {
     if (uploadedPcapName) {
       try {
         localStorage.setItem('pendingDPIPcap', uploadedPcapName);
-        notification.success({
-          message: 'Navigating to DPI',
-          description: `PCAP file "${uploadedPcapName}" will be loaded for deep packet inspection.`,
-          placement: 'topRight',
-        });
+        notify.success('Navigating to DPI', `PCAP file "${uploadedPcapName}" will be loaded for deep packet inspection.`);
         window.location.href = '/dpi';
       } catch (e) {
-        notification.error({
-          message: 'Navigation failed',
-          description: e.message || String(e),
-          placement: 'topRight',
-        });
+        notify.error(e, 'Navigation failed');
       }
     }
   };
@@ -187,23 +173,13 @@ class FeatureExtractionPage extends Component {
     // Check file extension
     const hasValidExtension = file.name.endsWith('.pcap') || file.name.endsWith('.pcapng') || file.name.endsWith('.cap');
     if (!hasValidExtension) {
-      notification.error({
-        message: 'Invalid File Type',
-        description: `"${file.name}" is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(`"${file.name}" is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`, 'Invalid File Type');
       return Upload.LIST_IGNORE;
     }
     
     // Check file size
     if (file.size > MAX_PCAP_SIZE_BYTES) {
-      notification.error({
-        message: 'File Too Large',
-        description: `"${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(`"${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`, 'File Too Large');
       return Upload.LIST_IGNORE;
     }
     
@@ -248,12 +224,7 @@ class FeatureExtractionPage extends Component {
     try {
       this.setState({ featuresLoading: true, featuresCsvText: '', featuresData: [], featuresFileName: null, featuresSessionId: null });
       
-      notification.info({
-        message: 'Extracting Features',
-        description: `Processing "${uploadedPcapName}"...`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.info('Extracting Features', `Processing "${uploadedPcapName}"...`);
       const isMalicious = labelChoice === 'malicious' ? true : labelChoice === 'normal' ? false : undefined;
       const result = await requestExtractFeatures({ pcapFile: uploadedPcapName, isMalicious, userRole: this.props.userRole });
       if (!result || !result.csvContent) {
@@ -312,11 +283,7 @@ class FeatureExtractionPage extends Component {
       // Calculate actual feature count (excluding 'key' field)
       const actualFeatureCount = finalColumns.filter(col => col.dataIndex !== 'key').length;
       
-      notification.success({ 
-        message: 'Feature extraction completed',
-        description: `Extracted ${finalRows.length} flows with ${actualFeatureCount} features from "${uploadedPcapName}"`,
-        placement: 'topRight',
-      });
+      notify.success('Feature extraction completed', `Extracted ${finalRows.length} flows with ${actualFeatureCount} features from "${uploadedPcapName}"`);
     } catch (e) {
       console.error(e);
       message.error(e.message || 'Feature extraction failed');
@@ -339,7 +306,7 @@ class FeatureExtractionPage extends Component {
   }
 
   handleUploadChange = (info) => {
-    const { status, response, name, error } = info.file;
+    const { status, response, error } = info.file;
     if (status === 'uploading') {
       // no-op
     } else if (status === 'done') {
@@ -351,13 +318,12 @@ class FeatureExtractionPage extends Component {
         wasUploaded: true,
       });
       const isDuplicate = data.alreadyExisted || false;
-      notification.success({
-        message: isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded',
-        description: isDuplicate 
+      notify.success(
+        isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded',
+        isDuplicate
           ? `File "${uploaded}" already exists. Using existing file for feature extraction.`
           : `File "${uploaded}" uploaded successfully and ready for feature extraction.`,
-        placement: 'topRight',
-      });
+      );
       // Reload the PCAP list to include the newly uploaded file
       this.loadPcapFiles();
       try {
@@ -377,12 +343,7 @@ class FeatureExtractionPage extends Component {
       }
     } else if (status === 'error') {
       const errorMsg = error?.message || 'Upload failed';
-      notification.error({
-        message: 'Upload Failed',
-        description: errorMsg,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(errorMsg, 'Upload Failed');
     }
   };
 
@@ -399,7 +360,7 @@ class FeatureExtractionPage extends Component {
   };
 
   render() {
-    const { uploadedPcapName, pcapFiles, featuresLoading, featuresData, featuresCsvText, featuresColumns, loadedFromDPI } = this.state;
+    const { uploadedPcapName, pcapFiles, featuresLoading, featuresData, featuresCsvText, featuresColumns } = this.state;
 
     // Only allow Predict Offline after feature extraction has produced results
     const featuresReady = !featuresLoading && (((featuresData || []).length > 0) || !!featuresCsvText);
@@ -421,15 +382,13 @@ class FeatureExtractionPage extends Component {
     return (
       <LayoutPage pageTitle="Feature Extraction" pageSubTitle="Upload a PCAP and extract features">
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-        </Divider>
+        <SectionTitle>Configuration</SectionTitle>
         
         <Card style={{ marginBottom: 16 }}>
           <Row gutter={8} align="middle" justify="space-between">
             <Col flex="auto">
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap' }}>
-                <strong style={{ marginRight: 4 }}><span style={{ color: 'red' }}>* </span>PCAP File:</strong>
+                <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>PCAP File:</strong>
                 {this.state.wasUploaded ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Tag color="green" style={{ margin: 0, padding: '4px 12px', fontSize: '14px' }}>
@@ -520,8 +479,8 @@ class FeatureExtractionPage extends Component {
                         const renderOption = (f) => (
                           <Select.Option key={f.name} value={f.name}>
                             <span>
-                              {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: '#1890ff' }} />}
-                              {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: '#52c41a' }} />}
+                              {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: colors.primary }} />}
+                              {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: colors.success }} />}
                               {f.name}
                             </span>
                           </Select.Option>
@@ -641,9 +600,7 @@ class FeatureExtractionPage extends Component {
           </Row>
         </Card>
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Extracted Features</h2>
-        </Divider>
+        <SectionTitle>Extracted Features</SectionTitle>
 
         {featuresData && featuresData.length > 0 && (
           <Card style={{ marginBottom: 16 }}>
@@ -652,32 +609,32 @@ class FeatureExtractionPage extends Component {
             </div>
             <Row gutter={16}>
               <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                <Card hoverable size="small" style={{ textAlign: 'center' }}>
                   <Statistic
                     title="PCAP File"
                     value={uploadedPcapName || 'N/A'}
-                    prefix={<FileTextOutlined style={{ color: '#722ed1' }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: '#722ed1' }}
+                    prefix={<FileTextOutlined style={{ color: colors.purple }} />}
+                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: colors.purple }}
                   />
                 </Card>
               </Col>
               <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                <Card hoverable size="small" style={{ textAlign: 'center' }}>
                   <Statistic
                     title="Extracted Flows"
                     value={featuresData.length}
-                    prefix={<DatabaseOutlined style={{ color: '#1890ff' }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: '#1890ff' }}
+                    prefix={<DatabaseOutlined style={{ color: colors.primary }} />}
+                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: colors.primary }}
                   />
                 </Card>
               </Col>
               <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                <Card hoverable size="small" style={{ textAlign: 'center' }}>
                   <Statistic
                     title="Features"
                     value={actualFeatureCount}
-                    prefix={<CheckCircleOutlined style={{ color: '#52c41a' }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: '#52c41a' }}
+                    prefix={<CheckCircleOutlined style={{ color: colors.success }} />}
+                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: colors.success }}
                   />
                 </Card>
               </Col>
@@ -687,9 +644,9 @@ class FeatureExtractionPage extends Component {
         
         <Card style={{ marginBottom: 16 }}>
           <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Features Table</h3>
-          <div style={{ marginBottom: 12, fontSize: '13px', color: '#8c8c8c' }}>
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 12, fontSize: 13 }}>
             Tabular view of all extracted features for each network flow
-          </div>
+          </Typography.Paragraph>
           <div style={{ marginBottom: 12 }}>
             <Space size={8}>
               <Tooltip title="Download extracted features CSV">
@@ -713,9 +670,9 @@ class FeatureExtractionPage extends Component {
           <>
             <Card style={{ marginBottom: 16 }}>
               <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Feature Descriptions</h3>
-              <div style={{ marginBottom: 12, fontSize: '13px', color: '#8c8c8c' }}>
+              <Typography.Paragraph type="secondary" style={{ marginBottom: 12, fontSize: 13 }}>
                 Detailed metadata and explanations for each extracted feature
-              </div>
+              </Typography.Paragraph>
               <FeatureDescriptions data={featuresData} showTitle={false} />
             </Card>
             

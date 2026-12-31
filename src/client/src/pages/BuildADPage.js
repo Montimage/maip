@@ -1,10 +1,13 @@
-import React, { Component, useState } from 'react';
+import React, { Component } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LayoutPage from './LayoutPage';
 import { connect } from "react-redux";
-import { Row, Col, Tooltip, message, notification, Upload, Spin, Button, InputNumber, Space, Form, Input, Select, Checkbox, Card, Divider, Tag, Statistic } from 'antd';
+import { Row, Col, Tooltip, message, Upload, Button, InputNumber, Form, Select, Card, Divider, Statistic } from 'antd';
 import { UploadOutlined, RocketOutlined, LockOutlined } from "@ant-design/icons";
 import { useUserRole } from '../hooks/useUserRole';
+import { SectionTitle } from '../components/ui';
+import { colors } from '../theme';
+import notify from '../utils/notify';
 import {
   requestMMTStatus,
   requestBuildModel,
@@ -51,7 +54,6 @@ class BuildADPage extends Component {
     if (data.error) {
       throw data.error;
     }
-    console.log(data.mmtStatus);
     return data.mmtStatus;
   };
 
@@ -65,7 +67,6 @@ class BuildADPage extends Component {
       body: JSON.stringify({ fileName: file }),
     });
     const data = await response.json();
-    console.log(`MMT offline analysis of pcap file ${file}`);
     return data;
   }
 
@@ -80,12 +81,8 @@ class BuildADPage extends Component {
       training_parameters,
       isRunning,
     } = this.state;
-    const { mmtStatus } = this.props;
-    console.log(`mmtStatus: ${mmtStatus.isRunning}`);
     let datasets = null;
     if (!isRunning) {
-      console.log("update isRunning state!");
-      
       // Disable button and show spinner immediately
       this.setState({ isRunning: true });
       
@@ -138,7 +135,6 @@ class BuildADPage extends Component {
         }
 
         const { attackDataset, normalDataset } = this.state;
-        console.log({ attackDataset, normalDataset });
 
         datasets = [
           { datasetId: attackDataset, isAttack: true },
@@ -157,26 +153,13 @@ class BuildADPage extends Component {
           this.props.fetchBuildStatus();
         }, 5000);
         
-        const buildConfig = {
-          buildConfig: {
-            datasets,
-            training_ratio,
-            training_parameters,
-          }
-        };
-        console.log(buildConfig);
-
         // Dispatch build model action
         this.props.fetchBuildModel(datasets, training_ratio, training_parameters);
         // isRunning is already set to true at the beginning
         
       } catch (error) {
         console.error('Error during model building:', error);
-        notification.error({
-          message: 'Build Failed',
-          description: error.message || 'An error occurred while building the model.',
-          placement: 'topRight',
-        });
+        notify.error(error.message || 'An error occurred while building the model.', 'Build Failed');
         this.setState({ isRunning: false });
         if (this.intervalId) {
           clearInterval(this.intervalId);
@@ -186,22 +169,12 @@ class BuildADPage extends Component {
   }
 
   componentDidUpdate(prevProps, prevState) {
-    const { isRunning } = this.state;
-    const { buildStatus } = this.props;
-    console.log(`buildStatus: ${buildStatus.isRunning}`);
-    console.log(`build isRunning: ${isRunning}`);
     if (prevProps.buildStatus.isRunning !== this.props.buildStatus.isRunning) {
-      console.log('isRunning has been changed');
       this.setState({ isRunning: this.props.buildStatus.isRunning });
       if (!this.props.buildStatus.isRunning) {
         let builtModelId = this.props.buildStatus.lastBuildId;
-        console.log('isRunning changed from True to False');
         clearInterval(this.intervalId);
-        notification.success({
-          message: 'Success',
-          description: `The model ${builtModelId} was built successfully!`,
-          placement: 'topRight',
-        });
+        notify.success('Success', `The model ${builtModelId} was built successfully!`);
         this.setState({
           attackDataset: null,
           normalDataset: null,
@@ -227,12 +200,9 @@ class BuildADPage extends Component {
   }
 
   handleUploadPcap = async (info, typePcap) => {
-    const { status, response, name } = info.file;
-    console.log({ status, response, name });
+    const { status, response } = info.file;
 
-    if (status === 'uploading') {
-      console.log(`Uploading ${name}`);
-    } else if (status === 'done') {
+    if (status === 'done') {
       const pcapTypeToFileState = {
         'attack': 'attackPcapFile',
         'normal': 'normalPcapFile'
@@ -242,7 +212,6 @@ class BuildADPage extends Component {
         // Use the filename returned by the server (e.g., { pcapFile: 'file.pcap' })
         const uploadedPcapName = (response && response.pcapFile) || (info.file.response && info.file.response.pcapFile) || null;
         this.setState({ [pcapTypeToFileState[typePcap]]: uploadedPcapName });
-        console.log(`Uploaded successfully ${name}`);
       } else {
         console.error('Type of pcap file is invalid');
       }
@@ -264,7 +233,6 @@ class BuildADPage extends Component {
       if (response.ok) {
         const data = await response.json();
         onSuccess(data, response);
-        console.log(`Uploaded successfully ${file.name}`);
       } else {
         const error = await response.text();
         onError(new Error(error));
@@ -277,15 +245,8 @@ class BuildADPage extends Component {
   }
 
   render() {
-    const { mmtStatus, buildStatus, reports, isSignedIn, isAdmin } = this.props;
-    //console.log(reports);
-    const {
-      attackPcapFile,
-      normalPcapFile,
-      isRunning
-    } = this.state;
-
-    console.log({ attackPcapFile, normalPcapFile, isRunning });
+    const { reports, isAdmin } = this.props;
+    const { isRunning } = this.state;
 
     const reportsOptions = reports ? reports.map(report => ({
       value: report,
@@ -310,12 +271,12 @@ class BuildADPage extends Component {
       left: 'calc(50% + 135px)',
       transform: 'translate(-50%, -50%)',
       zIndex: 1000,
-      background: 'rgba(255, 255, 255, 0.95)',
+      background: 'var(--maip-bg-container)',
       padding: '24px 32px',
       borderRadius: '8px',
       boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
       textAlign: 'center',
-      border: '2px solid #ff4d4f',
+      border: `2px solid ${colors.error}`,
       maxWidth: '500px',
     };
 
@@ -324,9 +285,9 @@ class BuildADPage extends Component {
         {/* Overlay message for non-admin users */}
         {!isAdmin && (
           <div style={overlayMessageStyle}>
-            <LockOutlined style={{ fontSize: '48px', color: '#ff4d4f', marginBottom: '16px' }} />
+            <LockOutlined style={{ fontSize: '48px', color: colors.error, marginBottom: '16px' }} />
             <h3 style={{ fontSize: '20px', marginBottom: '8px', fontWeight: 600 }}>Administrator Access Required</h3>
-            <p style={{ fontSize: '14px', color: '#8c8c8c', marginBottom: 0 }}>
+            <p style={{ fontSize: '14px', color: 'var(--maip-text-secondary)', marginBottom: 0 }}>
               Only administrators can build and train AI models
             </p>
           </div>
@@ -334,22 +295,20 @@ class BuildADPage extends Component {
         
         <div style={frozenOverlayStyle}>
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-        </Divider>
+        <SectionTitle>Configuration</SectionTitle>
         
         <Row gutter={16}>
         <Col span={12}>
         <Card style={{ marginBottom: 16 }}>
           <div style={{ marginBottom: 16 }}>
             <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Dataset Selection</h3>
-            <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+            <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
               Select datasets or upload PCAP files for malicious and normal traffic
             </span>
           </div>
         <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 700 }} className="bold-labels">
           <Form.Item
-            label={<strong><span style={{ color: 'red' }}>* </span>Malicious Dataset</strong>}
+            label={<strong><span style={{ color: colors.error }}>* </span>Malicious Dataset</strong>}
             name="attackDataset"
           >
             <Tooltip title="Select MMT's analyzing reports of malicious traffic.">
@@ -377,7 +336,7 @@ class BuildADPage extends Component {
             </Upload>
           </Form.Item>
 
-          <Form.Item label={<strong><span style={{ color: 'red' }}>* </span>Normal Dataset</strong>} name="normalDataset"
+          <Form.Item label={<strong><span style={{ color: colors.error }}>* </span>Normal Dataset</strong>} name="normalDataset"
           >
             <Tooltip title="Select MMT's analyzing reports of normal traffic.">
               <Select
@@ -409,7 +368,7 @@ class BuildADPage extends Component {
         <Card style={{ marginBottom: 16 }}>
           <div style={{ marginBottom: 16 }}>
             <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Training Configuration</h3>
-            <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+            <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
               Configure feature selection and training parameters
             </span>
           </div>
@@ -438,7 +397,7 @@ class BuildADPage extends Component {
           
           <Row gutter={24}>
             <Col span={12}>
-              <Form.Item label={<strong>Epochs (CNN)</strong>} name="nb_epoch_cnn" style={{ marginBottom: '16px' }}>
+              <Form.Item label={<strong>Epochs (CNN)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_cnn" style={{ marginBottom: '16px' }}>
                 <Tooltip title="In convolutional neural networks (CNN), the number of epochs determines how many times the model will iterate over the training data during the training process.">
                   <InputNumber
                     name="nb_epoch_cnn"
@@ -475,7 +434,7 @@ class BuildADPage extends Component {
           
           <Row gutter={24}>
             <Col span={12}>
-              <Form.Item label={<strong>Epochs (SAE)</strong>} name="nb_epoch_sae" style={{ marginBottom: '8px' }}>
+              <Form.Item label={<strong>Epochs (SAE)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_sae" style={{ marginBottom: '8px' }}>
                 <Tooltip title="In Stacked Autoencoder (SAE), the number of epochs determines how many times this encoding-decoding process is repeated during training.">
                   <InputNumber
                     name="nb_epoch_sae"
@@ -532,24 +491,23 @@ class BuildADPage extends Component {
         
         <Col span={12}>
           <Card style={{ marginBottom: 16 }}>
+            {/* The diagram is black line art on a transparent background: keep it on white so it reads in dark mode */}
             <div style={{ marginBottom: 16 }}>
               <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model Training Architecture</h3>
-              <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+              <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                 Dataset preparation, feature extraction, model training, and evaluation pipeline
               </span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
               <Tooltip title="CNN and SAE models process network traffic data through feature extraction and classification stages" placement="bottom">
-                <img src="../../img/architecture.png" style={{ width: '100%', maxWidth: '320px', cursor: 'help' }} alt="Model Architecture Diagram" />
+                <img src="../../img/architecture.png" style={{ width: '100%', maxWidth: '320px', cursor: 'help', background: '#fff', padding: 8, borderRadius: 8 }} alt="Model Architecture Diagram" />
               </Tooltip>
             </div>
           </Card>
         </Col>
         </Row>
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Build Status</h2>
-        </Divider>
+        <SectionTitle>Build Status</SectionTitle>
         
         <Card style={{ marginBottom: 24 }}>
           <Row gutter={16}>
@@ -562,9 +520,9 @@ class BuildADPage extends Component {
                    (this.state.attackPcapFile && this.state.normalPcapFile)) ? 'Ready' : 'Waiting'
                 }
                 valueStyle={{ 
-                  color: isRunning ? '#1890ff' : 
+                  color: isRunning ? colors.primary : 
                          ((this.state.attackDataset && this.state.normalDataset) || 
-                          (this.state.attackPcapFile && this.state.normalPcapFile)) ? '#52c41a' : '#faad14',
+                          (this.state.attackPcapFile && this.state.normalPcapFile)) ? colors.success : colors.warning,
                   fontSize: '20px' 
                 }}
               />

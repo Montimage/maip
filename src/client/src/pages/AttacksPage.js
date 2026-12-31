@@ -20,16 +20,18 @@ import {
   requestAttackJobStatus,
 } from "../api";
 import Papa from "papaparse";
-import { Column } from '@ant-design/plots';
-import { Spin, notification, Col, Row, Divider, Slider, Form, Button, Checkbox, Select, Tooltip, Card, Statistic, Space, Alert, Typography } from 'antd';
-import { WarningOutlined, ExperimentOutlined, PercentageOutlined, InfoCircleOutlined } from "@ant-design/icons";
+import { Column } from '../components/charts';
+import { Col, Row, Slider, Form, Button, Checkbox, Select, Tooltip, Card, Statistic, Space, Alert } from 'antd';
+import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
+import { colors } from '../theme';
+import notify from '../utils/notify';
+import { WarningOutlined, ExperimentOutlined, PercentageOutlined } from "@ant-design/icons";
 import {
   FORM_LAYOUT,
   ATTACK_OPTIONS, ATTACKS_SLIDER_MARKS, 
   AD_OUTPUT_LABELS,
   AD_CLASS_MAPPING,
 } from "../constants";
-const { Text } = Typography;
 
 let isModelIdPresent = getLastPath() !== "attacks";
 
@@ -66,15 +68,9 @@ class AttacksPage extends Component {
   }
 
   handleTargetClass = (checkedValues) => {
-    const { modelId } = this.state;
     let targetClass = null;
     if (checkedValues.length > 1) {
-      notification.error({
-        message: 'Invalid Selection',
-        description: 'You can only select one option',
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error('You can only select one option', 'Invalid Selection', { duration: 2 });
       this.setState({ targetClass: null, checkboxValues: [] });
     } else {
       if (checkedValues.length === 1) {
@@ -85,12 +81,7 @@ class AttacksPage extends Component {
         if (targetClasses.length > 0) {
             targetClass = parseInt(targetClasses[0]);
         } else {
-            notification.error({
-              message: 'Invalid Option',
-              description: 'Invalid option for AD model',
-              placement: 'topRight',
-              duration: 2,
-            });
+            notify.error('Invalid option for AD model', 'Invalid Option', { duration: 2 });
         }
       }
       this.setState({ targetClass, checkboxValues: checkedValues });
@@ -110,7 +101,7 @@ class AttacksPage extends Component {
           this.setState({ csvDataPoisoned });
         },
         error: () => {
-          console.log('Error parsing CSV file');
+          console.error('Error parsing CSV file');
         },
       });
     } catch (error) {
@@ -124,7 +115,6 @@ class AttacksPage extends Component {
     const datasetType = "train";
     
     if (prevProps.attacksStatus.isRunning === true && attacksStatus.isRunning === false) {
-      console.log('State isRunning has been changed from true to false');
       this.setState({ isRunning: false });
       if (selectedAttack) {
         this.fetchCSVPoisonedDataset(modelId, selectedAttack);
@@ -144,7 +134,7 @@ class AttacksPage extends Component {
             this.setState({ csvDataOriginal });
           },
           error: () => {
-            console.log('Error parsing CSV file');
+            console.error('Error parsing CSV file');
           },
         });
       } catch (error) {
@@ -175,7 +165,6 @@ class AttacksPage extends Component {
         const queueResponse = await requestQueueAttack(modelId, selectedAttack, poisoningRate, targetClass);
         const { jobId, position, estimatedTime } = queueResponse;
         
-        console.log(`Attack queued: jobId=${jobId}, position=${position}, estimated=${estimatedTime}s`);
         
         this.setState({
           currentJobId: jobId,
@@ -183,20 +172,14 @@ class AttacksPage extends Component {
           jobStatus: 'queued',
         });
         
-        notification.success({
-          message: 'Attack Job Queued',
-          description: position > 1 
-            ? `Your attack is #${position} in queue. Estimated wait: ${estimatedTime}s`
-            : 'Attack has been queued successfully.',
-          placement: 'topRight',
-          duration: 2,
-        });
+        notify.success('Attack Job Queued', position > 1
+          ? `Your attack is #${position} in queue. Estimated wait: ${estimatedTime}s`
+          : 'Attack has been queued successfully.', { duration: 2 });
         
         // Poll job status
         this.intervalId = setInterval(async () => {
           try {
             const jobStatus = await requestAttackJobStatus(this.state.currentJobId);
-            console.log('Attack job status:', jobStatus.status, 'Progress:', jobStatus.progress, '%');
             
             this.setState({
               jobStatus: jobStatus.status,
@@ -209,7 +192,6 @@ class AttacksPage extends Component {
               this.intervalId = null;
               
               // Load results - use state values to ensure they're current
-              console.log('Loading poisoned dataset...');
               const currentModelId = this.state.modelId;
               const currentAttack = this.state.selectedAttack;
               
@@ -220,12 +202,7 @@ class AttacksPage extends Component {
                 queuePosition: null,
               });
               
-              notification.success({
-                message: 'Attack Completed',
-                description: `${currentAttack.toUpperCase()} attack completed successfully for model ${currentModelId}`,
-                placement: 'topRight',
-                duration: 5,
-              });
+              notify.success('Attack Completed', `${currentAttack.toUpperCase()} attack completed successfully for model ${currentModelId}`, { duration: 5 });
               
               if (currentModelId && currentAttack) {
                 await this.fetchCSVPoisonedDataset(currentModelId, currentAttack);
@@ -240,12 +217,7 @@ class AttacksPage extends Component {
                 queuePosition: null,
               });
               console.error('Attack failed:', jobStatus.failedReason);
-              notification.error({
-                message: 'Attack Failed',
-                description: jobStatus.failedReason || 'Unknown error occurred',
-                placement: 'topRight',
-                duration: 6,
-              });
+              notify.error(jobStatus.failedReason || 'Unknown error occurred', 'Attack Failed', { duration: 6 });
             }
           } catch (error) {
             console.error('Error polling attack job status:', error);
@@ -259,12 +231,7 @@ class AttacksPage extends Component {
           isRunning: false,
           jobStatus: 'failed',
         });
-        notification.error({
-          message: 'Failed to Queue Attack',
-          description: error.message,
-          placement: 'topRight',
-          duration: 6,
-        });
+        notify.error(error.message, 'Failed to Queue Attack', { duration: 6 });
       }
     }
   }
@@ -282,8 +249,6 @@ class AttacksPage extends Component {
 
     const labelsDataOriginal = csvDataOriginal.map((row) => CLASS_MAPPING[row.malware]);
     const labelsDataPoisoned = csvDataPoisoned.map((row) => CLASS_MAPPING[parseInt(row.malware)]);
-    console.log(labelsDataOriginal);
-    console.log(labelsDataPoisoned);
 
     const totalSamples = labelsDataOriginal.length;
     const groupedDataOriginal = labelsDataOriginal.reduce((acc, label) => {
@@ -314,7 +279,6 @@ class AttacksPage extends Component {
       );
     });
 
-    console.log(dataLabelsColumn);
 
     return dataLabelsColumn;
   }
@@ -328,9 +292,6 @@ class AttacksPage extends Component {
       selectedAttack,
       targetClass,
       isRunning,
-      jobStatus,
-      queuePosition,
-      progress,
     } = this.state;
     const {
       models,
@@ -348,9 +309,7 @@ class AttacksPage extends Component {
     return (
       <LayoutPage pageTitle="Adversarial Attacks" pageSubTitle={subTitle}>
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-        </Divider>
+        <SectionTitle>Configuration</SectionTitle>
         
         <Row gutter={24} style={{ marginBottom: 24 }}>
           {/* Left: Attack Configuration (single card with overview) */}
@@ -364,23 +323,18 @@ class AttacksPage extends Component {
                   <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560, width: '100%', margin: '0 auto' }}>
             <Form.Item 
               name="model" 
-              label={<strong><span style={{ color: 'red' }}>* </span>Model</strong>}
+              label={<strong><span style={{ color: colors.error }}>* </span>Model</strong>}
               style={{ marginBottom: 16 }}
             > 
               <Tooltip title="Select a model to perform attacks.">
-                <Select
-                  placeholder="Select a model ..."
-                  style={{ width: '100%' }}
-                  allowClear 
-                  showSearch
+                <ModelSelect
+                  models={modelsOptions}
                   value={this.state.modelId}
                   disabled={isModelIdPresent}
                   onClear={() => this.setState({ csvDataOriginal: [], csvDataPoisoned: [] })}
                   onChange={(value) => {
                     this.setState({ modelId: value });
-                    console.log(`Select model ${value}`);
                   }}
-                  options={modelsOptions}
                 />
               </Tooltip>
             </Form.Item>
@@ -402,7 +356,7 @@ class AttacksPage extends Component {
 
             <Form.Item 
               name="attack" 
-              label={<strong><span style={{ color: 'red' }}>* </span>Attack Type</strong>}
+              label={<strong><span style={{ color: colors.error }}>* </span>Attack Type</strong>}
               style={{ marginBottom: 16 }}
             >
               <Tooltip title="Select an adversarial attack to be performed against the model.">
@@ -437,7 +391,6 @@ class AttacksPage extends Component {
                 type="primary"
                 loading={isRunning}
                 onClick={() => {
-                  console.log({ modelId, selectedAttack, poisoningRate, targetClass });
                   this.handlePerformAttackClick(modelId, selectedAttack, poisoningRate, targetClass);
                 }}
                 disabled={ !this.props.isAdmin || isRunning || !this.state.modelId || !this.state.selectedAttack || 
@@ -459,17 +412,19 @@ class AttacksPage extends Component {
                   </Form>
                 </Col>
                 <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
-                  <div style={{ background: '#e6f4ff', border: '1px solid #91caff', borderRadius: 8, padding: '10px 12px', maxWidth: 560, width: '100%', margin: '0 auto' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                      <InfoCircleOutlined style={{ color: '#1677ff', fontSize: 16 }} />
-                      <Text strong style={{ color: '#1677ff', fontSize: 14 }}>Adversarial Attacks Overview</Text>
-                    </div>
-                    <ul style={{ margin: 0, marginBottom: 0, paddingLeft: 18, color: '#0958d9', lineHeight: 1.4, listStylePosition: 'outside' }}>
-                      <li style={{ marginBottom: 4, wordBreak: 'break-word', fontSize: 13 }}><strong>GAN-driven data poisoning:</strong> Generates synthetic adversarial samples to shift the training distribution and quietly degrade model reliability.</li>
-                      <li style={{ marginBottom: 4, wordBreak: 'break-word', fontSize: 13 }}><strong>Random swapping labels:</strong> Randomly exchanges labels between samples to inject noise and weaken the model's learning signal.</li>
-                      <li style={{ marginBottom: 0, wordBreak: 'break-word', fontSize: 13 }}><strong>Target labels flipping:</strong> Flips labels from/to a chosen class to bias predictions toward an attacker-defined outcome.</li>
-                    </ul>
-                  </div>
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ maxWidth: 560, width: '100%', margin: '0 auto', alignSelf: 'flex-start' }}
+                    message={<strong>Adversarial Attacks Overview</strong>}
+                    description={
+                      <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.4, listStylePosition: 'outside' }}>
+                        <li style={{ marginBottom: 4, wordBreak: 'break-word', fontSize: 13 }}><strong>GAN-driven data poisoning:</strong> Generates synthetic adversarial samples to shift the training distribution and quietly degrade model reliability.</li>
+                        <li style={{ marginBottom: 4, wordBreak: 'break-word', fontSize: 13 }}><strong>Random swapping labels:</strong> Randomly exchanges labels between samples to inject noise and weaken the model's learning signal.</li>
+                        <li style={{ marginBottom: 0, wordBreak: 'break-word', fontSize: 13 }}><strong>Target labels flipping:</strong> Flips labels from/to a chosen class to bias predictions toward an attacker-defined outcome.</li>
+                      </ul>
+                    }
+                  />
                 </Col>
               </Row>
             </Card>
@@ -477,9 +432,10 @@ class AttacksPage extends Component {
         </Row>
 
         {/* Results Section */}
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Results</h2>
-        </Divider>
+        <SectionTitle>Results</SectionTitle>
+        {(!csvDataPoisoned || csvDataPoisoned.length === 0) && (
+          <EmptyState description="Run an attack to see the poisoned dataset compared with the original" />
+        )}
         {csvDataPoisoned && csvDataPoisoned.length > 0 && (
           <>
             {/* Attack Summary Statistics */}
@@ -493,7 +449,7 @@ class AttacksPage extends Component {
                   <Statistic
                     title="Attack Type"
                     value={ATTACK_OPTIONS.find(a => a.value === selectedAttack)?.label || selectedAttack}
-                    prefix={<WarningOutlined style={{ color: '#ff4d4f' }} />}
+                    prefix={<WarningOutlined style={{ color: colors.error }} />}
                     valueStyle={{ fontSize: 16, fontWeight: 'bold' }}
                   />
                 </Card>
@@ -507,7 +463,7 @@ class AttacksPage extends Component {
                     valueStyle={{ 
                       fontSize: 16, 
                       fontWeight: 'bold',
-                      color: poisoningRate > 50 ? '#ff4d4f' : poisoningRate > 30 ? '#faad14' : '#52c41a' 
+                      color: poisoningRate > 50 ? colors.error : poisoningRate > 30 ? colors.warning : colors.success,
                     }}
                   />
                 </Card>
@@ -518,7 +474,7 @@ class AttacksPage extends Component {
                     title="Poisoned Samples"
                     value={Math.round(csvDataOriginal.length * (poisoningRate / 100))}
                     suffix={`/ ${csvDataOriginal.length}`}
-                    prefix={<ExperimentOutlined style={{ color: '#1890ff' }} />}
+                    prefix={<ExperimentOutlined style={{ color: colors.primary }} />}
                     valueStyle={{ fontSize: 16, fontWeight: 'bold' }}
                   />
                 </Card>

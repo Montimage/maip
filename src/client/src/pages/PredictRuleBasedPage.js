@@ -2,12 +2,14 @@ import React, { Component } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import LayoutPage from './LayoutPage';
-import { Form, Select, Button, Table, Divider, Tooltip, Upload, Spin, message, notification, Dropdown, Menu, Modal, Card, Row, Col, Statistic, Tag, Space, Alert, Typography, Input, Collapse, Popconfirm } from 'antd';
+import { Select, Button, Table, Divider, Tooltip, Upload, Spin, message, Dropdown, Menu, Modal, Card, Row, Col, Statistic, Tag, Space, Typography, Input, Collapse, Popconfirm } from 'antd';
 import { UploadOutlined, DeleteOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, CheckCircleOutlined, WarningOutlined, UserOutlined, DatabaseOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
-import { Line } from '@ant-design/plots';
+import { Line } from '../components/charts';
+import { SectionTitle, StatusTag } from '../components/ui';
+import { colors } from '../theme';
+import notify from '../utils/notify';
 import {
-  FORM_LAYOUT,
   SERVER_URL,
   MAX_PCAP_SIZE_BYTES,
   MAX_PCAP_SIZE_MB,
@@ -83,7 +85,7 @@ class PredictRuleBasedPage extends Component {
       });
     } catch (e) {
       this.setState({ rulesLoading: false });
-      notification.error({ message: 'Failed to load rules', description: e.message, placement: 'topRight' });
+      notify.error(e, 'Failed to load rules');
     }
   }
 
@@ -167,10 +169,10 @@ class PredictRuleBasedPage extends Component {
         enabledRuleIds: [...new Set([...p.enabledRuleIds, ...(rules || []).map(r => r.id)])],
         addRuleModal: { visible: false, filename: '', xml: '', submitting: false },
       }));
-      notification.success({ message: 'Rule added', description: `${filename} compiled and added`, placement: 'topRight' });
+      notify.success('Rule added', `${filename} compiled and added`);
     } catch (e) {
       this.setState(p => ({ addRuleModal: { ...p.addRuleModal, submitting: false } }));
-      notification.error({ message: 'Rule rejected', description: e.message, placement: 'topRight', duration: 8 });
+      notify.error(e, 'Rule rejected');
     }
   }
 
@@ -190,10 +192,10 @@ class PredictRuleBasedPage extends Component {
     try {
       const { rules } = await requestRuleUpdate({ id, xml, userRole: this.props.userRole });
       this.setState({ rules: rules || [], editRuleModal: { visible: false, id: null, xml: '', loading: false, submitting: false } });
-      notification.success({ message: 'Rule updated', description: `Rule ${id} recompiled and saved`, placement: 'topRight' });
+      notify.success('Rule updated', `Rule ${id} recompiled and saved`);
     } catch (e) {
       this.setState(p => ({ editRuleModal: { ...p.editRuleModal, submitting: false } }));
-      notification.error({ message: 'Update rejected', description: e.message, placement: 'topRight', duration: 8 });
+      notify.error(e, 'Update rejected');
     }
   }
 
@@ -204,9 +206,9 @@ class PredictRuleBasedPage extends Component {
         rules: rules || [],
         enabledRuleIds: p.enabledRuleIds.filter(rid => rid !== id),
       }));
-      notification.success({ message: 'Rule removed', description: `Rule ${id} deleted`, placement: 'topRight' });
+      notify.success('Rule removed', `Rule ${id} deleted`);
     } catch (e) {
-      notification.error({ message: 'Failed to remove rule', description: e.message, placement: 'topRight' });
+      notify.error(e, 'Failed to remove rule');
     }
   }
 
@@ -311,19 +313,11 @@ class PredictRuleBasedPage extends Component {
         this.setState({ assistantText: resp.text || '', assistantLoading: false });
       }).catch((e) => {
         this.setState({ assistantText: `Error: ${e.message || String(e)}`, assistantLoading: false });
-        notification.error({
-          message: 'AI Assistant Error',
-          description: e.message || String(e),
-          placement: 'topRight',
-        });
+        notify.error(e, 'AI Assistant Error');
       });
     } catch (e) {
       this.setState({ assistantModalVisible: true, assistantLoading: false, assistantText: `Error: ${e.message || String(e)}` });
-      notification.error({
-        message: 'AI Assistant Error',
-        description: e.message || String(e),
-        placement: 'topRight',
-      });
+      notify.error(e, 'AI Assistant Error');
     }
   }
 
@@ -338,7 +332,6 @@ class PredictRuleBasedPage extends Component {
     // Check if there's an existing online session
     this.pollStatus().then(() => {
       if (this.state.onlineRunning) {
-        console.log('[RuleBased] Found existing online session');
         this.pollAlerts();
       }
     });
@@ -456,7 +449,6 @@ class PredictRuleBasedPage extends Component {
 
   tick = () => {
     const { mode, onlineRunning } = this.state;
-    console.log('[RuleBased] Tick - mode:', mode, 'running:', onlineRunning);
     if (mode === 'online' && onlineRunning) {
       this.pollStatus().catch(() => {});
       this.pollAlerts().catch(() => {});
@@ -480,11 +472,7 @@ class PredictRuleBasedPage extends Component {
     const { iface, intervalSec } = this.state;
     
     if (!iface) {
-      notification.warning({
-        message: 'No Interface Selected',
-        description: 'Please select a network interface first',
-        placement: 'topRight',
-      });
+      notify.warning('No Interface Selected', 'Please select a network interface first');
       return;
     }
     
@@ -494,20 +482,12 @@ class PredictRuleBasedPage extends Component {
       const data = await requestRuleOnlineStart({ iface, intervalSec, excludeRules: this.computeExcludeRules() });
       
       this.setState({ onlineRunning: true, status: data }, () => {
-        notification.success({
-          message: 'Success',
-          description: `Started rule-based detection on ${iface}`,
-          placement: 'topRight',
-        });
+        notify.success('Success', `Started rule-based detection on ${iface}`);
         this.pollStatus();
         this.pollAlerts();
       });
     } catch (e) {
-      notification.error({
-        message: 'Error',
-        description: `Failed to start: ${e.message}`,
-        placement: 'topRight',
-      });
+      notify.error(`Failed to start: ${e.message}`, 'Error');
     }
   }
 
@@ -515,43 +495,25 @@ class PredictRuleBasedPage extends Component {
     try {
       await requestRuleOnlineStop();
       
-      notification.success({
-        message: 'Success',
-        description: 'Stopped rule-based detection',
-        placement: 'topRight',
-      });
+      notify.success('Success', 'Stopped rule-based detection');
       this.setState({ onlineRunning: false });
       
       // Wait briefly for rule verdicts to be finalized, then refresh alerts
       await this.waitForVerdicts(5000);
       await this.pollAlerts();
     } catch (e) {
-      notification.error({
-        message: 'Error',
-        description: `Failed to stop: ${e.message}`,
-        placement: 'topRight',
-      });
+      notify.error(`Failed to stop: ${e.message}`, 'Error');
     }
   }
 
   beforeUploadPcap = (file) => {
     const hasValidExtension = file && (file.name.endsWith('.pcap') || file.name.endsWith('.pcapng') || file.name.endsWith('.cap'));
     if (!hasValidExtension) {
-      notification.error({
-        message: 'Invalid File Type',
-        description: `${file?.name || 'File'} is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(`${file?.name || 'File'} is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`, 'Invalid File Type');
       return Upload.LIST_IGNORE;
     }
     if (file.size > MAX_PCAP_SIZE_BYTES) {
-      notification.error({
-        message: 'File Too Large',
-        description: `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(`${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`, 'File Too Large');
       return Upload.LIST_IGNORE;
     }
     return true;
@@ -572,24 +534,13 @@ class PredictRuleBasedPage extends Component {
       onSuccess(data, response);
       this.setState({ pcapFile: data.pcapFile, uploading: false, wasUploaded: true });
       const isDuplicate = data.alreadyExisted || false;
-      notification.success({
-        message: isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded',
-        description: isDuplicate 
-          ? `File "${data.pcapFile}" already exists. Using existing file for detection.`
-          : `File "${data.pcapFile}" uploaded successfully and ready for detection.`,
-        placement: 'topRight',
-      });
+      notify.success(isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded', isDuplicate ? `File "${data.pcapFile}" already exists. Using existing file for detection.` : `File "${data.pcapFile}" uploaded successfully and ready for detection.`);
       // Refresh PCAP files list
       this.fetchPcapFiles();
     } catch (e) {
       this.setState({ uploading: false });
       onError(e);
-      notification.error({
-        message: 'Upload Failed',
-        description: e.message || String(e),
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(e, 'Upload Failed');
     }
   }
 
@@ -599,18 +550,9 @@ class PredictRuleBasedPage extends Component {
     try {
       this.setState({ offlineLoading: true });
       
-      notification.info({
-        message: 'Rule-Based Detection Started',
-        description: `Analyzing "${pcapFile}" with security rules...`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.info('Rule-Based Detection Started', `Analyzing "${pcapFile}" with security rules...`);
       const data = await requestRuleOffline({ pcapFile, userRole: this.props.userRole, excludeRules: this.computeExcludeRules() });
-      notification.success({
-        message: 'Success',
-        description: Number.isFinite(data.total) ? `Offline detection finished: ${data.total} alerts (${data.count} unique)` : `Offline detection finished: ${data.count} alerts`,
-        placement: 'topRight',
-      });
+      notify.success('Success', Number.isFinite(data.total) ? `Offline detection finished: ${data.total} alerts (${data.count} unique)` : `Offline detection finished: ${data.count} alerts`);
       const unique = this.dedupeAlerts(data.alerts || []);
       // Build per-rule counts: prefer server-provided ruleVerdicts, else derive a minimal fallback from alerts
       const mapCounts = new Map();
@@ -640,11 +582,7 @@ class PredictRuleBasedPage extends Component {
         }
       }));
     } catch (e) {
-      notification.error({
-        message: 'Error',
-        description: `Offline detection failed: ${e.message}`,
-        placement: 'topRight',
-      });
+      notify.error(`Offline detection failed: ${e.message}`, 'Error');
       this.setState({ offlineLoading: false });
     }
   }
@@ -664,7 +602,7 @@ class PredictRuleBasedPage extends Component {
     { title: 'Category', dataIndex: 'category', key: 'category', width: 140, render: (v) => {
       const t = String(v || '');
       const isAttack = t.trim().toLowerCase() === 'attack';
-      return <span style={isAttack ? { color: '#cf1322', fontWeight: 600 } : {}}>{t}</span>;
+      return <span style={isAttack ? { color: colors.error, fontWeight: 600 } : {}}>{t}</span>;
     }},
     { title: 'Status', dataIndex: 'status', key: 'status', width: 120 },
     { title: 'Description', dataIndex: 'description', key: 'description' },
@@ -704,7 +642,7 @@ class PredictRuleBasedPage extends Component {
           <Menu onClick={({ key }) => key === 'explain-gpt' && this.onAssistantExplain(row)}>
             <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
               Ask Assistant
-              {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: '#ff4d4f' }} />}
+              {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: colors.error }} />}
             </Menu.Item>
           </Menu>
         );
@@ -767,9 +705,7 @@ class PredictRuleBasedPage extends Component {
           Stop
         </Button>
         <strong style={{ marginLeft: 12, marginRight: 4 }}>Status:</strong>
-        <Tag color={onlineRunning ? 'green' : 'default'}>
-          {onlineRunning ? 'Running' : 'Stopped'}
-        </Tag>
+        <StatusTag status={onlineRunning ? 'running' : 'stopped'} />
       </Space>
     );
   }
@@ -841,8 +777,8 @@ class PredictRuleBasedPage extends Component {
               const renderOption = (f) => (
                 <Select.Option key={f.name} value={f.name}>
                   <span>
-                    {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: '#1890ff' }} />}
-                    {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: '#52c41a' }} />}
+                    {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: colors.primary }} />}
+                    {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: colors.success }} />}
                     {f.name}
                   </span>
                 </Select.Option>
@@ -894,7 +830,7 @@ class PredictRuleBasedPage extends Component {
 
 
   render() {
-    const { alerts, mode, onlineRunning } = this.state;
+    const { alerts, mode } = this.state;
     const ruleVerdicts = Array.isArray(this.state.status?.ruleVerdicts) ? this.state.status.ruleVerdicts : [];
     let rulesCount = ruleVerdicts.length;
     let verdictsTotal = ruleVerdicts.reduce((sum, r) => sum + Number(r && r.verdicts ? r.verdicts : 0), 0);
@@ -922,14 +858,10 @@ class PredictRuleBasedPage extends Component {
       count: p.count,
     }));
     
-    const isRunning = mode === 'online' ? onlineRunning : this.state.offlineLoading;
-    
     return (
       <LayoutPage pageTitle="Rule-based Detection" pageSubTitle="Detect anomalies using predefined rules using mmt-security">
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-        </Divider>
+        <SectionTitle>Configuration</SectionTitle>
         
         <Card style={{ marginBottom: 16 }}>
           <Row gutter={16} align="middle">
@@ -972,7 +904,7 @@ class PredictRuleBasedPage extends Component {
             <Divider type="vertical" style={{ height: 32, margin: '0 16px' }} />
             
             <Col flex="none">
-              <strong style={{ fontSize: '14px' }}><span style={{ color: 'red' }}>* </span>{this.state.mode === 'offline' ? 'PCAP File:' : 'Interface:'}</strong>
+              <strong style={{ fontSize: '14px' }}><span style={{ color: colors.error }}>* </span>{this.state.mode === 'offline' ? 'PCAP File:' : 'Interface:'}</strong>
             </Col>
             <Col flex="auto">
               {this.state.mode === 'offline' ? this.renderOfflineSelector() : this.renderOnlineSelector()}
@@ -988,9 +920,7 @@ class PredictRuleBasedPage extends Component {
           {this.renderRuleSelection()}
         </Card>
 
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Rule-based Alerts</h2>
-        </Divider>
+        <SectionTitle>Rule-based Alerts</SectionTitle>
 
         {this.state.detectionComplete && (
           <Card style={{ marginBottom: 24 }}>
@@ -999,32 +929,32 @@ class PredictRuleBasedPage extends Component {
             </div>
             <Row gutter={16}>
               <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                <Card hoverable size="small" style={{ textAlign: 'center' }}>
                   <Statistic
                     title={mode === 'offline' ? 'PCAP File' : 'Interface'}
                     value={mode === 'offline' ? (this.state.pcapFile || 'N/A') : (this.state.iface || 'N/A')}
-                    prefix={<FileTextOutlined style={{ color: '#722ed1' }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: '#722ed1' }}
+                    prefix={<FileTextOutlined style={{ color: colors.purple }} />}
+                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: colors.purple }}
                   />
                 </Card>
               </Col>
               <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                <Card hoverable size="small" style={{ textAlign: 'center' }}>
                   <Statistic
                     title="Rules Triggered"
                     value={rulesCount}
-                    prefix={<WarningOutlined style={{ color: rulesCount > 0 ? '#cf1322' : '#52c41a' }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: rulesCount > 0 ? '#cf1322' : '#52c41a' }}
+                    prefix={<WarningOutlined style={{ color: rulesCount > 0 ? colors.error : colors.success }} />}
+                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: rulesCount > 0 ? colors.error : colors.success }}
                   />
                 </Card>
               </Col>
               <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                <Card hoverable size="small" style={{ textAlign: 'center' }}>
                   <Statistic
                     title="Total Alerts"
                     value={verdictsTotal}
-                    prefix={<CheckCircleOutlined style={{ color: verdictsTotal > 0 ? '#cf1322' : '#52c41a' }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: verdictsTotal > 0 ? '#cf1322' : '#52c41a' }}
+                    prefix={<CheckCircleOutlined style={{ color: verdictsTotal > 0 ? colors.error : colors.success }} />}
+                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: verdictsTotal > 0 ? colors.error : colors.success }}
                   />
                 </Card>
               </Col>
@@ -1100,7 +1030,7 @@ class PredictRuleBasedPage extends Component {
         >
           {this.state.ruleXmlModal.loading
             ? <Spin />
-            : <pre style={{ maxHeight: 460, overflow: 'auto', background: '#f6f6f6', padding: 12, whiteSpace: 'pre-wrap', fontSize: 12 }}>{this.state.ruleXmlModal.xml}</pre>}
+            : <pre style={{ maxHeight: 460, overflow: 'auto', background: 'var(--maip-bg-subtle)', border: '1px solid var(--maip-border)', borderRadius: 6, padding: 12, whiteSpace: 'pre-wrap', fontSize: 12 }}>{this.state.ruleXmlModal.xml}</pre>}
         </Modal>
 
         {/* Add a new rule (admin) */}

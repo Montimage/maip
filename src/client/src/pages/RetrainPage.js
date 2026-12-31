@@ -1,9 +1,12 @@
 import React, { Component } from 'react';
 import LayoutPage from './LayoutPage';
 import { connect } from "react-redux";
-import { Row, Col, Card, Divider, Spin, Tooltip, Button, InputNumber, Form, Select, Statistic, notification } from 'antd';
+import { Row, Col, Card, Divider, Tooltip, Button, InputNumber, Form, Select, Statistic } from 'antd';
 import { LockOutlined, RocketOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
+import { SectionTitle, ModelSelect } from '../components/ui';
+import { colors } from '../theme';
+import notify from '../utils/notify';
 import {
   requestAllModels,
   requestRetrainModel,
@@ -58,11 +61,9 @@ class RetrainPage extends Component {
       try {
         const modelDatasets = await requestModelDatasets(modelId);
         this.setState({ modelDatasets });
-        console.log(modelDatasets);
   
         const attacksDatasets = await requestAttacksDatasets(modelId);
         this.setState({ attacksDatasets });
-        console.log(attacksDatasets);
       } catch (error) {
         console.error("Error fetching datasets:", error);
       }
@@ -98,12 +99,7 @@ class RetrainPage extends Component {
           currentJobId: queueResponse.jobId,
         });
         
-        notification.success({
-          message: 'Retrain Job Queued',
-          description: 'Model retraining has been queued successfully.',
-          placement: 'topRight',
-          duration: 2,
-        });
+        notify.success('Retrain Job Queued', 'Model retraining has been queued successfully.', { duration: 2 });
         
         // Poll job status
         this.intervalId = setInterval(async () => {
@@ -119,24 +115,14 @@ class RetrainPage extends Component {
                 retrainResult: jobStatus.result
               });
               
-              notification.success({
-                message: 'Retrain Completed',
-                description: `Model retrained successfully! View the results below.`,
-                placement: 'topRight',
-                duration: 6,
-              });
+              notify.success('Retrain Completed', 'Model retrained successfully! View the results below.', { duration: 6 });
               
             } else if (jobStatus.status === 'failed') {
               clearInterval(this.intervalId);
               this.intervalId = null;
               this.setState({ isRunning: false });
               
-              notification.error({
-                message: 'Retrain Failed',
-                description: jobStatus.failedReason || 'Unknown error occurred',
-                placement: 'topRight',
-                duration: 6,
-              });
+              notify.error(jobStatus.failedReason || 'Unknown error occurred', 'Retrain Failed', { duration: 6 });
             }
           } catch (error) {
             console.error('Error polling retrain job status:', error);
@@ -146,12 +132,7 @@ class RetrainPage extends Component {
       } catch (error) {
         console.error('Error starting retrain:', error);
         this.setState({ isRunning: false });
-        notification.error({
-          message: 'Failed to Queue Retrain',
-          description: error.message,
-          placement: 'topRight',
-          duration: 6,
-        });
+        notify.error(error.message, 'Failed to Queue Retrain', { duration: 6 });
       }
     }
   }
@@ -172,7 +153,7 @@ class RetrainPage extends Component {
 
   render() {
     const { modelId, modelDatasets, attacksDatasets } = this.state;
-    const { models, isAdmin, isSignedIn } = this.props;
+    const { models, isAdmin } = this.props;
 
     let trainingDatasetsOptions = [], testingDatasetsOptions = []; 
     let allDatasets = [...modelDatasets];
@@ -216,12 +197,12 @@ class RetrainPage extends Component {
       left: 'calc(50% + 135px)',
       transform: 'translate(-50%, -50%)',
       zIndex: 1000,
-      background: 'rgba(255, 255, 255, 0.95)',
+      background: 'var(--maip-bg-container)',
       padding: '24px 32px',
       borderRadius: '8px',
       boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
       textAlign: 'center',
-      border: '2px solid #ff4d4f',
+      border: `2px solid ${colors.error}`,
       maxWidth: '500px',
     };
 
@@ -230,9 +211,9 @@ class RetrainPage extends Component {
         {/* Overlay message for non-admin users */}
         {!isAdmin && (
           <div style={overlayMessageStyle}>
-            <LockOutlined style={{ fontSize: '48px', color: '#ff4d4f', marginBottom: '16px' }} />
+            <LockOutlined style={{ fontSize: '48px', color: colors.error, marginBottom: '16px' }} />
             <h3 style={{ fontSize: '20px', marginBottom: '8px', fontWeight: 600 }}>Administrator Access Required</h3>
-            <p style={{ fontSize: '14px', color: '#8c8c8c', marginBottom: 0 }}>
+            <p style={{ fontSize: '14px', color: 'var(--maip-text-secondary)', marginBottom: 0 }}>
               Only administrators can retrain AI models
             </p>
           </div>
@@ -240,27 +221,23 @@ class RetrainPage extends Component {
         
         <div style={frozenOverlayStyle}>
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-        </Divider>
+        <SectionTitle>Configuration</SectionTitle>
         
         <Row gutter={16}>
         <Col span={12}>
         <Card style={{ marginBottom: 16 }}>
           <div style={{ marginBottom: 16 }}>
             <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model & Dataset Selection</h3>
-            <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+            <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
               Select the model to retrain and choose training/testing datasets
             </span>
           </div>
         <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 700 }} className="bold-labels">
-          <Form.Item name="model" label={<strong><span style={{ color: 'red' }}>* </span>Model</strong>}
+          <Form.Item name="model" label={<strong><span style={{ color: colors.error }}>* </span>Model</strong>}
           > 
             <Tooltip title="Select a model to retrain.">
-              <Select
-                placeholder="Select a model ..."
-                style={{ width: '100%' }}
-                allowClear showSearch
+              <ModelSelect
+                models={modelsOptions}
                 value={this.state.modelId}
                 disabled={isModelIdPresent || isRunningNow}
                 onClear={() => this.setState({ 
@@ -279,14 +256,12 @@ class RetrainPage extends Component {
                       console.error("Error loading datasets:", error);
                     }
                   });
-                  console.log(`Select model ${value}`);
                 }}
-                options={modelsOptions}
               />
             </Tooltip>
           </Form.Item>
           <Form.Item
-            label={<strong><span style={{ color: 'red' }}>* </span>Training Dataset</strong>} name="trainingDataset"
+            label={<strong><span style={{ color: colors.error }}>* </span>Training Dataset</strong>} name="trainingDataset"
           >
             <Tooltip title="Select a training dataset.">
               <Select
@@ -300,7 +275,7 @@ class RetrainPage extends Component {
             </Tooltip>
           </Form.Item>
           <Form.Item
-            label={<strong><span style={{ color: 'red' }}>* </span>Testing Dataset</strong>} name="testingDataset"
+            label={<strong><span style={{ color: colors.error }}>* </span>Testing Dataset</strong>} name="testingDataset"
           >
             <Tooltip title="Select a testing dataset.">
               <Select
@@ -321,7 +296,7 @@ class RetrainPage extends Component {
         <Card style={{ marginBottom: 16 }}>
           <div style={{ marginBottom: 16 }}>
             <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Training Configuration</h3>
-            <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+            <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
               Configure feature selection and training parameters
             </span>
           </div>
@@ -341,7 +316,7 @@ class RetrainPage extends Component {
           
           <Row gutter={24}>
             <Col span={12}>
-              <Form.Item label={<strong>Epochs (CNN)</strong>} name="nb_epoch_cnn" style={{ marginBottom: '16px' }}>
+              <Form.Item label={<strong>Epochs (CNN)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_cnn" style={{ marginBottom: '16px' }}>
                 <Tooltip title="In convolutional neural networks (CNN), the number of epochs determines how many times the model will iterate over the training data during the training process.">
                   <InputNumber
                     name="nb_epoch_cnn"
@@ -380,7 +355,7 @@ class RetrainPage extends Component {
           
           <Row gutter={24}>
             <Col span={12}>
-              <Form.Item label={<strong>Epochs (SAE)</strong>} name="nb_epoch_sae" style={{ marginBottom: '8px' }}>
+              <Form.Item label={<strong>Epochs (SAE)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_sae" style={{ marginBottom: '8px' }}>
                 <Tooltip title="In Stacked Autoencoder (SAE), the number of epochs determines how many times this encoding-decoding process is repeated during training.">
                   <InputNumber
                     name="nb_epoch_sae"
@@ -444,9 +419,7 @@ class RetrainPage extends Component {
         </Col>
         </Row>
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Retraining Results</h2>
-        </Divider>
+        <SectionTitle>Retraining Results</SectionTitle>
         
         <Card style={{ marginBottom: 24 }}>
           <div style={{ textAlign: 'center', marginBottom: 12 }}>
@@ -454,7 +427,7 @@ class RetrainPage extends Component {
           </div>
           <Row gutter={12}>
             <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+              <Card hoverable size="small" style={{ textAlign: 'center' }}>
                 <Statistic
                   title="Status"
                   value={
@@ -465,40 +438,40 @@ class RetrainPage extends Component {
                   valueStyle={{ 
                     fontSize: 14,
                     fontWeight: 'bold',
-                    color: isRunningNow ? '#1890ff' : 
-                           this.state.retrainId ? '#52c41a' :
-                           isReady ? '#52c41a' : '#faad14'
+                    color: isRunningNow ? colors.primary :
+                           this.state.retrainId ? colors.success :
+                           isReady ? colors.success : colors.warning
                   }}
                 />
               </Card>
             </Col>
             <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+              <Card hoverable size="small" style={{ textAlign: 'center' }}>
                 <Statistic
                   title="Model Type"
                   value="Anomaly Detection"
-                  valueStyle={{ fontSize: 14, fontWeight: 'bold', color: '#722ed1' }}
+                  valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.purple }}
                 />
               </Card>
             </Col>
             <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+              <Card hoverable size="small" style={{ textAlign: 'center' }}>
                 <Statistic
                   title="Original Model"
                   value={this.state.modelId || 'Not Selected'}
-                  valueStyle={{ fontSize: 14, fontWeight: 'bold', color: '#1890ff' }}
+                  valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.primary }}
                 />
               </Card>
             </Col>
             <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+              <Card hoverable size="small" style={{ textAlign: 'center' }}>
                 <Statistic
                   title="Retrain ID"
                   value={this.state.retrainId || 'N/A'}
                   valueStyle={{ 
                     fontSize: 13, 
                     fontWeight: 'bold',
-                    color: this.state.retrainId ? '#52c41a' : '#d9d9d9',
+                    color: this.state.retrainId ? colors.success : 'var(--maip-text-secondary)',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis'
                   }}

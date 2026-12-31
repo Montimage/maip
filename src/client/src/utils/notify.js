@@ -3,7 +3,7 @@
  *   notify.success('Model built', 'model_3 is ready')
  *   notify.error(err, 'Prediction failed')       // err: string, Error or API response
  *   notify.warning(...), notify.info(...)
- * Errors stay until closed; other messages close after a few seconds. Uses antd's notification,
+ * Errors stay 8 s, warnings 6 s, other messages 4 s. Uses antd's notification,
  * which follows the light / dark theme (see components/ThemeMode.js).
  */
 import { notification } from 'antd';
@@ -32,7 +32,7 @@ const notify = {
   error: (error, title = 'Error', opts = {}) => notification.error({
     message: title,
     description: errorMessage(error),
-    duration: 0,
+    duration: 8,
     placement: 'topRight',
     ...opts,
   }),

@@ -1,8 +1,11 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
 import LayoutPage from './LayoutPage';
-import { Select, Col, Row, Button, Card, Statistic, Divider, message, notification } from 'antd';
-import { Heatmap } from '@ant-design/plots';
+import { Select, Col, Row, Button, Card, Statistic } from 'antd';
+import { Heatmap } from '../components/charts';
+import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
+import { colors } from '../theme';
+import notify from '../utils/notify';
 import {
   requestAllModels,
   requestModel,
@@ -59,9 +62,7 @@ class ResilienceMetricsPage extends Component {
       this.props.fetchModel(modelId);
       this.loadPredictions();
       const buildConfig = requestBuildConfigModel(modelId);
-      console.log(buildConfig);
       const attacksDatasets = await requestAttacksDatasets(modelId);
-      console.log(attacksDatasets);
       
       // Check for attack_type parameter in URL
       const urlParams = new URLSearchParams(window.location.search);
@@ -77,11 +78,7 @@ class ResilienceMetricsPage extends Component {
         if (dataset && attacksDatasets && attacksDatasets.includes(dataset)) {
           this.setState({ buildConfig, attacksDatasets, selectedAttack: dataset }, () => {
             // Auto-trigger computation when navigating from Attack page
-            notification.info({
-              message: 'Auto-computing Impact',
-              description: `Automatically computing resilience metrics for ${attackType.toUpperCase()} attack...`,
-              placement: 'topRight',
-            });
+            notify.info('Auto-computing Impact', `Automatically computing resilience metrics for ${attackType.toUpperCase()} attack...`);
             // Trigger computation automatically after state is set
             setTimeout(() => this.handleButtonComputeMetric(dataset), 1000);
           });
@@ -123,14 +120,12 @@ class ResilienceMetricsPage extends Component {
       } else {
         this.setState({ buildConfig, attacksDatasets });
       }
-      console.log(buildConfig);
     }
 
     const currentIsRunning = isRunningApp(retrainStatus);
     const prevIsRunning = isRunningApp(prevProps.retrainStatus);
 
     if (prevIsRunning === true && currentIsRunning === false) {
-      console.log('isRunning has been changed from true to false');
       this.setState({ isRunning: currentIsRunning });
       clearInterval(this.intervalId);
       const retrainId = retrainStatus.lastRetrainId;
@@ -146,12 +141,10 @@ class ResilienceMetricsPage extends Component {
 
   async loadAttacksPredictions(modelId) {
     const predictionsValues = await requestPredictionsModel(modelId);
-    //console.log(predictionsValues);
     const predictions = predictionsValues.split('\n').map((d) => ({
       prediction: parseFloat(d.split(',')[0]),
       trueLabel: parseInt(d.split(',')[1]),
     }));
-    //console.log(predictions);
     this.setState({ attacksPredictions: predictions });
     const attCM = updateConfusionMatrix(predictions, this.state.cutoffProb);
     this.setState({
@@ -187,19 +180,11 @@ class ResilienceMetricsPage extends Component {
         selectedAttack: attackName
       });
       
-      notification.success({
-        message: 'Success',
-        description: 'Impact metrics computed successfully!',
-        placement: 'topRight',
-      });
+      notify.success('Success', 'Impact metrics computed successfully!');
       
     } catch (error) {
       console.error('Error loading retrained results:', error);
-      notification.error({
-        message: 'Error',
-        description: 'Failed to load impact metrics: ' + error.message,
-        placement: 'topRight',
-      });
+      notify.error('Failed to load impact metrics: ' + error.message, 'Error');
     }
   }
 
@@ -208,12 +193,10 @@ class ResilienceMetricsPage extends Component {
 
     if (modelId) {
       const predictionsValues = await requestPredictionsModel(modelId);
-      //console.log(predictionsValues);
       const predictions = predictionsValues.split('\n').map((d) => ({
         prediction: parseFloat(d.split(',')[0]),
         trueLabel: parseInt(d.split(',')[1]),
       }));
-      //console.log(predictions);
 
       this.setState({ predictions }, () => {
         const cm = updateConfusionMatrix(predictions, cutoffProb);
@@ -237,7 +220,6 @@ class ResilienceMetricsPage extends Component {
 
     if (!isRunning) {
       this.setState({ isRunning: true });
-      console.log("Starting queue-based retrain for impact metric computation");
 
       try {
         const { requestRetrainOfflineQueued, requestRetrainJobStatus } = require('../api');
@@ -268,12 +250,7 @@ class ResilienceMetricsPage extends Component {
           currentJobId: queueResponse.jobId,
         });
         
-        notification.success({
-          message: 'Retrain Job Queued',
-          description: 'Model retraining has been queued successfully.',
-          placement: 'topRight',
-          duration: 2,
-        });
+        notify.success('Retrain Job Queued', 'Model retraining has been queued successfully.', { duration: 2 });
         
         // Poll job status
         this.intervalId = setInterval(async () => {
@@ -294,11 +271,7 @@ class ResilienceMetricsPage extends Component {
               if (retrainId) {
                 this.loadRetrainedResults(retrainId, selectedAttack);
               } else {
-                notification.error({
-                  message: 'Error',
-                  description: 'Failed to load retrain results: No retrainId found',
-                  placement: 'topRight',
-                });
+                notify.error('Failed to load retrain results: No retrainId found', 'Error');
               }
               
             } else if (jobStatus.status === 'failed') {
@@ -306,11 +279,7 @@ class ResilienceMetricsPage extends Component {
               this.intervalId = null;
               this.setState({ isRunning: false });
               console.error('Retrain failed:', jobStatus.failedReason);
-              notification.error({
-                message: 'Retrain Failed',
-                description: jobStatus.failedReason,
-                placement: 'topRight',
-              });
+              notify.error(jobStatus.failedReason, 'Retrain Failed');
             }
           } catch (error) {
             console.error('Error polling retrain job status:', error);
@@ -320,11 +289,7 @@ class ResilienceMetricsPage extends Component {
       } catch (error) {
         console.error('Error starting retrain:', error);
         this.setState({ isRunning: false });
-        notification.error({
-          message: 'Error',
-          description: 'Failed to start retrain: ' + error.message,
-          placement: 'topRight',
-        });
+        notify.error('Failed to start retrain: ' + error.message, 'Error');
       }
     }
   }
@@ -354,8 +319,8 @@ class ResilienceMetricsPage extends Component {
     if (attacksConfusionMatrix) {
       configAttacksCM = getConfigConfusionMatrix(modelId, attacksConfusionMatrix);
       impact = calculateImpactMetric(confusionMatrix, attacksConfusionMatrix);
-      console.log(impact);
     }
+    const impactColor = impact > 10 ? colors.error : impact > 5 ? colors.warning : colors.success;
 
     const subTitle = isModelIdPresent ?
       `Resilience metrics for model ${modelId}` :
@@ -363,21 +328,17 @@ class ResilienceMetricsPage extends Component {
 
     return (
       <LayoutPage pageTitle="Resilience Metrics" pageSubTitle={subTitle}>
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-        </Divider>
+        <SectionTitle>Configuration</SectionTitle>
 
         <Card style={{ marginBottom: 16 }}>
           <Row gutter={16} align="middle" justify="center">
             <Col flex="none">
-              <strong style={{ marginRight: 4 }}><span style={{ color: 'red' }}>* </span>Model:</strong>
+              <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>Model:</strong>
             </Col>
             <Col>
-              <Select
-                placeholder="Select a model ..."
+              <ModelSelect
+                models={modelsOptions}
                 style={{ width: 300 }}
-                allowClear
-                showSearch
                 value={this.state.modelId}
                 disabled={isModelIdPresent}
                 onChange={(value) => {
@@ -397,12 +358,11 @@ class ResilienceMetricsPage extends Component {
                                 attacksConfusionMatrix: null,
                                 attacksDatasets: null
                               })}
-                options={modelsOptions}
               />
             </Col>
 
             <Col flex="none" style={{ marginLeft: 24 }}>
-              <strong style={{ marginRight: 4 }}><span style={{ color: 'red' }}>* </span>Attack:</strong>
+              <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>Attack:</strong>
             </Col>
             <Col>
               <Select
@@ -436,9 +396,7 @@ class ResilienceMetricsPage extends Component {
           </Row>
         </Card>
 
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Impact Metrics</h2>
-        </Divider>
+        <SectionTitle>Impact Metrics</SectionTitle>
 
         <Row gutter={[24, 24]}>
           {attacksConfusionMatrix && (
@@ -449,7 +407,7 @@ class ResilienceMetricsPage extends Component {
                 </div>
                 <Row gutter={16}>
                   <Col span={6}>
-                    <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                    <Card hoverable size="small" style={{ textAlign: 'center' }}>
                       <Statistic 
                         title="Accuracy Drop" 
                         value={impact} 
@@ -458,46 +416,46 @@ class ResilienceMetricsPage extends Component {
                         valueStyle={{ 
                           fontSize: 20,
                           fontWeight: 'bold',
-                          color: impact > 10 ? '#f5222d' : impact > 5 ? '#faad14' : '#52c41a'
+                          color: impactColor
                         }}
                       />
                     </Card>
                   </Col>
                   <Col span={6}>
-                    <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                    <Card hoverable size="small" style={{ textAlign: 'center' }}>
                       <Statistic 
                         title="Resilience Level" 
                         value={impact > 10 ? 'Low' : impact > 5 ? 'Medium' : 'High'}
                         valueStyle={{ 
                           fontSize: 20,
                           fontWeight: 'bold',
-                          color: impact > 10 ? '#f5222d' : impact > 5 ? '#faad14' : '#52c41a'
+                          color: impactColor
                         }}
                       />
                     </Card>
                   </Col>
                   <Col span={6}>
-                    <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                    <Card hoverable size="small" style={{ textAlign: 'center' }}>
                       <Statistic 
                         title="Impact Category" 
                         value={impact > 10 ? 'Critical' : impact > 5 ? 'Moderate' : 'Minor'}
                         valueStyle={{ 
                           fontSize: 20,
                           fontWeight: 'bold',
-                          color: impact > 10 ? '#f5222d' : impact > 5 ? '#faad14' : '#52c41a'
+                          color: impactColor
                         }}
                       />
                     </Card>
                   </Col>
                   <Col span={6}>
-                    <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                    <Card hoverable size="small" style={{ textAlign: 'center' }}>
                       <Statistic 
                         title="Risk Assessment" 
                         value={impact > 10 ? 'High Risk' : impact > 5 ? 'Medium Risk' : 'Low Risk'}
                         valueStyle={{ 
                           fontSize: 20,
                           fontWeight: 'bold',
-                          color: impact > 10 ? '#f5222d' : impact > 5 ? '#faad14' : '#52c41a'
+                          color: impactColor
                         }}
                       />
                     </Card>
@@ -511,7 +469,7 @@ class ResilienceMetricsPage extends Component {
             <Card style={{ marginBottom: 16, height: '100%' }}>
               <div style={{ marginBottom: 16 }}>
                 <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model Before Attack</h3>
-                <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                   Original model confusion matrix on test data
                 </span>
               </div>
@@ -522,6 +480,9 @@ class ResilienceMetricsPage extends Component {
                   </div>
                 </div>
               )}
+              {!attacksConfusionMatrix && (
+                <EmptyState description="Select a model and an attack, then compute the impact" />
+              )}
             </Card>
           </Col>
 
@@ -529,7 +490,7 @@ class ResilienceMetricsPage extends Component {
             <Card style={{ marginBottom: 16, height: '100%' }}>
               <div style={{ marginBottom: 16 }}>
                 <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model After Attack</h3>
-                <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                   Compromised model confusion matrix after poisoning
                 </span>
               </div>
@@ -539,6 +500,9 @@ class ResilienceMetricsPage extends Component {
                     <Heatmap {...configAttacksCM} />
                   </div>
                 </div>
+              )}
+              {!attacksConfusionMatrix && (
+                <EmptyState description="Select a model and an attack, then compute the impact" />
               )}
             </Card>
           </Col>

@@ -2,13 +2,15 @@ import React, { Component } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import LayoutPage from './LayoutPage';
-import { Table, Tooltip, message, notification, Upload, Spin, Button, Form, Select, Menu, Modal, Divider, Card, Row, Col, Statistic, Tag, Space, InputNumber, Alert, Typography } from 'antd';
-import { UploadOutlined, CheckCircleOutlined, WarningOutlined, ClockCircleOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, UserOutlined, DatabaseOutlined } from "@ant-design/icons";
+import { Table, Tooltip, message, Upload, Spin, Button, Select, Menu, Modal, Divider, Card, Row, Col, Statistic, Tag, Space, InputNumber } from 'antd';
+import { UploadOutlined, CheckCircleOutlined, WarningOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, UserOutlined, DatabaseOutlined } from "@ant-design/icons";
 import { connect } from "react-redux";
 import { useUserRole } from '../hooks/useUserRole';
-import { Pie, RingProgress, Bar } from '@ant-design/plots';
+import { Pie, Bar } from '../components/charts';
+import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
+import { colors } from '../theme';
+import notify from '../utils/notify';
 import {
-  FORM_LAYOUT,
   SERVER_URL,
   MAX_PCAP_SIZE_BYTES,
   MAX_PCAP_SIZE_MB,
@@ -143,7 +145,6 @@ class PredictPage extends Component {
     const pktsRate = record['pkts_rate'] ?? null;
     const byteRate = record['byte_rate'] ?? null;
     
-    console.log('[computeFlowDetails]', { srcIp, dstIp, dport, pktsPerFlow: pktsPerFlow?.substring(0, 50) });
     
     return { srcIp, dstIp, sessionId, dport, pktsRate, byteRate };
   }
@@ -315,12 +316,12 @@ class PredictPage extends Component {
         }
         // Refresh reports list so the dataset appears in options
         this.props.fetchAllReports && this.props.fetchAllReports();
-        notification.success({ message: 'Report ready', description: `Generated ${reportId} for ${pcapName}`, placement: 'topRight' });
+        notify.success('Report ready', `Generated ${reportId} for ${pcapName}`);
         return reportId;
       }
     } catch (e) {
       console.error('Failed to start offline analysis:', e);
-      notification.error({ message: 'Analysis failed', description: e.message || String(e), placement: 'topRight' });
+      notify.error(e, 'Analysis failed');
     }
     return null;
   }
@@ -328,21 +329,11 @@ class PredictPage extends Component {
   beforeUploadPcap = (file) => {
     const hasValidExtension = file && (file.name.endsWith('.pcap') || file.name.endsWith('.pcapng') || file.name.endsWith('.cap'));
     if (!hasValidExtension) {
-      notification.error({
-        message: 'Invalid File Type',
-        description: `${file?.name || 'File'} is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(`${file?.name || 'File'} is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`, 'Invalid File Type');
       return Upload.LIST_IGNORE;
     }
     if (file.size > MAX_PCAP_SIZE_BYTES) {
-      notification.error({
-        message: 'File Too Large',
-        description: `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(`${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`, 'File Too Large');
       return Upload.LIST_IGNORE;
     }
     return true;
@@ -350,13 +341,7 @@ class PredictPage extends Component {
 
   handleUploadPcap = async (info, typePcap) => {
     const { status, name } = info.file;
-    console.log({ status, name });
-
-    if (status === 'uploading') {
-      console.log(`Uploading ${name}`);
-    } else if (status === 'done') {
-      console.log(`Uploaded successfully ${name}`);
-    } else if (status === 'error') {
+    if (status === 'error') {
       message.error(`${name} upload failed.`);
     }
   };
@@ -378,32 +363,16 @@ class PredictPage extends Component {
         // Refresh PCAP files list
         this.fetchPcapFiles();
         const isDuplicate = data.alreadyExisted || false;
-        notification.success({
-          message: isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded',
-          description: isDuplicate 
-            ? `File "${data.pcapFile}" already exists. Using existing file for prediction.`
-            : `File "${data.pcapFile}" uploaded successfully and ready for prediction.`,
-          placement: 'topRight',
-        });
+        notify.success(isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded', isDuplicate ? `File "${data.pcapFile}" already exists. Using existing file for prediction.` : `File "${data.pcapFile}" uploaded successfully and ready for prediction.`);
       } else {
         let errorText = await response.text();
         try { const j = JSON.parse(errorText); errorText = j.error || j.message || errorText; } catch {}
         onError(new Error(errorText));
-        notification.error({
-          message: 'Upload Failed',
-          description: errorText,
-          placement: 'topRight',
-          duration: 2,
-        });
+        notify.error(errorText, 'Upload Failed');
       }
     } catch (error) {
       onError(error);
-      notification.error({
-        message: 'Upload Failed',
-        description: error.message || String(error),
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(error, 'Upload Failed');
     }
   }
 
@@ -476,7 +445,6 @@ class PredictPage extends Component {
             message.error('Testing dataset is not valid');
           } else {
             // Queue-based prediction
-            console.log('Starting queued prediction:', csvReports[0], fetchModelId, updatedTestingDataset);
             
             // Call new queue-based API
             const { requestPredictOfflineQueued, requestPredictJobStatus } = require('../api');
@@ -484,24 +452,17 @@ class PredictPage extends Component {
             try {
               const queueResponse = await requestPredictOfflineQueued(fetchModelId, updatedTestingDataset, csvReports[0]);
               
-              console.log('Prediction queued:', queueResponse);
               this.setState({ 
                 currentJobId: queueResponse.jobId,
                 currentPredictionId: queueResponse.predictionId
               });
               
-              notification.success({
-                message: 'Prediction Job Queued',
-                description: 'Prediction has been queued successfully.',
-                placement: 'topRight',
-                duration: 2,
-              });
+              notify.success('Prediction Job Queued', 'Prediction has been queued successfully.');
               
               // Poll job status instead of old predict status
               this.intervalId = setInterval(async () => {
               try {
                 const jobStatus = await requestPredictJobStatus(this.state.currentJobId);
-                console.log('Job status:', jobStatus.status, 'Progress:', jobStatus.progress);
                 
                 if (jobStatus.status === 'completed') {
                   clearInterval(this.intervalId);
@@ -510,12 +471,10 @@ class PredictPage extends Component {
                   
                   // Load prediction results manually
                   const predictionId = this.state.currentPredictionId;
-                  console.log('Prediction completed, loading results for:', predictionId);
                   
                   try {
                     const { requestPredictStats, requestPredictionAttack } = require('../api');
                     const predictStats = await requestPredictStats(predictionId);
-                    console.log('Fetched predictStats:', predictStats);
                     
                     let attackCsv = null;
                     try {
@@ -539,7 +498,7 @@ class PredictPage extends Component {
                             <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                               <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
                                 Ask Assistant
-                                {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: '#ff4d4f' }} />}
+                                {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: colors.error }} />}
                               </Menu.Item>
                               <Menu.Item key="explain-shap">Explain (XAI SHAP)</Menu.Item>
                               <Menu.Item key="explain-lime">Explain (XAI LIME)</Menu.Item>
@@ -560,11 +519,7 @@ class PredictPage extends Component {
                       mitigationColumns 
                     });
                     
-                    notification.success({
-                      message: 'Success',
-                      description: 'Prediction completed successfully!',
-                      placement: 'topRight',
-                    });
+                    notify.success('Success', 'Prediction completed successfully!');
                   } catch (error) {
                     console.error('Error loading prediction results:', error);
                     message.error('Failed to load prediction results: ' + error.message);
@@ -641,7 +596,6 @@ class PredictPage extends Component {
     const prevPS = prevProps && prevProps.predictStatus ? prevProps.predictStatus : {};
     const currPS = this.props && this.props.predictStatus ? this.props.predictStatus : {};
     if ((prevPS.isRunning || false) !== (currPS.isRunning || false)) {
-      console.log('isRunning has been changed');
       this.setState({ isRunning: !!currPS.isRunning });
       if (!currPS.isRunning) {
         // Clear all prediction polling timers
@@ -656,11 +610,7 @@ class PredictPage extends Component {
         
         const { mode } = this.state;
         if (mode === 'offline') {
-          notification.success({
-            message: 'Success',
-            description: 'Make predictions successfully!',
-            placement: 'topRight',
-          });
+          notify.success('Success', 'Make predictions successfully!');
           // Don't clear dataset/pcap - keep them to show results
           // User can manually clear them if they want to run another prediction
         } else {
@@ -674,7 +624,6 @@ class PredictPage extends Component {
           } else {
             // Offline mode: Fetch stats and attacks
             const predictStats = await requestPredictStats(lastPredictId);
-            console.log('[componentDidUpdate] Fetched predictStats:', predictStats);
             let attackCsv = null;
             try {
               attackCsv = await requestPredictionAttack(lastPredictId);
@@ -695,7 +644,7 @@ class PredictPage extends Component {
                     <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                       <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
                         Ask Assistant
-                        {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: '#ff4d4f' }} />}
+                        {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: colors.error }} />}
                       </Menu.Item>
                       <Menu.Item key="explain-shap">Explain (XAI SHAP)</Menu.Item>
                       <Menu.Item key="explain-lime">Explain (XAI LIME)</Menu.Item>
@@ -707,7 +656,6 @@ class PredictPage extends Component {
               attackFlowColumns = built.flowColumns;
               mitigationColumns = built.mitigationColumns;
             }
-            console.log('[componentDidUpdate] Setting state with predictStats:', predictStats);
             this.setState({ predictStats, attackCsv, attackRows, attackFlowColumns, mitigationColumns });
           }
         }
@@ -753,7 +701,7 @@ class PredictPage extends Component {
               <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                 <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
                   Ask Assistant
-                  {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: '#ff4d4f' }} />}
+                  {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: colors.error }} />}
                 </Menu.Item>
                 <Menu.Item key="explain-shap" disabled>Explain (XAI SHAP)</Menu.Item>
                 <Menu.Item key="explain-lime" disabled>Explain (XAI LIME)</Menu.Item>
@@ -825,11 +773,7 @@ class PredictPage extends Component {
         this.setState({ assistantText: resp.text || '', assistantLoading: false });
       }).catch((e) => {
         this.setState({ assistantText: `Error: ${e.message || String(e)}`, assistantLoading: false });
-        notification.error({
-          message: 'AI Assistant Error',
-          description: e.message || String(e),
-          placement: 'topRight',
-        });
+        notify.error(e, 'AI Assistant Error');
       });
       return;
     }
@@ -886,7 +830,6 @@ class PredictPage extends Component {
       }
       const remaining = filesAsc.some(f => processedFiles.indexOf(String(f.file).split('/').pop()) === -1);
       if (!status.running && !remaining && this.statusTimer) {
-        console.log('[PollStatus] Capture complete - stopping status polling');
         clearInterval(this.statusTimer);
         this.statusTimer = null;
         
@@ -1131,23 +1074,6 @@ class PredictPage extends Component {
     };
 
     const maliciousRate = totalFlows > 0 ? maliciousFlows / totalFlows : 0;
-    const ringConfig = {
-      height: 200,
-      width: 200,
-      autoFit: false,
-      percent: maliciousRate,
-      color: ['#F4664A', '#E8EDF3'],
-      statistic: {
-        title: {
-          formatter: () => 'Malicious',
-          style: { fontSize: 14 },
-        },
-        content: {
-          formatter: () => `${(maliciousRate * 100).toFixed(1)}%`,
-          style: { fontSize: 20 },
-        },
-      },
-    };
 
     const onSyncPaginate = (pagination) => {
       this.setState({ attackPagination: { current: pagination.current, pageSize: pagination.pageSize } });
@@ -1160,15 +1086,6 @@ class PredictPage extends Component {
 
       const srcIpCounts = {};
       const dstIpCounts = {};
-
-      console.log('[Top Sources] Analyzing', attackRows.length, 'malicious flows');
-      
-      // Log first row to see structure
-      if (attackRows.length > 0) {
-        console.log('[Top Sources] First row columns:', Object.keys(attackRows[0]));
-        console.log('[Top Sources] First row sample:', attackRows[0]);
-      }
-      
       attackRows.forEach((row, idx) => {
         // Extract IPs from ip.pkts_per_flow column which has format: "['ip1', 'ip2']"
         const pktsPerFlow = row['ip.pkts_per_flow'];
@@ -1183,12 +1100,6 @@ class PredictPage extends Component {
             dstIp = matches[2];
           }
         }
-        
-        // Log first few extractions
-        if (idx < 3) {
-          console.log(`[Top Sources] Row ${idx}:`, { srcIp, dstIp });
-        }
-        
         // Count source IPs
         if (srcIp && this.isValidIPv4(srcIp)) {
           srcIpCounts[srcIp] = (srcIpCounts[srcIp] || 0) + 1;
@@ -1200,11 +1111,6 @@ class PredictPage extends Component {
         }
       });
 
-      console.log('[Top Sources] Found:', {
-        srcIPs: Object.keys(srcIpCounts).length,
-        dstIPs: Object.keys(dstIpCounts).length
-      });
-      console.log('[Top Sources] srcIpCounts:', srcIpCounts);
 
       // Convert to sorted arrays (top 10)
       const topSrcIPs = Object.entries(srcIpCounts)
@@ -1224,29 +1130,16 @@ class PredictPage extends Component {
         topSrcIPs: topSrcIPs.length > 0 ? topSrcIPs : topDstIPs
       };
       
-      console.log('[Top Sources] Final result:', result);
       return result;
     };
 
     const topSourcesData = this.state.attackRows && this.state.attackRows.length > 0 ? analyzeTopSources() : null;
     
-    console.log('[Render] attackRows count:', this.state.attackRows ? this.state.attackRows.length : 0);
-    console.log('[Render] topSourcesData:', topSourcesData);
-    console.log('[Render] State check:', {
-      mode,
-      predictStats,
-      modelId,
-      testingDataset: this.state.testingDataset,
-      testingPcapFile: this.state.testingPcapFile,
-      shouldShowResults: ((mode === 'offline' && predictStats && modelId && this.state.testingPcapFile))
-    });
 
     return (
       <LayoutPage pageTitle="Anomaly Prediction" pageSubTitle={subTitle}>
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-        </Divider>
+        <SectionTitle>Configuration</SectionTitle>
         
         <Card style={{ marginBottom: 16 }}>
           <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
@@ -1291,26 +1184,24 @@ class PredictPage extends Component {
           <>
             <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
               <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-                <strong><span style={{ color: 'red' }}>* </span>Model:</strong>
+                <strong><span style={{ color: colors.error }}>* </span>Model:</strong>
               </Col>
               <Col span={18}>
-                <Select placeholder="Select a model ..."
-                  style={{ width: '100%', maxWidth: 500 }}
-                  allowClear showSearch
+                <ModelSelect
+                  models={modelsOptions}
+                  style={{ maxWidth: 500 }}
                   value={this.state.modelId}
                   disabled={isRunning}
                   onChange={(value) => {
                     this.setState({ modelId: value, predictStats: null });
-                    console.log(`Select model ${value}`);
                   }}
-                  options={modelsOptions}
                 />
               </Col>
             </Row>
             
             <Row gutter={16} align="top" style={{ marginBottom: 16 }}>
               <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-                <strong><span style={{ color: 'red' }}>* </span>PCAP File:</strong>
+                <strong><span style={{ color: colors.error }}>* </span>PCAP File:</strong>
               </Col>
               <Col span={18}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -1403,8 +1294,8 @@ class PredictPage extends Component {
                         const renderOption = (f) => (
                           <Select.Option key={f.name} value={f.name}>
                             <span>
-                              {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: '#1890ff' }} />}
-                              {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: '#52c41a' }} />}
+                              {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: colors.primary }} />}
+                              {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: colors.success }} />}
                               {f.name}
                             </span>
                           </Select.Option>
@@ -1461,26 +1352,24 @@ class PredictPage extends Component {
           <>
             <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
               <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-                <strong><span style={{ color: 'red' }}>* </span>Model:</strong>
+                <strong><span style={{ color: colors.error }}>* </span>Model:</strong>
               </Col>
               <Col span={18}>
-                <Select placeholder="Select a model ..."
-                  style={{ width: '100%', maxWidth: 500 }}
-                  allowClear showSearch
+                <ModelSelect
+                  models={modelsOptions}
+                  style={{ maxWidth: 500 }}
                   value={this.state.modelId}
                   disabled={isModelIdPresent || isCapturing}
                   onChange={(value) => {
                     this.setState({ modelId: value });
-                    console.log(`Select model ${value}`);
                   }}
-                  options={modelsOptions}
                 />
               </Col>
             </Row>
             
             <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
               <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-                <strong><span style={{ color: 'red' }}>* </span>Interface:</strong>
+                <strong><span style={{ color: colors.error }}>* </span>Interface:</strong>
               </Col>
               <Col span={18}>
                 <Select placeholder="Select a network interface ..."
@@ -1554,9 +1443,7 @@ class PredictPage extends Component {
         )}
         </Card>
 
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Prediction Results</h2>
-        </Divider>
+        <SectionTitle>Prediction Results</SectionTitle>
         
         { ((mode === 'offline' && predictStats && modelId && this.state.testingPcapFile) || (mode === 'online' && (this.state.hasResultsShown || aggregateNormal > 0 || aggregateMalicious > 0 || lastSliceStats || (this.state.attackRows && this.state.attackRows.length > 0)))) ? (
           <>
@@ -1567,51 +1454,51 @@ class PredictPage extends Component {
               </div>
               <Row gutter={8}>
                 <Col xs={24} sm={8} md={4}>
-                  <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff', minHeight: '92px' }}>
+                  <Card hoverable size="small" style={{ textAlign: 'center', minHeight: '92px' }}>
                     <Statistic
                       title={mode === 'offline' ? 'PCAP File' : 'Interface'}
                       value={mode === 'offline' ? (this.state.testingPcapFile || 'N/A') : (this.state.interface || 'N/A')}
-                      valueStyle={{ fontSize: 11, fontWeight: 'bold', color: '#722ed1', wordBreak: 'break-word', whiteSpace: 'normal', lineHeight: '1.3' }}
-                      prefix={<FileTextOutlined style={{ color: '#722ed1', fontSize: '14px' }} />}
+                      valueStyle={{ fontSize: 11, fontWeight: 'bold', color: colors.purple, wordBreak: 'break-word', whiteSpace: 'normal', lineHeight: '1.3' }}
+                      prefix={<FileTextOutlined style={{ color: colors.purple, fontSize: '14px' }} />}
                     />
                   </Card>
                 </Col>
                 <Col xs={24} sm={8} md={5}>
-                  <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                  <Card hoverable size="small" style={{ textAlign: 'center' }}>
                     <Statistic
                       title="Total Flows"
                       value={totalFlows}
-                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: '#1890ff' }}
+                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: colors.primary }}
                     />
                   </Card>
                 </Col>
                 <Col xs={24} sm={8} md={5}>
-                  <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                  <Card hoverable size="small" style={{ textAlign: 'center' }}>
                     <Statistic
                       title="Normal Flows"
                       value={normalFlows}
-                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: '#52c41a' }}
+                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: colors.success }}
                       prefix={<CheckCircleOutlined />}
                     />
                   </Card>
                 </Col>
                 <Col xs={24} sm={8} md={5}>
-                  <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                  <Card hoverable size="small" style={{ textAlign: 'center' }}>
                     <Statistic
                       title="Malicious Flows"
                       value={maliciousFlows}
-                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: maliciousFlows > 0 ? '#ff4d4f' : '#52c41a' }}
+                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: maliciousFlows > 0 ? colors.error : colors.success }}
                       prefix={<WarningOutlined />}
                     />
                   </Card>
                 </Col>
                 <Col xs={24} sm={8} md={5}>
-                  <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+                  <Card hoverable size="small" style={{ textAlign: 'center' }}>
                     <Statistic
                       title="Malicious Rate"
                       value={(maliciousRate * 100).toFixed(1)}
                       suffix="%"
-                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: maliciousRate > 0 ? '#ff4d4f' : '#52c41a' }}
+                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: maliciousRate > 0 ? colors.error : colors.success }}
                     />
                   </Card>
                 </Col>
@@ -1634,7 +1521,7 @@ class PredictPage extends Component {
                 <Card style={{ height: '100%' }}>
                   <div style={{ marginBottom: 16 }}>
                     <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Flow Distribution</h3>
-                    <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                    <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                       Proportion of normal vs malicious flows detected by the model
                     </span>
                   </div>
@@ -1647,7 +1534,7 @@ class PredictPage extends Component {
                 <Card style={{ height: '100%' }}>
                   <div style={{ marginBottom: 16 }}>
                     <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Top IP Addresses</h3>
-                    <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                    <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                       IP addresses most frequently involved in malicious flows
                     </span>
                   </div>
@@ -1658,7 +1545,7 @@ class PredictPage extends Component {
                       yField="name"
                       seriesField="name"
                       legend={false}
-                      color="#ff4d4f"
+                      color={colors.error}
                       label={{
                         position: 'right',
                         formatter: (datum) => datum.value,
@@ -1666,9 +1553,7 @@ class PredictPage extends Component {
                       height={Math.max(topSourcesData.topSrcIPs.length * 40, 280)}
                     />
                   ) : (
-                    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 300, color: '#8c8c8c' }}>
-                      No malicious flows detected yet
-                    </div>
+                    <EmptyState description="No malicious flows detected yet" style={{ minHeight: 300, display: 'flex', flexDirection: 'column', justifyContent: 'center' }} />
                   )}
                 </Card>
               </Col>
@@ -1676,9 +1561,7 @@ class PredictPage extends Component {
             
             {this.state.attackRows && this.state.attackRows.length > 0 && (
               <>
-                <Divider orientation="left">
-                  <h2 style={{ fontSize: '20px' }}>Malicious Flows</h2>
-                </Divider>
+                <SectionTitle>Malicious Flows</SectionTitle>
                 <Card>
                   <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h3 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Detected Malicious Flows</h3>

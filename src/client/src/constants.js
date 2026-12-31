@@ -403,7 +403,7 @@ const FORM_LAYOUT = {
 
 const BOX_STYLE = {
   padding: '10px 0',
-  border: '1px solid black',
+  border: '1px solid var(--maip-border)',
 };
 
 // ModelComparisonPage.js

@@ -1,10 +1,13 @@
 import React, { Component } from 'react';
 import LayoutPage from './LayoutPage';
-import { Button, Card, Select, Alert, Spin, Row, Col, Divider, Tree, Space, Tag, Table, Statistic, notification, message, Upload, Tooltip } from 'antd';
-import { PlayCircleOutlined, StopOutlined, DownOutlined, FolderOpenOutlined, LockOutlined, UploadOutlined, FileTextOutlined, ApartmentOutlined, UserOutlined, DatabaseOutlined, ApiOutlined } from '@ant-design/icons';
-import { Line, Pie, Column, Area, Histogram } from '@ant-design/plots';
+import { Button, Card, Select, Spin, Row, Col, Divider, Space, Tag, Table, Statistic, message, Upload, Tooltip } from 'antd';
+import { StopOutlined, FolderOpenOutlined, LockOutlined, UploadOutlined, FileTextOutlined, ApartmentOutlined, UserOutlined, DatabaseOutlined, ApiOutlined } from '@ant-design/icons';
+import { Line, Pie, Column, Area, Histogram } from '../components/charts';
 import { SERVER_URL, MAX_PCAP_SIZE_BYTES, MAX_PCAP_SIZE_MB } from '../constants';
 import { useUserRole } from '../hooks/useUserRole';
+import { colors } from '../theme';
+import { SectionTitle, EmptyState } from '../components/ui';
+import notify from '../utils/notify';
 
 const { Option } = Select;
 
@@ -99,11 +102,7 @@ class DPIPage extends Component {
                 localStorage.removeItem('pendingDPIPcap');
                 localStorage.removeItem('pendingDPIFromNetwork');
                 
-                notification.success({
-                  message: 'DPI Session Restored',
-                  description: `Reloading existing DPI analysis for "${pendingPcap}"`,
-                  placement: 'topRight',
-                });
+                notify.success('DPI Session Restored', `Reloading existing DPI analysis for "${pendingPcap}"`);
                 
                 // Load the existing data
                 this.loadData();
@@ -134,11 +133,7 @@ class DPIPage extends Component {
               
               // Try to load the data for this session
               this.loadData().then(() => {
-                notification.success({
-                  message: 'DPI Results Restored',
-                  description: `Showing previous DPI analysis for "${pendingPcap}"`,
-                  placement: 'topRight',
-                });
+                notify.success('DPI Results Restored', `Showing previous DPI analysis for "${pendingPcap}"`);
               }).catch(() => {
                 // Failed to load data, session might be expired - auto-start DPI analysis
                 this.setState({
@@ -157,11 +152,7 @@ class DPIPage extends Component {
                   localStorage.removeItem('pendingDPIFromNetwork');
                   // Only show notification if coming from Feature Extraction, not from Network
                   if (!fromNetwork) {
-                    notification.info({
-                      message: 'Auto-starting DPI Analysis',
-                      description: `Previous session expired. Automatically analyzing "${pendingPcap}" with DPI...`,
-                      placement: 'topRight',
-                    });
+                    notify.info('Auto-starting DPI Analysis', `Previous session expired. Automatically analyzing "${pendingPcap}" with DPI...`);
                   }
                   // Trigger DPI analysis automatically
                   setTimeout(() => this.startAnalysis(), 1000);
@@ -186,11 +177,7 @@ class DPIPage extends Component {
                 localStorage.removeItem('pendingDPIFromNetwork');
                 // Only show notification if coming from Feature Extraction, not from Network
                 if (!fromNetwork) {
-                  notification.info({
-                    message: 'Auto-starting DPI Analysis',
-                    description: `Automatically analyzing "${pendingPcap}" with DPI...`,
-                    placement: 'topRight',
-                  });
+                  notify.info('Auto-starting DPI Analysis', `Automatically analyzing "${pendingPcap}" with DPI...`);
                 }
                 // Trigger DPI analysis automatically
                 setTimeout(() => this.startAnalysis(), 1000);
@@ -242,23 +229,13 @@ class DPIPage extends Component {
     // Check file extension
     const hasValidExtension = file.name.endsWith('.pcap') || file.name.endsWith('.pcapng') || file.name.endsWith('.cap');
     if (!hasValidExtension) {
-      notification.error({
-        message: 'Invalid File Type',
-        description: `"${file.name}" is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(`"${file.name}" is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`, 'Invalid File Type', { duration: 2 });
       return Upload.LIST_IGNORE;
     }
     
     // Check file size
     if (file.size > MAX_PCAP_SIZE_BYTES) {
-      notification.error({
-        message: 'File Too Large',
-        description: `"${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(`"${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`, 'File Too Large', { duration: 2 });
       return Upload.LIST_IGNORE;
     }
     
@@ -295,7 +272,7 @@ class DPIPage extends Component {
   };
 
   handleUploadChange = (info) => {
-    const { status, response, name, error } = info.file;
+    const { status, response, error } = info.file;
     if (status === 'uploading') {
       // no-op
     } else if (status === 'done') {
@@ -306,23 +283,14 @@ class DPIPage extends Component {
         selectedPcap: uploaded,
       });
       const isDuplicate = data.alreadyExisted || false;
-      notification.success({
-        message: isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded',
-        description: isDuplicate 
+      notify.success(isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded', isDuplicate 
           ? `File "${uploaded}" already exists. Using existing file for DPI analysis.`
-          : `File "${uploaded}" uploaded successfully and ready for DPI analysis.`,
-        placement: 'topRight',
-      });
+          : `File "${uploaded}" uploaded successfully and ready for DPI analysis.`);
       // Reload the PCAP list to include the newly uploaded file
       this.loadPcapFiles();
     } else if (status === 'error') {
       const errorMsg = error?.message || 'Upload failed';
-      notification.error({
-        message: 'Upload Failed',
-        description: errorMsg,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(errorMsg, 'Upload Failed', { duration: 2 });
     }
   };
 
@@ -364,23 +332,13 @@ class DPIPage extends Component {
         
         // If session just ended, notify user and stop auto-reload
         if (sessionEnded && !silentCheck) {
-          console.log('[DPI Frontend] Session ended, stopping auto-reload');
           this.stopAutoReload();
-          notification.success({
-            message: 'DPI Session Ended',
-            description: 'The DPI analysis has been stopped.',
-            placement: 'topRight',
-          });
+          notify.success('DPI Session Ended', 'The DPI analysis has been stopped.');
         }
         
         // If session just started, start auto-reload
         if (sessionStarted) {
-          console.log('[DPI Frontend] Session started, auto-reload enabled');
-          notification.info({
-            message: 'DPI Session Active',
-            description: `${data.mode === 'online' ? 'Online' : 'Offline'} DPI analysis is running.`,
-            placement: 'topRight',
-          });
+          notify.info('DPI Session Active', `${data.mode === 'online' ? 'Online' : 'Offline'} DPI analysis is running.`);
           this.startAutoReload();
         }
         
@@ -402,7 +360,6 @@ class DPIPage extends Component {
       this.setState({ loading: true, error: null });
     }
     
-    console.log('[DPI Frontend] loadData called, isInitialLoad:', isInitialLoad, 'mode:', this.state.mode, 'sessionId:', this.state.sessionId);
     
     try {
       // Build URL with sessionId parameter for offline mode
@@ -410,25 +367,13 @@ class DPIPage extends Component {
         ? `${SERVER_URL}/api/dpi/data?sessionId=${this.state.sessionId}`
         : `${SERVER_URL}/api/dpi/data`;
       
-      console.log('[DPI Frontend] Fetching data from:', url);
       const response = await fetch(url);
       
       if (response.ok) {
         const data = await response.json();
-        console.log('[DPI Frontend] Received data:', {
-          hierarchyCount: data.hierarchy ? data.hierarchy.length : 0,
-          trafficCount: data.trafficData ? data.trafficData.length : 0,
-          conversationsCount: data.conversations ? data.conversations.length : 0,
-          packetSizesCount: data.packetSizes ? data.packetSizes.length : 0,
-          mode: data.mode,
-          csvFile: data.csvFile,
-        });
-        console.log('[DPI Frontend] Sample traffic data:', data.trafficData ? data.trafficData.slice(0, 3) : []);
-        console.log('[DPI Frontend] Current state trafficData length:', this.state.trafficData.length);
         
         // Convert hierarchy to tree data format
         const newTreeData = this.convertToTreeData(data.hierarchy || []);
-        console.log('[DPI Frontend] Converted tree data:', newTreeData.length, 'nodes');
         
         // Backend already handles accumulation for online mode via dpiState.cumulativeProtocols
         // So we just use the data directly without additional accumulation
@@ -442,20 +387,16 @@ class DPIPage extends Component {
             // But if this is the first load (state is empty), just use the new data
             if (this.state.trafficData.length === 0) {
               finalTrafficData = data.trafficData;
-              console.log('[DPI Frontend] First traffic data load:', finalTrafficData.length, 'points');
             } else {
               finalTrafficData = [...this.state.trafficData, ...data.trafficData];
-              console.log('[DPI Frontend] Appended traffic data, total points:', finalTrafficData.length);
             }
           } else {
             // No new data, keep existing
             finalTrafficData = this.state.trafficData;
-            console.log('[DPI Frontend] No new traffic data, keeping existing:', finalTrafficData.length, 'points');
           }
         } else if (this.state.mode === 'offline' && data.trafficData) {
           // For offline mode, replace with new data
           finalTrafficData = data.trafficData;
-          console.log('[DPI Frontend] Offline mode, using new traffic data:', finalTrafficData.length, 'points');
         } else {
           finalTrafficData = this.state.trafficData;
         }
@@ -509,13 +450,8 @@ class DPIPage extends Component {
         
         // If session ended, stop auto-reload
         if (sessionEnded) {
-          console.log('[DPI Frontend] Session ended during data load');
           this.stopAutoReload();
-          notification.success({
-            message: 'DPI Session Ended',
-            description: 'The DPI analysis has been stopped.',
-            placement: 'topRight',
-          });
+          notify.success('DPI Session Ended', 'The DPI analysis has been stopped.');
         }
       } else {
         const errorData = await response.json();
@@ -526,7 +462,6 @@ class DPIPage extends Component {
             (errorData.error.includes('waiting') || 
              errorData.error.includes('empty') || 
              errorData.error.includes('No CSV'))) {
-          console.log('[DPI Frontend] Auto-retrying in 3 seconds...');
           // Don't show error for initial data wait in online mode
           if (!this.state.hierarchyData || this.state.hierarchyData.length === 0) {
             this.setState({ 
@@ -694,7 +629,6 @@ class DPIPage extends Component {
       return;
     }
     
-    console.log('[DPI Frontend] Starting new analysis, clearing all data');
     
     // Clear all previous data to show only new traffic
     this.setState({ 
@@ -732,14 +666,9 @@ class DPIPage extends Component {
           loading: false,
         });
         
-        notification.info({
-          message: 'DPI Analysis Started',
-          description: mode === 'offline' 
+        notify.info('DPI Analysis Started', mode === 'offline' 
             ? `Analyzing "${selectedPcap}"...`
-            : `Analyzing traffic on interface "${selectedInterface}"...`,
-          placement: 'topRight',
-          duration: 2,
-        });
+            : `Analyzing traffic on interface "${selectedInterface}"...`, { duration: 2 });
         
         // Save PCAP-to-sessionId mapping for later restoration
         if (mode === 'offline' && selectedPcap && data.sessionId) {
@@ -755,7 +684,6 @@ class DPIPage extends Component {
         // Start polling for data
         // For online mode, wait longer for first CSV file to be generated
         const delay = mode === 'online' ? 6000 : 2000;
-        console.log(`[DPI Frontend] Starting data load in ${delay}ms`);
         setTimeout(() => this.loadData(true), delay);
         
         // Always start auto-reload for live updates
@@ -784,18 +712,10 @@ class DPIPage extends Component {
       try {
         localStorage.setItem('pendingFeatureExtractionPcap', selectedPcap);
         localStorage.setItem('pendingFeatureExtractionFromDPI', 'true');
-        notification.success({
-          message: 'Navigating to Feature Extraction',
-          description: `PCAP file "${selectedPcap}" will be loaded for feature extraction.`,
-          placement: 'topRight',
-        });
+        notify.success('Navigating to Feature Extraction', `PCAP file "${selectedPcap}" will be loaded for feature extraction.`);
         window.location.href = '/features';
       } catch (e) {
-        notification.error({
-          message: 'Navigation failed',
-          description: e.message || String(e),
-          placement: 'topRight',
-        });
+        notify.error(e, 'Navigation failed');
       }
     } else if (mode === 'offline') {
       message.warning('Please select a PCAP file first');
@@ -811,18 +731,10 @@ class DPIPage extends Component {
       try {
         localStorage.setItem('pendingNetworkPcap', selectedPcap);
         localStorage.setItem('pendingNetworkFromDPI', 'true');
-        notification.success({
-          message: 'Navigating to Network Analysis',
-          description: `PCAP file "${selectedPcap}" will be loaded for network analysis.`,
-          placement: 'topRight',
-        });
+        notify.success('Navigating to Network Analysis', `PCAP file "${selectedPcap}" will be loaded for network analysis.`);
         window.location.href = '/network';
       } catch (e) {
-        notification.error({
-          message: 'Navigation failed',
-          description: e.message || String(e),
-          placement: 'topRight',
-        });
+        notify.error(e, 'Navigation failed');
       }
     } else if (mode === 'offline') {
       message.warning('Please select a PCAP file first');
@@ -832,7 +744,6 @@ class DPIPage extends Component {
 
   stopAnalysis = async () => {
     try {
-      console.log('[DPI Frontend] Stopping analysis...');
       
       const response = await fetch(`${SERVER_URL}/api/dpi/stop`, {
         method: 'POST',
@@ -840,8 +751,7 @@ class DPIPage extends Component {
       });
       
       if (response.ok) {
-        const data = await response.json();
-        console.log('[DPI Frontend] Analysis stopped:', data.message);
+        await response.json();
         
         // Stop auto-reload
         if (this.reloadInterval) {
@@ -855,11 +765,7 @@ class DPIPage extends Component {
           error: null,
         });
         
-        notification.success({
-          message: 'DPI Stopped',
-          description: 'The DPI analysis has been stopped successfully.',
-          placement: 'topRight',
-        });
+        notify.success('DPI Stopped', 'The DPI analysis has been stopped successfully.');
       } else {
         const errorData = await response.json();
         this.setState({ 
@@ -881,11 +787,9 @@ class DPIPage extends Component {
     
     // Use shorter interval for online mode (3 seconds) for more responsive updates
     const interval = this.state.mode === 'online' ? 3000 : 5000;
-    console.log('[DPI Frontend] Starting auto-reload with', interval, 'ms interval');
     
     this.reloadInterval = setInterval(() => {
       if (this.state.isRunning) {
-        console.log('[DPI Frontend] Auto-reload triggered');
         this.loadData();
       }
     }, interval);
@@ -920,7 +824,6 @@ class DPIPage extends Component {
       );
     });
     
-    console.log('[DPI Chart] Sample traffic data:', filtered.slice(0, 3));
     
     // Get scale for data volume
     let scale = { scale: 1, unit: 'B' };
@@ -945,31 +848,11 @@ class DPIPage extends Component {
     // Sort by time to ensure proper chart rendering
     chartData.sort((a, b) => a.time - b.time);
     
-    console.log('[DPI Chart] Formatted chart data sample:', chartData.slice(0, 3));
-    if (chartData.length > 0) {
-      console.log('[DPI Chart] Total data points:', chartData.length);
-      console.log('[DPI Chart] First timestamp (ms):', chartData[0].time);
-      console.log('[DPI Chart] First timestamp (ISO):', new Date(chartData[0].time).toISOString());
-      console.log('[DPI Chart] First timestamp (local):', new Date(chartData[0].time).toLocaleString());
-      console.log('[DPI Chart] Last timestamp (ms):', chartData[chartData.length - 1].time);
-      console.log('[DPI Chart] Last timestamp (ISO):', new Date(chartData[chartData.length - 1].time).toISOString());
-      console.log('[DPI Chart] Time range (seconds):', (chartData[chartData.length - 1].time - chartData[0].time) / 1000);
-      
-      // Test the formatter
-      const testDate = new Date(chartData[0].time);
-      console.log('[DPI Chart] Test formatter output:', 
-        `${String(testDate.getHours()).padStart(2, '0')}:${String(testDate.getMinutes()).padStart(2, '0')}:${String(testDate.getSeconds()).padStart(2, '0')}`);
-      
-      // Log all unique timestamps to debug
-      const uniqueTimes = [...new Set(chartData.map(d => d.time))];
-      console.log('[DPI Chart] Unique timestamps:', uniqueTimes.length, 'out of', chartData.length);
-      console.log('[DPI Chart] First 5 unique times:', uniqueTimes.slice(0, 5).map(t => new Date(t).toISOString()));
-    }
     return chartData;
   };
 
   renderProtocolHierarchy = () => {
-    const { hierarchyData, expandedKeys, autoExpandParent, loading, selectedProtocols, isRunning } = this.state;
+    const { hierarchyData, selectedProtocols, isRunning } = this.state;
     
     if (!hierarchyData || hierarchyData.length === 0) {
       if (!isRunning) {
@@ -1026,7 +909,7 @@ class DPIPage extends Component {
             onClick: () => this.toggleProtocolSelection(record.key),
             style: {
               cursor: 'pointer',
-              backgroundColor: selectedProtocols.includes(record.key) ? '#e6f7ff' : 'transparent',
+              backgroundColor: selectedProtocols.includes(record.key) ? `${colors.primary}1f` : 'transparent',
             },
           })}
           rowClassName={(record) => 
@@ -1034,7 +917,7 @@ class DPIPage extends Component {
           }
         />
         <Divider />
-        <div style={{ fontSize: '12px', color: '#666' }}>
+        <div style={{ fontSize: '12px', color: 'var(--maip-text-secondary)' }}>
           {this.countDistinctProtocols()} distinct protocols/applications
         </div>
       </div>
@@ -1242,7 +1125,7 @@ class DPIPage extends Component {
 
     return (
       <div>
-        <div style={{ marginBottom: 12, fontSize: '12px', color: '#666' }}>
+        <div style={{ marginBottom: 12, fontSize: '12px', color: 'var(--maip-text-secondary)' }}>
           <strong>{ipPairs.length}</strong> IP pairs | 
           <strong> {conversations.length}</strong> flows | 
           <strong> Total: {totalPackets.toLocaleString()}</strong> packets, 
@@ -1333,12 +1216,7 @@ class DPIPage extends Component {
 
     if (portData.length === 0) {
       return (
-        <Alert
-          message="No Port Data"
-          description="No port information available"
-          type="info"
-          showIcon
-        />
+        <EmptyState description="No port information available" />
       );
     }
 
@@ -1354,7 +1232,6 @@ class DPIPage extends Component {
       label: {
         position: 'top',
         style: {
-          fill: '#000000',
           opacity: 0.6,
           fontSize: 10,
         },
@@ -1507,12 +1384,7 @@ class DPIPage extends Component {
 
     if (topIPs.length === 0) {
       return (
-        <Alert
-          message="No IP Data"
-          description="No IP information available"
-          type="info"
-          showIcon
-        />
+        <EmptyState description="No IP information available" />
       );
     }
 
@@ -1582,7 +1454,6 @@ class DPIPage extends Component {
   renderStackedAreaChart = () => {
     const { trafficData, metricType, isRunning, selectedProtocols, showDirectional } = this.state;
     
-    console.log('[DPI Chart] renderStackedAreaChart - trafficData length:', trafficData ? trafficData.length : 0, 'isRunning:', isRunning);
     
     if (!trafficData || trafficData.length === 0) {
       if (isRunning) {
@@ -1818,7 +1689,7 @@ class DPIPage extends Component {
           html += `<div style="margin-bottom: 8px; font-weight: bold;">${dateStr} ${timeStr}</div>`;
           
           items.forEach(item => {
-            const color = item.color || '#1890ff';
+            const color = item.color || colors.primary;
             const name = item.name || 'Unknown';
             const displayValue = item.data.displayValue || item.value || 0;
             
@@ -1917,11 +1788,11 @@ class DPIPage extends Component {
           };
         },
       },
-      color: '#1890ff',
+      color: colors.primary,
       columnStyle: {
-        fill: '#1890ff',
+        fill: colors.primary,
         fillOpacity: 0.8,
-        stroke: '#1890ff',
+        stroke: colors.primary,
         strokeWidth: 1,
       },
     };
@@ -2006,12 +1877,7 @@ class DPIPage extends Component {
 
     if (appProtoData.length === 0) {
       return (
-        <Alert
-          message="No Application Protocols"
-          description="No application-layer protocols detected in the traffic"
-          type="info"
-          showIcon
-        />
+        <EmptyState description="No application-layer protocols detected in the traffic" />
       );
     }
 
@@ -2186,12 +2052,7 @@ class DPIPage extends Component {
 
     if (topFlows.length === 0) {
       return (
-        <Alert
-          message="No Flow Data"
-          description="No bidirectional flows detected"
-          type="info"
-          showIcon
-        />
+        <EmptyState description="No bidirectional flows detected" />
       );
     }
 
@@ -2456,76 +2317,76 @@ class DPIPage extends Component {
         </div>
         <Row gutter={12}>
           <Col span={4}>
-            <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+            <Card hoverable size="small" style={{ textAlign: 'center' }}>
               {mode === 'offline' ? (
                 <Statistic
                   title="PCAP File"
                   value={selectedPcap || 'N/A'}
-                  prefix={<FileTextOutlined style={{ color: '#722ed1' }} />}
-                  valueStyle={{ fontSize: 13, fontWeight: 'bold', color: '#722ed1', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                  prefix={<FileTextOutlined style={{ color: colors.purple }} />}
+                  valueStyle={{ fontSize: 13, fontWeight: 'bold', color: colors.purple, overflow: 'hidden', textOverflow: 'ellipsis' }}
                 />
               ) : (
                 <Statistic
                   title="Interface"
                   value={selectedInterface || 'N/A'}
-                  prefix={<FileTextOutlined style={{ color: '#722ed1' }} />}
-                  valueStyle={{ fontSize: 13, fontWeight: 'bold', color: '#722ed1' }}
+                  prefix={<FileTextOutlined style={{ color: colors.purple }} />}
+                  valueStyle={{ fontSize: 13, fontWeight: 'bold', color: colors.purple }}
                 />
               )}
             </Card>
           </Col>
           <Col span={3}>
-            <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+            <Card hoverable size="small" style={{ textAlign: 'center' }}>
               <Statistic
                 title="Total Packets"
                 value={statistics.totalPackets}
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: '#1890ff' }}
+                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.primary }}
               />
             </Card>
           </Col>
           <Col span={3}>
-            <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+            <Card hoverable size="small" style={{ textAlign: 'center' }}>
               <Statistic
                 title="Total Data"
                 value={this.formatBytes(statistics.totalBytes)}
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: '#52c41a' }}
+                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.success }}
               />
             </Card>
           </Col>
           <Col span={3}>
-            <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+            <Card hoverable size="small" style={{ textAlign: 'center' }}>
               <Statistic
                 title="Avg Packet Size"
                 value={this.formatBytes(statistics.avgPacketSize)}
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: '#722ed1' }}
+                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.purple }}
               />
             </Card>
           </Col>
           <Col span={3}>
-            <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+            <Card hoverable size="small" style={{ textAlign: 'center' }}>
               <Statistic
                 title="Duration"
                 value={this.formatDuration(statistics.duration)}
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: '#fa8c16' }}
+                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.orange }}
               />
             </Card>
           </Col>
           <Col span={4}>
-            <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+            <Card hoverable size="small" style={{ textAlign: 'center' }}>
               <Statistic
                 title="Throughput"
                 value={this.formatBitsPerSecond(statistics.bitsPerSecond)}
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: '#eb2f96' }}
+                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.magenta }}
               />
             </Card>
           </Col>
           <Col span={4}>
-            <Card hoverable size="small" style={{ textAlign: 'center', backgroundColor: '#fff' }}>
+            <Card hoverable size="small" style={{ textAlign: 'center' }}>
               <Statistic
                 title="Packet Rate"
                 value={this.formatPacketsPerSecond(statistics.packetsPerSecond)}
                 suffix="pps"
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: '#13c2c2' }}
+                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.cyan }}
               />
             </Card>
           </Col>
@@ -2535,7 +2396,7 @@ class DPIPage extends Component {
   };
 
   renderTrafficChart = () => {
-    const { loading, selectedProtocols, metricType, isRunning, trafficData } = this.state;
+    const { selectedProtocols, metricType, isRunning, trafficData } = this.state;
     const chartData = this.getLineChartData();
     
     if (!chartData || chartData.length === 0) {
@@ -2663,7 +2524,7 @@ class DPIPage extends Component {
           html += `<div style="margin-bottom: 8px; font-weight: bold;">${dateStr} ${timeStr}</div>`;
           
           items.forEach(item => {
-            const color = item.color || '#1890ff';
+            const color = item.color || colors.primary;
             const name = item.name || 'Unknown';
             const value = item.value || 0;
             
@@ -2708,14 +2569,11 @@ class DPIPage extends Component {
       selectedPcap, 
       selectedInterface,
       isRunning,
-      sessionId,
       loading,
-      error,
       lastUpdate,
       hierarchyData,
       trafficData,
       metricType,
-      loadedFromFeatureExtraction,
       uploadedPcapName,
     } = this.state;
 
@@ -2725,9 +2583,7 @@ class DPIPage extends Component {
         pageSubTitle="Analyze network traffic with protocol hierarchy, statistics, and flow patterns using mmt-probe"
       >
           
-          <Divider orientation="left">
-            <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-          </Divider>
+          <SectionTitle>Configuration</SectionTitle>
           
           <Card style={{ marginBottom: 16 }}>
             {/* Mode selection on first line */}
@@ -2774,7 +2630,7 @@ class DPIPage extends Component {
             {/* Rest of controls on second line */}
             <Row gutter={4} align="middle" justify="space-between">
               <Col flex="none">
-                <strong style={{ marginRight: 4 }}><span style={{ color: 'red' }}>* </span>{mode === 'offline' ? 'PCAP File:' : 'Interface:'}</strong>
+                <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>{mode === 'offline' ? 'PCAP File:' : 'Interface:'}</strong>
               </Col>
               <Col flex="none">
                 {mode === 'offline' ? (
@@ -2843,8 +2699,8 @@ class DPIPage extends Component {
                           samples.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
                           const renderOption = (f) => (
                             <Option key={f.name} value={f.name}>
-                              {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: '#1890ff' }} />}
-                              {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: '#52c41a' }} />}
+                              {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: colors.primary }} />}
+                              {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: colors.success }} />}
                               {f.name}
                             </Option>
                           );
@@ -2964,9 +2820,7 @@ class DPIPage extends Component {
           
           {(selectedPcap || selectedInterface || hierarchyData.length > 0 || trafficData.length > 0) && (
             <>
-              <Divider orientation="left">
-                <h2 style={{ fontSize: '20px' }}>Traffic Analysis</h2>
-              </Divider>
+              <SectionTitle>Traffic Analysis</SectionTitle>
               
               {this.renderStatisticsSummary()}
               
@@ -3003,7 +2857,7 @@ class DPIPage extends Component {
               <Card style={{ marginBottom: 16 }}>
                 <div style={{ marginBottom: 16 }}>
                   <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Protocol Timeline</h3>
-                  <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                     Time series showing data volume or packet count trends across protocols
                   </span>
                 </div>
@@ -3015,7 +2869,7 @@ class DPIPage extends Component {
                   <Card style={{ marginBottom: 16 }}>
                     <div style={{ marginBottom: 16 }}>
                       <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Protocol Hierarchy</h3>
-                      <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                         Tree view of network protocols and their data volume distribution
                       </span>
                     </div>
@@ -3025,7 +2879,7 @@ class DPIPage extends Component {
                   <Card style={{ marginBottom: 16 }}>
                     <div style={{ marginBottom: 16 }}>
                       <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Port Distribution</h3>
-                      <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                         Distribution of network traffic across different port numbers
                       </span>
                     </div>
@@ -3035,7 +2889,7 @@ class DPIPage extends Component {
                   <Card style={{ marginBottom: 24 }}>
                     <div style={{ marginBottom: 16 }}>
                       <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Packet Size Distribution</h3>
-                      <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                         Histogram showing the distribution of packet sizes in the captured traffic
                       </span>
                     </div>
@@ -3047,7 +2901,7 @@ class DPIPage extends Component {
                   <Card style={{ marginBottom: 16 }}>
                     <div style={{ marginBottom: 16 }}>
                       <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Protocol Distribution</h3>
-                      <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                         Pie chart showing the proportion of each protocol in total traffic
                       </span>
                     </div>
@@ -3057,7 +2911,7 @@ class DPIPage extends Component {
                   <Card style={{ marginBottom: 16 }}>
                     <div style={{ marginBottom: 16 }}>
                       <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Top Conversations (IP Pairs)</h3>
-                      <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                         Most active network conversations ranked by data volume or packet count
                       </span>
                     </div>
@@ -3067,7 +2921,7 @@ class DPIPage extends Component {
                   <Card style={{ marginBottom: 16 }}>
                     <div style={{ marginBottom: 16 }}>
                       <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Top Talkers (Most Active IPs)</h3>
-                      <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                         IP addresses generating the most network traffic
                       </span>
                     </div>
@@ -3077,7 +2931,7 @@ class DPIPage extends Component {
                   <Card style={{ marginBottom: 16 }}>
                     <div style={{ marginBottom: 16 }}>
                       <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Application Protocols</h3>
-                      <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                         Distribution of application-layer protocols (HTTP, DNS, SSH, etc.)
                       </span>
                     </div>
@@ -3087,7 +2941,7 @@ class DPIPage extends Component {
                   <Card style={{ marginBottom: 16 }}>
                     <div style={{ marginBottom: 16 }}>
                       <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Bidirectional Flows</h3>
-                      <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                         Analysis of two-way communication patterns between network endpoints
                       </span>
                     </div>
