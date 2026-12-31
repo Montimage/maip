@@ -13,6 +13,8 @@
  *   POST   /api/edges/:id/sessions                     start a capture
  *   DELETE /api/edges/:id/sessions/:sessionId          stop a capture
  *   GET    /api/edges/:id/sessions/:sessionId/alerts   rule-based alerts of a capture
+ *   POST   /api/edges/:id/sessions/:sessionId/analyse  anomaly prediction on a capture ({ modelId });
+ *                                                      progress shows on the session (analysis)
  */
 const express = require('express');
 const fs = require('fs');
@@ -22,6 +24,7 @@ const registry = require('../edge/registry');
 const agent = require('../edge/agentClient');
 const provisioner = require('../edge/provisioner');
 const puller = require('../edge/puller');
+const analysis = require('../edge/analysis');
 const ruleManager = require('../utils/ruleManager');
 const { readSessionAlerts, alertsPayload } = require('../utils/securityAlerts');
 const { setOwner } = require('../utils/ownership');
@@ -186,6 +189,14 @@ router.get('/:id/sessions/:sessionId/alerts', wrap(async (req, res) => {
   const raw = req.query.raw === 'true';
   const alerts = readSessionAlerts(path.join(puller.reportDir(session.reportId), 'security'));
   res.json({ ok: true, reportId: session.reportId, ...alertsPayload(alerts, raw, 500) });
+}));
+
+router.post('/:id/sessions/:sessionId/analyse', wrap(async (req, res) => {
+  const edge = edgeOr404(req, res);
+  if (!edge) return;
+  const session = sessionOr404(edge, req, res);
+  if (!session) return;
+  res.status(202).json({ ok: true, analysis: analysis.start(edge, session, (req.body || {}).modelId, req.userId) });
 }));
 
 module.exports = router;

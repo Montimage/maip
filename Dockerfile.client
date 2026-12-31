@@ -8,9 +8,9 @@ COPY src/client/ ./
 # Build-time settings baked into the static files
 ARG REACT_APP_API_URL
 ARG REACT_APP_CLERK_PUBLISHABLE_KEY
-ARG REACT_APP_ADMIN_EMAILS
-ARG REACT_APP_ADMIN_USER_IDS
 ARG REACT_APP_MAX_PCAP_SIZE_MB
+# No source maps in production: smaller image, and the client source is not published
+ENV GENERATE_SOURCEMAP=false
 RUN npm run build
 
 # Serve the static files

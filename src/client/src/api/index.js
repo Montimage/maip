@@ -1,6 +1,4 @@
-import {
-  getLabelsListXAI,
-} from "../utils";
+
 
 const {
   SERVER_URL,
@@ -75,7 +73,7 @@ export const requestModel = async (modelId) => {
 };
 
 export const requestDeleteAllModels = async () => {
-  const url = `${SERVER_URL}/api/models/app/ad`;
+  const url = `${SERVER_URL}/api/models`;
   const response = await fetch(url, {
     method: "DELETE",
     headers: {
@@ -272,16 +270,6 @@ export const requestRunShap = async (modelId, numberBackgroundSamples, numberExp
   return data;
 };
 
-export const requestShapValues = async (modelId, labelId) => {
-  const labelsList = getLabelsListXAI(modelId);
-  const url = `${SERVER_URL}/api/xai/shap/importance-values/${modelId}/${labelId}`;
-  const response = await fetch(url);
-  const shapValues = await response.json();
-  console.log(`Get SHAP values of the model ${modelId} for the label ${labelsList[labelId]} from server`);
-  console.log(JSON.stringify(shapValues));
-  return shapValues;
-};
-
 export const requestRunLime = async (modelId, sampleId, numberFeature, useQueue = true) => {
   const url = `${SERVER_URL}/api/xai/lime`;
   const limeConfig = {
@@ -299,16 +287,6 @@ export const requestRunLime = async (modelId, sampleId, numberFeature, useQueue 
   const data = await response.json();
   console.log(`Run LIME on server with config ${limeConfig}`);
   return data;
-};
-
-export const requestLimeValues = async (modelId, labelId) => {
-  const labelsList = getLabelsListXAI(modelId);
-  const url = `${SERVER_URL}/api/xai/lime/explanations/${modelId}/${labelId}`;
-  const response = await fetch(url);
-  const limeValues = await response.json();
-  console.log(`Get LIME values of the model ${modelId} for the label ${labelsList[labelId]} from server`);
-  console.log(JSON.stringify(limeValues));
-  return limeValues;
 };
 
 export const requestBuildStatus = async () => {

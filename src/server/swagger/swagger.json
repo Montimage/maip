@@ -22,11 +22,14 @@
   } ],
   "servers": [
     {
-      "description": "Localhost Server",
-      "url": "http://localhost:31057/api/"
+      "description": "This server",
+      "url": "/api"
     }
   ],
   "tags" : [ {
+    "name" : "auth",
+    "description" : "Who the caller is"
+  }, {
     "name" : "mmt",
     "description" : "Everything relates to manipulating the MMT Tool",
     "externalDocs" : {
@@ -81,6 +84,40 @@
     "description" : "Edge monitoring (admins only): set up the MAIP agent on remote devices over SSH, capture there and pull the results into reports"
   } ],
   "paths" : {
+    "/me" : {
+      "get" : {
+        "tags" : [ "auth" ],
+        "summary" : "Get the caller's role",
+        "description" : "Whether the caller is signed in and an admin, as verified by the server from the Clerk session token (Authorization: Bearer). The web UI uses it to show or lock controls; the admin list itself is never returned.",
+        "operationId" : "getMe",
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "authEnabled" : {
+                      "type" : "boolean"
+                    },
+                    "isSignedIn" : {
+                      "type" : "boolean"
+                    },
+                    "isAdmin" : {
+                      "type" : "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Invalid or expired session token"
+          }
+        }
+      }
+    },
     "/mmt/" : {
       "get" : {
         "tags" : [ "mmt" ],
@@ -515,6 +552,32 @@
       }
     },
     "/models/" : {
+      "delete" : {
+        "tags" : [ "models" ],
+        "summary" : "Delete all models",
+        "description" : "Delete all models and everything derived from them (admins only)",
+        "operationId" : "deleteAllModels",
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "result" : {
+                      "type" : "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Admins only"
+          }
+        }
+      },
       "get" : {
         "tags" : [ "models" ],
         "summary" : "Get the list of all models",
@@ -1052,36 +1115,6 @@
         }
       }
     },
-    "/predictions/" : {
-      "get" : {
-        "tags" : [ "predictions" ],
-        "summary" : "Get the list of all predictions",
-        "description" : "Get the list of all predictions",
-        "operationId" : "getAllPredictions",
-        "parameters" : [ ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "type" : "object",
-                  "properties" : {
-                    "predictions" : {
-                      "type" : "array",
-                      "items" : {
-                        "type" : "string",
-                        "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/predictions/{predictionId}" : {
       "get" : {
         "tags" : [ "predictions" ],
@@ -1338,40 +1371,6 @@
         "summary" : "Run SHAP for specific flow",
         "description" : "Generate SHAP explanations for a specific network flow",
         "operationId" : "shapFlow",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "modelId" : {
-                    "type" : "string"
-                  },
-                  "flowData" : {
-                    "type" : "object"
-                  },
-                  "useQueue" : {
-                    "type" : "boolean"
-                  }
-                }
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation"
-          }
-        }
-      }
-    },
-    "/xai/lime/flow" : {
-      "post" : {
-        "tags" : [ "xai" ],
-        "summary" : "Run LIME for specific flow",
-        "description" : "Generate LIME explanations for a specific network flow",
-        "operationId" : "limeFlow",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -3088,6 +3087,128 @@
           },
           "404" : {
             "description" : "Edge or session not found"
+          }
+        }
+      }
+    },
+    "/queue/attack" : {
+      "post" : {
+        "tags" : [ "queue" ],
+        "summary" : "Queue a poisoning attack",
+        "description" : "Queue a poisoning attack on a model's training data (admins only)",
+        "operationId" : "queueAttack",
+        "requestBody" : {
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "modelId" : {
+                    "type" : "string"
+                  },
+                  "selectedAttack" : {
+                    "type" : "string"
+                  },
+                  "poisoningRate" : {
+                    "type" : "number"
+                  },
+                  "targetClass" : {
+                    "type" : "string"
+                  },
+                  "priority" : {
+                    "type" : "integer"
+                  }
+                },
+                "required" : [ "modelId", "selectedAttack" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Job queued",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Admins only"
+          }
+        }
+      }
+    },
+    "/edges/{id}/sessions/{sessionId}/analyse" : {
+      "post" : {
+        "tags" : [ "edges" ],
+        "summary" : "Analyse an edge capture",
+        "description" : "Run an anomaly model on the traffic captured in an edge session (admins only). Progress is reported in the session's analysis field.",
+        "operationId" : "analyseEdgeSession",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "sessionId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "modelId" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "modelId" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Analysis started",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "ok" : {
+                      "type" : "boolean"
+                    },
+                    "analysis" : {
+                      "type" : "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Unknown model"
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Edge or session not found"
+          },
+          "409" : {
+            "description" : "Analysis already running"
           }
         }
       }

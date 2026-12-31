@@ -140,7 +140,7 @@ const LandingPage = () => {
               <Button 
                 size="middle" 
                 icon={<BlockOutlined />}
-                onClick={() => navigate('/models/all')}
+                onClick={() => navigate('/models')}
                 style={HERO_BUTTON}
               >
                 Explore Models

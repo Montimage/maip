@@ -1,4 +1,3 @@
-import { G2 } from '@ant-design/plots';
 import {
   AD_FEATURES_DESCRIPTIONS,
   AD_OUTPUT_LABELS,
@@ -9,21 +8,6 @@ import {
   AD_CLASS_MAPPING
 } from "../constants";
 import { colors } from '../theme';
-
-G2.registerInteraction('element-link', {
-  start: [
-    {
-      trigger: 'interval:mouseenter',
-      action: 'element-link-by-color:link',
-    },
-  ],
-  end: [
-    {
-      trigger: 'interval:mouseleave',
-      action: 'element-link-by-color:unlink',
-    },
-  ],
-});
 
 /**
  * Add new element into array
@@ -78,6 +62,12 @@ export const getLastPath = () => {
   return lastPath;
 }
 
+/**
+ * True when the URL ends with a model id rather than one of the page's base paths
+ * (e.g. /xai/shap/model_1 vs /xai/shap). Read on each call: pages are reached without reloads.
+ */
+export const isModelIdInPath = (...basePaths) => !basePaths.includes(getLastPath());
+
 // last-path (id = 1), right-before-last-path (id = 2)
 export const getBeforeLastPath = (id) => {
   const array = window.location.pathname.split('/');
@@ -122,7 +112,7 @@ export const getNumberFeatures = () => Object.keys(AD_FEATURES_DESCRIPTIONS).len
 
 export const getNumberFeaturesModel = (modelId) => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
 
-export const getLabelScatterPlot = (modelId, data) => {
+const getLabelScatterPlot = (modelId, data) => {
   return LABEL_MAPPING_AD[data.malware];
 };
 
@@ -190,19 +180,17 @@ export const getConfigScatterPlot = (modelId, csvData, xScatterFeature, yScatter
 
 export const getLabelsList = (modelId) => AD_OUTPUT_LABELS;
 
-export const getLabelsListApp = () => AD_OUTPUT_LABELS;
-
 export const getLabelsListXAI = (modelId) => AD_OUTPUT_LABELS_XAI;
 
 export const getLabelsListAppXAI = () => AD_OUTPUT_LABELS_XAI;
 
-export const computeAccuracy = (confusionMatrix) => {
+const computeAccuracy = (confusionMatrix) => {
   const correctPredictions = confusionMatrix.reduce((sum, row, i) => sum + row[i], 0);
   const totalPredictions = confusionMatrix.reduce((sum, row) => sum + row.reduce((a, b) => a + b, 0), 0);
   return (correctPredictions / totalPredictions).toFixed(6);
 }
 
-export const calculateMetrics = (TP, FP, FN) => {
+const calculateMetrics = (TP, FP, FN) => {
   const precision = Number((TP / (TP + FP)).toFixed(6));
   const recall = Number((TP / (TP + FN)).toFixed(6));
   const f1Score = Number((2 * precision * recall / (precision + recall)).toFixed(6));
@@ -249,30 +237,38 @@ export const getConfigConfusionMatrix = (modelId, confusionMatrix) => {
     }));
   });
 
+  // Fixed size with fixed padding so the plot area, and so each of the 4 cells, is a square:
+  // plot = (width - left - right) x (height - top - bottom) = 280 x 280
+  const CM_PADDING = [16, 16, 64, 140]; // top, right, bottom (class names + "Predicted"), left (class names + "Observed")
+  const CM_PLOT = 280;
   const configCM = {
     data: data,
-    forceFit: true,
+    autoFit: false,
+    width: CM_PLOT + CM_PADDING[1] + CM_PADDING[3],
+    height: CM_PLOT + CM_PADDING[0] + CM_PADDING[2],
+    padding: CM_PADDING,
     xField: 'predicted',
     yField: 'actual',
     colorField: 'count',
-    shape: 'square',
+    // Medium to dark blue: white labels stay readable on every cell, in light and dark mode
+    color: ['#4a86e0', '#0b2a6f'],
     tooltip: false,
-    xAxis: { title: { style: { fontSize: 20 }, text: 'Predicted', } },
-    yAxis: { title: { style: { fontSize: 20 }, text: 'Observed', } },
+    // The 4 cells touch: no gaps, borders or grid lines between them
+    xAxis: { title: { style: { fontSize: 20 }, text: 'Predicted', }, grid: null },
+    yAxis: { title: { style: { fontSize: 20 }, text: 'Observed', }, grid: null },
     label: {
       visible: true,
       position: 'middle',
       style: {
-        fontSize: '18',
+        fontSize: 18,
+        fill: '#ffffff',
       },
       formatter: (datum) => {
         return `${datum.count}\n(${datum.percentage})`;
       },
     },
     heatmapStyle: {
-      padding: 0,
-      stroke: '#fff',
-      lineWidth: 1,
+      lineWidth: 0,
     },
   };
 
@@ -536,31 +532,6 @@ export const getDataPrecision = (predictions) => {
   }));
 
   return dataPrecision;
-}
-
-export const getConfigPrecisionPlot = (dataPrecision) => {
-  const configPrecision = dataPrecision ?
-    {
-      data: dataPrecision,
-      xField: 'label',
-      yField: 'precision',
-      smooth: true,
-      lineStyle: {
-        lineWidth: 2,
-      },
-      point: {
-        size: 3,
-        shape: 'circle',
-        style: {
-          fill: '#ffffff',
-          stroke: colors.primary,
-          lineWidth: 2,
-        },
-      },
-    }
-  : null;
-
-  return configPrecision;
 }
 
 export const getConfigBarPlot = (csvData, barFeature) => {

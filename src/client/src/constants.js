@@ -1,30 +1,6 @@
 // Use REACT_APP_API_URL if set, else default to localhost for local dev
 const SERVER_URL = process.env.REACT_APP_API_URL || "http://localhost:31057";
 
-const MENU_OPTIONS = [
-  { key: '0', link: '/build' },
-  { key: '1', link: '/models' },
-  { key: '2', link: '/models/all' },
-  { key: '3', link: '/models/comparison' },
-  { key: '4', link: '/predict' },
-  { key: '5', link: '/predict/online' },
-  { key: '6', link: '/predict/offline' },
-  { key: '7', link: '/attacks' },
-  { key: '8', link: '/xai' },
-  { key: '9', link: '/xai/shap' },
-  { key: '10', link: '/xai/lime' },
-  { key: '11', link: '/metrics' },
-  { key: '12', link: '/metrics/accountability' },
-  { key: '13', link: '/metrics/resilience' },
-  { key: '14', link: '/reports' },
-  { key: '15', link: '/models/retrain' },
-  { key: '16', link: '/about' },
-  { key: '17', link: '/features' },
-  { key: '18', link: '/predict/rule-based' },
-  { key: '19', link: '/dpi' },
-  { key: '20', link: '/edges' },
-];
-
 const AD_FEATURES_DESCRIPTIONS = {
   'ip.session_id': {
     description: 'Session ID',
@@ -392,13 +368,9 @@ const AD_FEATURES_DESCRIPTIONS = {
   },
 };
 
+// Forms put labels above their fields on every page
 const FORM_LAYOUT = {
-  labelCol: {
-    span: 8,
-  },
-  wrapperCol: {
-    span: 16,
-  },
+  layout: 'vertical',
 };
 
 const BOX_STYLE = {
@@ -407,12 +379,6 @@ const BOX_STYLE = {
 };
 
 // ModelComparisonPage.js
-const CRITERIA_LIST = [
-  "Build Configuration",
-  "Model Performance",
-  "Confusion Matrix",
-];
-
 const TABLE_BUILD_CONFIGS = [
   {
     title: 'Parameter',
@@ -519,40 +485,7 @@ const DATASET_TABLE_STATS = [
   },
 ];
 
-const DATASET_MENU_ITEMS = [
-  {
-    label: 'Data',
-    key: 'data',
-    link: "#data",
-  },
-  {
-    label: 'Feature Descriptions',
-    key: 'feature_descriptions',
-    link: "#feature_descriptions",
-  },
-  {
-    label: 'Histogram Plot',
-    key: 'histogram_plot',
-    link: "#histogram_plot",
-  },
-  {
-    label: 'Scatter Plot',
-    key: 'scatter_plot',
-    link: "#scatter_plot",
-  },
-  {
-    label: 'Bar Plot',
-    key: 'bar_plot',
-    link: "#bar_plot",
-  },
-  // {
-  //   label: 'Heatmap Plot',
-  //   key: 'heatmap_plot',
-  //   link: "#heatmap_plot",
-  // },
-];
-
-// AccountabilityMetricsPage.js
+// AccountabilityPage.js
 const COLUMNS_CURRENTNESS_METRICS = [
   {
     title: 'XAI Method',
@@ -566,46 +499,10 @@ const COLUMNS_CURRENTNESS_METRICS = [
   },
 ];
 
-const ACC_METRICS_MENU_ITEMS = [
-  {
-    label: 'Model Performance',
-    key: 'performance',
-    link: "#performance",
-  },
-  {
-    label: 'Confusion Matrix',
-    key: 'confusion_matrix',
-    link: "#confusion_matrix",
-  },
-  {
-    label: 'Classification Plot',
-    key: 'classification_plot',
-    link: "#classification_plot",
-  },
-  // {
-  //   label: 'Precision Plot',
-  //   key: 'precision_plot',
-  //   link: "#precision_plot",
-  // },
-  {
-    label: 'Currentness Metric',
-    key: 'currentness',
-    link: "#currentness",
-  },
-];
-
-// ResilienceMetricsPage.js
-const RES_METRICS_MENU_ITEMS = [
-  {
-    label: 'Impact Metric',
-    key: 'impact',
-    link: "#impact",
-  },
-];
-
+// ResiliencePage.js
 const HEADER_ACCURACY_STATS = ["precision", "recall", "f1-score", "support"];
 
-// XAIShapPage.js
+// ShapPage.js
 const SHAP_URL = `${SERVER_URL}/api/xai/shap`;
 
 const COLUMNS_TOP_FEATURES = [
@@ -638,9 +535,8 @@ const XAI_SLIDER_MARKS = {
 };
 
 const AD_OUTPUT_LABELS = ["Normal traffic", "Malware traffic"];
-const AD_OUTPUT_LABELS_SHORT = ["Normal", "Malware"];
 const AD_OUTPUT_LABELS_XAI = ["", "Malware"];
-// XAILimePage.js
+// LimePage.js
 const LIME_URL = `${SERVER_URL}/api/xai/lime`;
 // Assistant API (LLM explanations)
 const ASSISTANT_URL = `${SERVER_URL}/api/assistant`;
@@ -678,31 +574,6 @@ const AD_CLASS_MAPPING = {
   1: 'Malware traffic'
 };
 
-const COLUMNS_ALL_FEATURES = [
-  {
-    title: 'ID',
-    dataIndex: 'key',
-    key: 'key',
-    sorter: (a, b) => a.key - b.key,
-  },
-  {
-    title: 'Name',
-    dataIndex: 'name',
-    key: 'name',
-    sorter: (a, b) => a.name.localeCompare(b.name),
-  },
-  {
-    title: 'Description',
-    dataIndex: 'description',
-    key: 'description',
-  },
-  {
-    title: 'Type',
-    dataIndex: 'type',
-    key: 'type',
-  },
-];
-
 const LABEL_COLORS_AD = {
   "Normal traffic": '#0693e3',
   "Malware traffic": '#EB144C',
@@ -719,23 +590,18 @@ const MAX_PCAP_SIZE_MB = Number(process.env.REACT_APP_MAX_PCAP_SIZE_MB) > 0 ? Nu
 const MAX_PCAP_SIZE_BYTES = MAX_PCAP_SIZE_MB * 1024 * 1024;
 
 export {
-  MENU_OPTIONS,
   FORM_LAYOUT,
   BOX_STYLE,
   SERVER_URL,
   AD_FEATURES_DESCRIPTIONS,
   FEATURES_OPTIONS,
-  CRITERIA_LIST,
   TABLE_BUILD_CONFIGS,
   AD_COLUMNS_PERF_STATS,
   ATTACK_OPTIONS,
   ATTACK_DATASETS_MAPPING,
   BIN_CHOICES,
   DATASET_TABLE_STATS,
-  DATASET_MENU_ITEMS,
   COLUMNS_CURRENTNESS_METRICS,
-  ACC_METRICS_MENU_ITEMS,
-  RES_METRICS_MENU_ITEMS,
   HEADER_ACCURACY_STATS,
   SHAP_URL,
   COLUMNS_TOP_FEATURES,
@@ -746,11 +612,9 @@ export {
   ASSISTANT_URL,
   ATTACKS_SLIDER_MARKS,
   AD_CLASS_MAPPING,
-  COLUMNS_ALL_FEATURES,
   LABEL_COLORS_AD,
   LABEL_MAPPING_AD,
   AD_OUTPUT_LABELS_XAI,
-  AD_OUTPUT_LABELS_SHORT,
   MAX_PCAP_SIZE_BYTES,
   MAX_PCAP_SIZE_MB
 };

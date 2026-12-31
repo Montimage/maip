@@ -24,7 +24,7 @@ class MAIPLogger:
             console_handler.setLevel(logging.INFO)
 
             # File handler for detailed logs (if needed)
-            log_file = os.path.join(os.path.dirname(__file__), '..', '..', 'logs', f'{name}.log')
+            log_file = os.path.join(os.path.dirname(__file__), 'logs', f'{name}.log')
             os.makedirs(os.path.dirname(log_file), exist_ok=True)
             file_handler = logging.FileHandler(log_file)
             file_handler.setLevel(logging.DEBUG)

@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Table, Tag,
+  Alert, Button, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Table, Tag,
   Tooltip, Typography,
 } from 'antd';
 import {
   CloudServerOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined,
 } from '@ant-design/icons';
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { SERVER_URL } from '../constants';
-import { StatusTag } from '../components/ui';
+import { EmptyState, ModelSelect, Panel, SectionTitle, StatusTag } from '../components/ui';
 import notify from '../utils/notify';
 
 const { Text, Paragraph } = Typography;
@@ -197,8 +197,69 @@ function AlertsModal({ target, onClose }) {
   );
 }
 
+/** Pick a model and start an anomaly prediction on everything the capture pulled so far. */
+function AnalyseModal({ target, onClose, onStarted }) {
+  const [models, setModels] = useState([]);
+  const [modelId, setModelId] = useState();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!target) return;
+    fetch(`${SERVER_URL}/api/models`).then((r) => r.json())
+      .then((d) => setModels(d.models || []))
+      .catch(fail('Could not load the models'));
+  }, [target]);
+  if (!target) return null;
+
+  const start = async () => {
+    setBusy(true);
+    try {
+      await api(`/${target.edge.id}/sessions/${target.session.sessionId}/analyse`, { method: 'POST', body: { modelId } });
+      notify.info('Analysis started', `Predicting with ${modelId}. The result shows in the Anomalies column.`);
+      onStarted();
+      onClose();
+    } catch (e) {
+      fail('Could not start the analysis')(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={`Analyse capture ${target.session.reportId}`}
+      open
+      onCancel={onClose}
+      onOk={start}
+      okText="Analyse"
+      okButtonProps={{ disabled: !modelId, loading: busy }}
+    >
+      <Paragraph type="secondary">
+        Runs anomaly prediction on the traffic pulled so far
+        {target.session.stoppedAt ? '' : ' (the capture is still running: analyse again later for newer traffic)'}.
+      </Paragraph>
+      <ModelSelect models={models} value={modelId} onChange={setModelId} />
+    </Modal>
+  );
+}
+
+/** Result of the last analysis of a capture. */
+function AnalysisStatus({ analysis }) {
+  if (!analysis) return <Text type="secondary">-</Text>;
+  const { status, modelId, anomalies, flows, error, finishedAt } = analysis;
+  if (status === 'preparing' || status === 'predicting') return <StatusTag status="running">Analysing</StatusTag>;
+  if (status === 'failed') {
+    return <Tooltip title={error}><StatusTag status="error">Analysis failed</StatusTag></Tooltip>;
+  }
+  return (
+    <Tooltip title={`${modelId}, ${when(finishedAt)}`}>
+      <Tag color={anomalies > 0 ? 'error' : 'success'} style={{ margin: 0 }}>
+        {anomalies} {anomalies === 1 ? 'anomaly' : 'anomalies'} / {flows} flows
+      </Tag>
+    </Tooltip>
+  );
+}
+
 /** Interfaces, capture form and sessions of one edge (expanded row). */
-function EdgeDetail({ edge, onChanged, onAlerts }) {
+function EdgeDetail({ edge, onChanged, onAlerts, onAnalyse }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
   const [iface, setIface] = useState();
@@ -232,27 +293,36 @@ function EdgeDetail({ edge, onChanged, onAlerts }) {
 
   if (!edge.agentPinned) return <Text type="secondary">Set up the agent to capture on this edge.</Text>;
   const sessionColumns = [
-    { title: 'Started', dataIndex: 'startedAt', render: when, width: 180 },
-    { title: 'Interface', dataIndex: 'iface', width: 110 },
+    { title: 'Started', dataIndex: 'startedAt', render: when, width: 170 },
+    { title: 'Interface', dataIndex: 'iface', width: 90 },
     { title: 'Engine', dataIndex: 'engine', width: 90, render: (e) => ({ probe: 'Features', security: 'Rules', both: 'Both' }[e]) },
     {
       title: 'Status',
-      width: 230,
+      width: 200,
       render: (_, s) => (s.stoppedAt
-        ? <StatusTag status="stopped">Stopped {when(s.stoppedAt)}</StatusTag>
+        ? <Tooltip title={`Stopped ${when(s.stoppedAt)}`}><StatusTag status="stopped">Stopped</StatusTag></Tooltip>
         : <Space><StatusTag status="capturing" />{s.files || 0} files pulled{s.lastError && <Tooltip title={s.lastError}><StatusTag status="error">pull error</StatusTag></Tooltip>}</Space>),
     },
     {
       title: 'Report',
       dataIndex: 'reportId',
-      render: (r) => <Tooltip title="Open it in Deep Packet Inspection or Anomaly Prediction (offline)"><Text copyable style={{ fontSize: 12 }}>{r}</Text></Tooltip>,
+      render: (r) => <Tooltip title="Open it in Deep Packet Inspection or Anomaly Prediction (offline)"><Text copyable style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{r}</Text></Tooltip>,
     },
+    { title: 'Anomalies', render: (_, s) => <AnalysisStatus analysis={s.analysis} /> },
     {
       title: 'Actions',
-      width: 170,
       render: (_, s) => (
         <Space>
           {s.engine !== 'probe' && <Button size="small" onClick={() => onAlerts({ edge, session: s })}>Alerts</Button>}
+          {s.engine !== 'security' && (
+            <Button
+              size="small"
+              disabled={['preparing', 'predicting'].includes(s.analysis && s.analysis.status)}
+              onClick={() => onAnalyse({ edge, session: s })}
+            >
+              Analyse
+            </Button>
+          )}
           {!s.stoppedAt && (
             <Popconfirm title="Stop this capture?" onConfirm={() => stop(s)}>
               <Button size="small" danger>Stop</Button>
@@ -289,7 +359,7 @@ function EdgeDetail({ edge, onChanged, onAlerts }) {
         <Button icon={<ReloadOutlined />} onClick={load}>Refresh</Button>
         {status && <Text type="secondary">MMT: probe {status.versions['mmt-probe']}, security {status.versions['mmt-security']}, dpi {status.versions['mmt-dpi']}</Text>}
       </Space>
-      <Table size="small" rowKey="sessionId" dataSource={edge.sessions} columns={sessionColumns} pagination={{ pageSize: 5, hideOnSinglePage: true }} />
+      <Table size="small" rowKey="sessionId" dataSource={edge.sessions} columns={sessionColumns} scroll={{ x: 'max-content' }} pagination={{ pageSize: 5, hideOnSinglePage: true }} />
     </Space>
   );
 }
@@ -300,16 +370,18 @@ export default function EdgesPage() {
   const [adding, setAdding] = useState(false);
   const [credentials, setCredentials] = useState(null);
   const [alerts, setAlerts] = useState(null);
+  const [analyse, setAnalyse] = useState(null);
 
-  const load = useCallback(() => api('').then((r) => setEdges(r.edges)).catch(fail('Could not load the edges')).finally(() => setLoading(false)), []);
+  const load = useCallback(() => api('').then((r) => setEdges(r.edges || [])).catch(fail('Could not load the edges')).finally(() => setLoading(false)), []);
   useEffect(() => { load(); }, [load]);
-  // Follow running captures
-  const capturing = edges.some((e) => e.sessions.some((s) => !s.stoppedAt));
+  // Follow running captures and analyses
+  const active = edges.some((e) => (e.sessions || []).some((s) => !s.stoppedAt
+    || ['preparing', 'predicting'].includes(s.analysis && s.analysis.status)));
   useEffect(() => {
-    if (!capturing) return undefined;
+    if (!active) return undefined;
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
-  }, [capturing, load]);
+  }, [active, load]);
 
   const sync = (edge) => api(`/${edge.id}/sync`, { method: 'POST' })
     .then((r) => notify.success(`Rules sent to ${edge.name}`, `${r.rules.compiled} compiled, ${r.rules.failed} failed.`))
@@ -345,32 +417,44 @@ export default function EdgesPage() {
     },
   ];
 
+  const capturing = edges.filter((e) => (e.sessions || []).some((s) => !s.stoppedAt)).length;
+  const empty = !loading && edges.length === 0;
+
   return (
-    <LayoutPage pageTitle="Edge Monitoring" pageSubTitle="Capture traffic on remote devices and analyse it in MAIP">
-      <Card bordered={false} bodyStyle={{ padding: 0 }}>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message="How it works"
-          description="Register a device reachable over SSH, then set up the MAIP agent on it (Docker is installed if needed). Captures run on the device and their CSV files are pulled into a new report every 5 seconds, ready for Deep Packet Inspection, Anomaly Prediction and rule-based alerts. The agent port must be reachable from this server. On a nearly idle interface, results can take a while to appear."
-        />
-        <Space style={{ marginBottom: 16 }}>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Register edge</Button>
-          <Button icon={<ReloadOutlined />} onClick={load}>Refresh</Button>
-        </Space>
-        <Table
-          rowKey="id"
-          loading={loading}
-          dataSource={edges}
-          columns={columns}
-          pagination={false}
-          expandable={{ expandedRowRender: (e) => <EdgeDetail edge={e} onChanged={load} onAlerts={setAlerts} />, rowExpandable: () => true }}
-        />
-      </Card>
+    <PageLayout
+      pageTitle="Edge Monitoring"
+      pageSubTitle="Capture traffic on remote devices and analyse it in MAIP"
+      pageHelp="Register a device reachable over SSH, then set up the MAIP agent on it (Docker is installed if needed). Captures run on the device and their CSV files are pulled into a new report every 5 seconds, ready for Deep Packet Inspection, Anomaly Prediction and rule-based alerts. Analyse runs a model on a capture and shows how many flows look anomalous. The agent port must be reachable from this server. On a nearly idle interface, results can take a while to appear."
+    >
+      <SectionTitle>Devices</SectionTitle>
+      <Panel
+        title={empty ? undefined : `${edges.length} device${edges.length === 1 ? '' : 's'}`}
+        description={empty ? undefined : `${capturing} capturing`}
+        extra={empty ? undefined : [
+          <Button key="add" type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Register edge</Button>,
+          <Button key="refresh" icon={<ReloadOutlined />} onClick={load}>Refresh</Button>,
+        ]}
+      >
+        {empty ? (
+          <EmptyState
+            description="No edge devices yet"
+            action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Register your first edge</Button>}
+          />
+        ) : (
+          <Table
+            rowKey="id"
+            loading={loading}
+            dataSource={edges}
+            columns={columns}
+            pagination={false}
+            expandable={{ expandedRowRender: (e) => <EdgeDetail edge={e} onChanged={load} onAlerts={setAlerts} onAnalyse={setAnalyse} />, rowExpandable: () => true }}
+          />
+        )}
+      </Panel>
       <AddEdgeModal open={adding} onClose={() => setAdding(false)} onAdded={load} />
       <CredentialsModal target={credentials} onClose={() => setCredentials(null)} onDone={load} />
       <AlertsModal target={alerts} onClose={() => setAlerts(null)} />
-    </LayoutPage>
+      <AnalyseModal target={analyse} onClose={() => setAnalyse(null)} onStarted={load} />
+    </PageLayout>
   );
 }

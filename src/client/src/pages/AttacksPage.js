@@ -1,6 +1,6 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
-import LayoutPage from "./LayoutPage";
+import PageLayout from '../components/PageLayout';
 import { useUserRole } from "../hooks/useUserRole";
 import {
   requestAllModels,
@@ -8,7 +8,7 @@ import {
   requestAttacksStatus,
 } from "../actions";
 import { 
-  getLastPath,
+  getLastPath, isModelIdInPath,
   getFilteredModelsOptions,
   getLabelsList,
   getConfigLabelsColumn,
@@ -21,19 +21,32 @@ import {
 } from "../api";
 import Papa from "papaparse";
 import { Column } from '../components/charts';
-import { Col, Row, Slider, Form, Button, Checkbox, Select, Tooltip, Card, Statistic, Space, Alert } from 'antd';
-import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
-import { colors } from '../theme';
+import { Col, Row, Slider, Form, Button, Checkbox, Select, Tooltip, Flex, Typography } from 'antd';
+import { SectionTitle, ModelSelect, EmptyState, Panel, StatTiles } from '../components/ui';
 import notify from '../utils/notify';
-import { WarningOutlined, ExperimentOutlined, PercentageOutlined } from "@ant-design/icons";
 import {
-  FORM_LAYOUT,
   ATTACK_OPTIONS, ATTACKS_SLIDER_MARKS, 
   AD_OUTPUT_LABELS,
   AD_CLASS_MAPPING,
 } from "../constants";
+import { goTo } from "../utils/navigation";
 
-let isModelIdPresent = getLastPath() !== "attacks";
+const isModelIdPresent = () => isModelIdInPath("attacks");
+
+
+const ATTACKS_HELP = (
+  <>
+    <Typography.Paragraph>Poisoning attacks corrupt a model's training data to test how robust it is:</Typography.Paragraph>
+    <ul style={{ margin: 0, paddingLeft: 18 }}>
+      <li><strong>GAN-driven data poisoning</strong> generates synthetic adversarial samples that shift the training distribution and quietly degrade the model.</li>
+      <li><strong>Random swapping labels</strong> exchanges labels between random samples to inject noise into the learning signal.</li>
+      <li><strong>Target labels flipping</strong> flips labels from or to a chosen class to bias predictions toward an attacker-defined outcome.</li>
+    </ul>
+    <Typography.Paragraph style={{ marginTop: 12, marginBottom: 0 }}>
+      Run an attack, then use Compute Impact to see how the poisoned data changes the model's results.
+    </Typography.Paragraph>
+  </>
+);
 
 class AttacksPage extends Component {
   constructor(props) {
@@ -57,13 +70,14 @@ class AttacksPage extends Component {
 
   componentDidMount() {
     let modelId = getLastPath();
-    if (isModelIdPresent) {
+    if (isModelIdPresent()) {
       this.setState({ modelId });
     }
     this.props.fetchAllModels();
   }
 
   componentWillUnmount() {
+    this.unmounted = true;
     clearInterval(this.intervalId);
   }
 
@@ -177,6 +191,7 @@ class AttacksPage extends Component {
           : 'Attack has been queued successfully.', { duration: 2 });
         
         // Poll job status
+        if (this.unmounted) return; // left the page while waiting
         this.intervalId = setInterval(async () => {
           try {
             const jobStatus = await requestAttackJobStatus(this.state.currentJobId);
@@ -302,218 +317,118 @@ class AttacksPage extends Component {
     const dataLabelsColumn = this.updateData(modelId, csvDataOriginal, csvDataPoisoned);
     const configLabelsColumn = getConfigLabelsColumn(dataLabelsColumn); 
 
-    const subTitle = isModelIdPresent ? 
+    const subTitle = isModelIdPresent() ? 
       `Adversarial attacks against model ${modelId}` : 
       'Adversarial attacks against models';
 
     return (
-      <LayoutPage pageTitle="Adversarial Attacks" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="Adversarial Attacks" pageSubTitle={subTitle} pageHelp={ATTACKS_HELP}>
         
         <SectionTitle>Configuration</SectionTitle>
         
-        <Row gutter={24} style={{ marginBottom: 24 }}>
-          {/* Left: Attack Configuration (single card with overview) */}
-          <Col xs={24} lg={24}>
-            <Card
-              bordered={false}
-              style={{ height: '100%' }}
-            >
-              <Row gutter={24}>
-                <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
-                  <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560, width: '100%', margin: '0 auto' }}>
-            <Form.Item 
-              name="model" 
-              label={<strong><span style={{ color: colors.error }}>* </span>Model</strong>}
-              style={{ marginBottom: 16 }}
-            > 
-              <Tooltip title="Select a model to perform attacks.">
-                <ModelSelect
-                  models={modelsOptions}
-                  value={this.state.modelId}
-                  disabled={isModelIdPresent}
-                  onClear={() => this.setState({ csvDataOriginal: [], csvDataPoisoned: [] })}
-                  onChange={(value) => {
-                    this.setState({ modelId: value });
-                  }}
-                />
-              </Tooltip>
-            </Form.Item>
-            
-            <Form.Item 
-              name="slider" 
-              label={<strong>Poisoning Rate</strong>}
-              style={{ marginBottom: 16 }}
-            >
-              <Slider
-                marks={ATTACKS_SLIDER_MARKS}
-                min={0} 
-                max={100} 
-                defaultValue={poisoningRate}
-                value={poisoningRate}
-                onChange={value => this.setState({ poisoningRate: value })}
-              />
-            </Form.Item>
-
-            <Form.Item 
-              name="attack" 
-              label={<strong><span style={{ color: colors.error }}>* </span>Attack Type</strong>}
-              style={{ marginBottom: 16 }}
-            >
-              <Tooltip title="Select an adversarial attack to be performed against the model.">
-                <Select
-                  style={{ width: '100%' }}
-                  allowClear
-                  placeholder="Select an attack ..."
-                  onChange={this.handleChangeSelectedAttack}
-                  onClear={() => this.setState({ csvDataPoisoned: [] })}
-                  optionLabelProp="label"
-                  options={ATTACK_OPTIONS}
-                />
-              </Tooltip>
-            </Form.Item>
-            
-            <Form.Item 
-              name="checkbox" 
-              label={<strong>Target Class</strong>}
-              valuePropName="checked"
-              style={{ marginBottom: 24 }}
-            >
-              <Checkbox.Group 
-                options={targetOptions}
-                value={this.state.checkboxValues}
-                disabled={this.state.selectedAttack !== 'tlf'}
-                onChange={this.handleTargetClass}
-              />
-            </Form.Item>
-            
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '16px', marginTop: 24 }}>
-              <Button 
-                type="primary"
-                loading={isRunning}
-                onClick={() => {
-                  this.handlePerformAttackClick(modelId, selectedAttack, poisoningRate, targetClass);
-                }}
-                disabled={ !this.props.isAdmin || isRunning || !this.state.modelId || !this.state.selectedAttack || 
-                  (this.state.selectedAttack === 'tlf' && this.state.targetClass === null) }
-              >
-                {this.props.isAdmin ? 'Perform Attack' : 'Perform Attack (admin only)'}
-              </Button>
-              
-              <Button
-                type="primary"
-                onClick={() => {
-                  window.location.href = `/metrics/resilience/${modelId}?attack_type=${selectedAttack}`;
-                }}
-                disabled={!csvDataPoisoned || csvDataPoisoned.length === 0}
-              >
-                Compute Impact
-              </Button>
-            </div>
-                  </Form>
-                </Col>
-                <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
-                  <Alert
-                    type="info"
-                    showIcon
-                    style={{ maxWidth: 560, width: '100%', margin: '0 auto', alignSelf: 'flex-start' }}
-                    message={<strong>Adversarial Attacks Overview</strong>}
-                    description={
-                      <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.4, listStylePosition: 'outside' }}>
-                        <li style={{ marginBottom: 4, wordBreak: 'break-word', fontSize: 13 }}><strong>GAN-driven data poisoning:</strong> Generates synthetic adversarial samples to shift the training distribution and quietly degrade model reliability.</li>
-                        <li style={{ marginBottom: 4, wordBreak: 'break-word', fontSize: 13 }}><strong>Random swapping labels:</strong> Randomly exchanges labels between samples to inject noise and weaken the model's learning signal.</li>
-                        <li style={{ marginBottom: 0, wordBreak: 'break-word', fontSize: 13 }}><strong>Target labels flipping:</strong> Flips labels from/to a chosen class to bias predictions toward an attacker-defined outcome.</li>
-                      </ul>
-                    }
+        <Panel>
+          <Form layout="vertical" name="control-hooks">
+            <Row gutter={24}>
+              <Col xs={24} lg={12}>
+                <Form.Item name="model" label="Model" required>
+                  <Tooltip title="Select a model to perform attacks.">
+                    <ModelSelect
+                      models={modelsOptions}
+                      value={this.state.modelId}
+                      disabled={isModelIdPresent()}
+                      onClear={() => this.setState({ csvDataOriginal: [], csvDataPoisoned: [] })}
+                      onChange={(value) => {
+                        this.setState({ modelId: value });
+                      }}
+                    />
+                  </Tooltip>
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item name="attack" label="Attack type" required>
+                  <Tooltip title="Select an adversarial attack to be performed against the model.">
+                    <Select
+                      style={{ width: '100%' }}
+                      allowClear
+                      placeholder="Select an attack ..."
+                      onChange={this.handleChangeSelectedAttack}
+                      onClear={() => this.setState({ csvDataPoisoned: [] })}
+                      optionLabelProp="label"
+                      options={ATTACK_OPTIONS}
+                    />
+                  </Tooltip>
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item label="Poisoning rate">
+                  <Slider
+                    marks={ATTACKS_SLIDER_MARKS}
+                    min={0}
+                    max={100}
+                    value={poisoningRate}
+                    onChange={value => this.setState({ poisoningRate: value })}
                   />
-                </Col>
-              </Row>
-            </Card>
-          </Col>
-        </Row>
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item label="Target class">
+                  <Checkbox.Group
+                    options={targetOptions}
+                    value={this.state.checkboxValues}
+                    disabled={this.state.selectedAttack !== 'tlf'}
+                    onChange={this.handleTargetClass}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+          </Form>
+          <Flex justify="flex-end" gap={8} wrap="wrap">
+            <Button
+              onClick={() => {
+                goTo(`/metrics/resilience/${modelId}?attack_type=${selectedAttack}`);
+              }}
+              disabled={!csvDataPoisoned || csvDataPoisoned.length === 0}
+            >
+              Compute Impact
+            </Button>
+            <Button
+              type="primary"
+              loading={isRunning}
+              onClick={() => {
+                this.handlePerformAttackClick(modelId, selectedAttack, poisoningRate, targetClass);
+              }}
+              disabled={ isRunning || !this.state.modelId || !this.state.selectedAttack ||
+                (this.state.selectedAttack === 'tlf' && this.state.targetClass === null) }
+            >
+              Perform Attack
+            </Button>
+          </Flex>
+        </Panel>
 
         {/* Results Section */}
         <SectionTitle>Results</SectionTitle>
         {(!csvDataPoisoned || csvDataPoisoned.length === 0) && (
-          <EmptyState description="Run an attack to see the poisoned dataset compared with the original" />
+          <Panel>
+            <EmptyState description="Run an attack to see the poisoned dataset compared with the original" />
+          </Panel>
         )}
         {csvDataPoisoned && csvDataPoisoned.length > 0 && (
           <>
-            {/* Attack Summary Statistics */}
-            <Card style={{ marginBottom: 24 }}>
-              <div style={{ textAlign: 'center', marginBottom: 12 }}>
-                <strong style={{ fontSize: 16 }}>Attack Summary</strong>
-              </div>
-              <Row gutter={16}>
-              <Col xs={24} sm={24} md={8}>
-                <Card hoverable style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Attack Type"
-                    value={ATTACK_OPTIONS.find(a => a.value === selectedAttack)?.label || selectedAttack}
-                    prefix={<WarningOutlined style={{ color: colors.error }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold' }}
-                  />
-                </Card>
-              </Col>
-              <Col xs={24} sm={24} md={8}>
-                <Card hoverable style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Poisoning Rate"
-                    value={poisoningRate.toFixed(1)}
-                    prefix={<PercentageOutlined />}
-                    valueStyle={{ 
-                      fontSize: 16, 
-                      fontWeight: 'bold',
-                      color: poisoningRate > 50 ? colors.error : poisoningRate > 30 ? colors.warning : colors.success,
-                    }}
-                  />
-                </Card>
-              </Col>
-              <Col xs={24} sm={24} md={8}>
-                <Card hoverable style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Poisoned Samples"
-                    value={Math.round(csvDataOriginal.length * (poisoningRate / 100))}
-                    suffix={`/ ${csvDataOriginal.length}`}
-                    prefix={<ExperimentOutlined style={{ color: colors.primary }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold' }}
-                  />
-                </Card>
-              </Col>
-              </Row>
-            </Card>
+            <Panel title="Attack Summary">
+              <StatTiles style={{ marginBottom: 0 }} items={[
+                { label: 'Attack Type', value: ATTACK_OPTIONS.find(a => a.value === selectedAttack)?.label || selectedAttack },
+                { label: 'Poisoning Rate', value: poisoningRate.toFixed(1), suffix: '%' },
+                { label: 'Poisoned Samples', value: Math.round(csvDataOriginal.length * (poisoningRate / 100)), suffix: `/ ${csvDataOriginal.length}` },
+                { label: 'Poisoned Dataset', value: csvDataPoisoned.length, suffix: 'samples' },
+              ]} />
+            </Panel>
 
-            {/* Dataset Comparison */}
-            <Card style={{ marginBottom: 24 }}>
-              <div style={{ textAlign: 'center', marginBottom: 12 }}>
-                <strong style={{ fontSize: 16 }}>Dataset Comparison</strong>
-              </div>
-              <Row gutter={24}>
-                <Col xs={24} lg={16}>
-                  <div style={{ padding: '20px' }}>
-                    <Column {...configLabelsColumn} />
-                  </div>
-                </Col>
-                <Col xs={24} lg={8}>
-                  <Space direction="vertical" size="large" style={{ width: '100%' }}>
-                    <Alert
-                      message="Dataset Statistics"
-                      description={
-                        <div>
-                          <p><strong>Original Dataset:</strong> {csvDataOriginal.length} samples</p>
-                          <p><strong>Poisoned Dataset:</strong> {csvDataPoisoned.length} samples</p>
-                          <p><strong>Modified Samples:</strong> {Math.round(csvDataOriginal.length * (poisoningRate / 100))} samples</p>
-                        </div>
-                      }
-                      type="info"
-                      showIcon
-                    />
-                  </Space>
-                </Col>
-              </Row>
-            </Card>
+            <Panel title="Dataset Comparison" description="Label distribution of the original and the poisoned training datasets">
+              <Column {...configLabelsColumn} />
+            </Panel>
           </>
         )}
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }

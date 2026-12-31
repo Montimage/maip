@@ -1,37 +1,11 @@
 // watcher saga -> actions -> worker saga
-import {
-  call,
-  put,
-  takeEvery,
-} from 'redux-saga/effects';
+import { call, put, takeEvery } from 'redux-saga/effects';
 import { notification } from 'antd';
 
-import {
-  requestLimeValues,
-  requestRunLime,
-  requestXAIStatus,
-  requestJobStatus,
-} from '../api';
-import {
-  setNotification,
-  setLimeValues,
-  setXAIStatus,
-} from '../actions';
+import { requestRunLime, requestJobStatus } from '../api';
+import { setNotification, setXAIStatus } from '../actions';
 import { delay } from 'redux-saga/effects';
 
-
-function* handleRequestLimeValues(action) {
-  try {
-    const modelId = action.payload;
-    const limeValues = yield call(() => requestLimeValues(modelId));
-    //console.log(limeValues);
-    yield put(setLimeValues(limeValues));
-    // dispatch data
-  } catch (error) {
-    // dispatch error
-    yield put(setNotification({type: 'error', message: error}));
-  }
-}
 
 function* handleRequestRunLime(action) {
   try {
@@ -69,7 +43,7 @@ function* handleRequestRunLime(action) {
             jobComplete = true;
             
             // Force page refresh by setting isRunning to false
-            // This triggers componentDidUpdate in XAILimePage
+            // This triggers componentDidUpdate in LimePage
             yield put(setXAIStatus({ isRunning: false }));
             
             // Show completion notification using Ant Design directly
@@ -116,7 +90,6 @@ function* handleRequestRunLime(action) {
 }
 
 function* watchDatasets() {
-  yield takeEvery('REQUEST_LIME_VALUES', handleRequestLimeValues);
   yield takeEvery('REQUEST_RUN_LIME', handleRequestRunLime);
 }
 

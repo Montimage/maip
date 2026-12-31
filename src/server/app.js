@@ -40,7 +40,7 @@ const app = express();
 var compression = require('compression');
 var helmet = require('helmet');
 const { rejectUnsafePaths } = require('./utils/safePath');
-const { authenticate, AUTH_ENABLED } = require('./middleware/userAuth');
+const { authenticate, whoAmI, AUTH_ENABLED } = require('./middleware/userAuth');
 const { accessPolicy } = require('./middleware/accessPolicy');
 const { apiLimiter, jobLimiter } = require('./middleware/rateLimits');
 const { allowedOrigins } = require('./utils/origins');
@@ -87,6 +87,7 @@ app.use('/api', rejectUnsafePaths);
 app.use('/api', authenticate);
 app.use('/api', apiLimiter, jobLimiter);
 app.use('/api', accessPolicy);
+app.get('/api/me', whoAmI);
 // Parse uploads only after the caller is allowed to make the request
 // Stop oversized uploads while streaming instead of buffering them (MAX_PCAP_SIZE_MB, default 50 MB)
 const { MAX_FILE_SIZE } = require('./utils/fileSecurityValidator');
@@ -148,6 +149,7 @@ const server = app.listen(SERVER_PORT, SERVER_HOST, () => {
   
   // Keep pulling the files of edge captures that were running before a restart
   require('./edge/puller').resumeAll();
+  require('./edge/analysis').failInterrupted();
 
   console.log('[SessionManager] Periodic cleanup scheduled (every 15 minutes) for all session types (DPI, Prediction, XAI, Attacks)');
 });

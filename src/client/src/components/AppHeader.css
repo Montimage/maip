@@ -1,0 +1,38 @@
+/* Header layout (fixed above the sidebar); colors come from theme.js */
+.ant-layout-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1001;
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.15);
+  border-bottom: 1px solid var(--maip-border, transparent);
+}
+
+.maip-header {
+  padding: 0 24px;
+}
+
+.maip-header-title {
+  margin-left: 16px;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.maip-header-title:hover,
+.maip-header-title:focus-visible {
+  color: #fff;
+  opacity: 0.85;
+}
+
+@media (max-width: 991px) {
+  .maip-header { padding: 0 12px; }
+  .maip-header-title { margin-left: 12px; font-size: 18px; }
+}
+
+@media (max-width: 575px) {
+  .maip-header-title { display: none; }
+}

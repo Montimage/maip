@@ -1,6 +1,8 @@
 /**
  * Who may call what (paths are relative to /api):
  *   Anonymous visitors  read-only: browse models, metrics, rules, demo reports, API docs.
+ *                       Also DPI / network analysis and offline rule-based detection on the
+ *                       built-in sample pcaps only: shared, cached results (utils/sampleCache.js).
  *   Signed-in users     run offline analyses (DPI, network analysis, feature extraction,
  *                       rule-based detection, prediction, SHAP/LIME) and upload pcaps.
  *                       Their uploads and results are private (see utils/ownership.js).
@@ -8,6 +10,7 @@
  * Any request other than GET needs a signed-in user; ADMIN entries need an admin.
  */
 const { requireAuth, requireAdmin } = require('./userAuth');
+const { isSamplePcap } = require('../utils/sampleCache');
 
 const ADMIN = [
   // Models
@@ -15,7 +18,7 @@ const ADMIN = [
   ['POST', /^\/retrain(\/|$)/],
   ['GET', /^\/retrain\/(job|predictions)\//],
   ['PUT', /^\/models\/[^/]+$/],
-  ['DELETE', /^\/models\//],
+  ['DELETE', /^\/models(\/|$)/],
   // Adversarial attacks (CPU-heavy, write datasets next to the shared models)
   ['POST', /^\/attacks\//],
   ['POST', /^\/queue\/attack$/],
@@ -26,7 +29,7 @@ const ADMIN = [
   ['POST', /^\/dpi\/(start\/online|stop)$/],
   ['POST', /^\/security\/rule-based\/online\/(start|stop)$/],
   ['GET', /^\/(predict|dpi)\/interfaces$/],
-  // Legacy prediction endpoint with one global predictor (the UI uses /predict/offline)
+  // Legacy prediction endpoint with one global predictor (the UI uses POST /predict/offline)
   ['POST', /^\/predict\/?$/],
   // Custom mmt-security rules
   ['POST', /^\/security\/rule-based\/rules\/?$/],
@@ -41,14 +44,28 @@ const ADMIN = [
   ['GET', /^\/queue\/(stats|health)$/],
 ];
 
+// Analyses anonymous visitors may run, on a sample pcap only (no uploads, no filePath)
+const ANONYMOUS_ON_SAMPLES = [
+  ['POST', /^\/dpi\/start\/offline$/],
+  ['POST', /^\/security\/rule-based\/offline$/],
+];
+
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+const onSampleOnly = (req) => {
+  const body = req.body || {};
+  return !body.filePath && isSamplePcap(body.pcapFile);
+};
 
 const matches = (rules, method, path) => rules.some(([m, re]) => m === method && re.test(path));
 
 function accessPolicy(req, res, next) {
   if (matches(ADMIN, req.method, req.path)) return requireAdmin(req, res, next);
-  if (!READ_METHODS.has(req.method)) return requireAuth(req, res, next);
+  if (!READ_METHODS.has(req.method)) {
+    if (req.isAnonymous && matches(ANONYMOUS_ON_SAMPLES, req.method, req.path) && onSampleOnly(req)) return next();
+    return requireAuth(req, res, next);
+  }
   return next();
 }
 
-module.exports = { accessPolicy, ADMIN };
+module.exports = { accessPolicy, ADMIN, ANONYMOUS_ON_SAMPLES };

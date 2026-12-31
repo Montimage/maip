@@ -29,7 +29,7 @@ export const classColors = {
 };
 
 export const layout = {
-  headerHeight: 64,
+  headerHeight: 52,
   siderWidth: 260,
   contentMaxWidth: 1440,
 };
@@ -45,6 +45,7 @@ const palette = {
     tableHeaderBg: '#fafafa',
     border: '#d9d9d9',
     containerBg: '#ffffff',
+    textTertiary: 'rgba(0, 0, 0, 0.56)',
   },
   dark: {
     headerBg: '#0b0f17',
@@ -56,6 +57,7 @@ const palette = {
     tableHeaderBg: '#1f1f22',
     border: '#3a3a3d',
     containerBg: '#18181b',
+    textTertiary: 'rgba(255, 255, 255, 0.5)',
   },
 };
 
@@ -73,10 +75,17 @@ export function getTheme(mode = 'light') {
       colorBgContainer: p.containerBg,
       // Box outlines (cards, tables, dividers): visible against the page in both modes
       colorBorderSecondary: p.border,
+      // Hints and descriptions: antd's default (45% alpha) is below WCAG AA contrast (4.5:1)
+      colorTextTertiary: p.textTertiary,
+      colorTextDescription: p.textTertiary,
       borderRadius: 6,
       fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif",
     },
     components: {
+      // Offline/Online switch: a visible track on white or dark pages
+      Segmented: {
+        trackBg: mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : '#f0f2f5',
+      },
       Layout: {
         headerBg: p.headerBg,
         headerHeight: layout.headerHeight,

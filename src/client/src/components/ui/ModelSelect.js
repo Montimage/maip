@@ -12,6 +12,7 @@ export default function ModelSelect({ models = [], value, onChange, disabled, pl
       showSearch
       allowClear
       placeholder={placeholder}
+      aria-label="Model"
       value={value}
       onChange={onChange}
       disabled={disabled}

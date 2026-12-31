@@ -6,7 +6,7 @@
  *      and checked on every later connection),
  *   2. make sure Docker works for the SSH user (directly, with passwordless sudo, or with
  *      the sudo password given for this call); install docker.io with apt if it is missing,
- *   3. upload the build context (edge-agent/ + MMT packages), build the image on the edge,
+ *   3. upload the build context (src/edge-agent/ + MMT packages), build the image on the edge,
  *   4. start the container with a new token (passed in a 600 env file, deleted afterwards),
  *   5. read and pin the agent's TLS certificate.
  *
@@ -23,7 +23,7 @@ const { Client } = require('ssh2');
 const registry = require('./registry');
 const { fingerprint } = require('./agentClient');
 
-const AGENT_SRC = path.join(__dirname, '..', '..', '..', 'edge-agent');
+const AGENT_SRC = path.join(__dirname, '..', '..', 'edge-agent');
 const PACKAGES_DIR = path.join(__dirname, '..', 'mmt-packages');
 const IMAGE = 'maip-edge-agent';
 const CONTAINER = 'maip-edge-agent';

@@ -38,6 +38,7 @@ function CssVariables({ mode }) {
       '--maip-text-secondary': token.colorTextSecondary,
       '--maip-border': token.colorBorderSecondary,
       '--maip-primary': token.colorPrimary,
+      '--maip-error': token.colorError,
     };
     Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
     root.style.colorScheme = mode;
@@ -54,13 +55,13 @@ export function ThemeModeProvider({ children }) {
   useEffect(() => {
     try { window.localStorage.setItem(STORAGE_KEY, mode); } catch (e) { /* storage disabled */ }
     // notification.*, message.* and Modal.* called outside components follow the theme too
-    ConfigProvider.config({ holderRender: (node) => <ConfigProvider theme={themeConfig}>{node}</ConfigProvider> });
+    ConfigProvider.config({ holderRender: (node) => <ConfigProvider theme={themeConfig} form={{ colon: false }}>{node}</ConfigProvider> });
   }, [mode, themeConfig]);
 
   const value = useMemo(() => ({ mode, isDark: mode === 'dark', toggle }), [mode, toggle]);
   return (
     <ThemeModeContext.Provider value={value}>
-      <ConfigProvider theme={themeConfig}>
+      <ConfigProvider theme={themeConfig} form={{ colon: false }}>
         <CssVariables mode={mode} />
         <AntApp>{children}</AntApp>
       </ConfigProvider>

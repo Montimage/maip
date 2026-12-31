@@ -1,13 +1,16 @@
 import React, { Component } from 'react';
-import LayoutPage from './LayoutPage';
-import { Button, Card, Select, Spin, Row, Col, Divider, Space, Tag, Table, Statistic, message, Upload, Tooltip } from 'antd';
-import { StopOutlined, FolderOpenOutlined, LockOutlined, UploadOutlined, FileTextOutlined, ApartmentOutlined, UserOutlined, DatabaseOutlined, ApiOutlined } from '@ant-design/icons';
-import { Line, Pie, Column, Area, Histogram } from '../components/charts';
-import { SERVER_URL, MAX_PCAP_SIZE_BYTES, MAX_PCAP_SIZE_MB } from '../constants';
+import PageLayout from '../components/PageLayout';
+import { Button, Select, Row, Col, Flex, Space, Tabs, Typography, message } from 'antd';
+import { StopOutlined, FolderOpenOutlined, ApartmentOutlined, ApiOutlined } from '@ant-design/icons';
+import { SERVER_URL } from '../constants';
 import { useUserRole } from '../hooks/useUserRole';
-import { colors } from '../theme';
-import { SectionTitle, EmptyState } from '../components/ui';
+import { EmptyState, Field, GatedButton, ModeSwitch, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
+import { goTo } from "../utils/navigation";
+import PcapPicker from "../components/PcapPicker";
+import * as protocolsSections from "./dpi/protocols";
+import * as conversationsSections from "./dpi/conversations";
+import * as trafficSections from "./dpi/traffic";
 
 const { Option } = Select;
 
@@ -60,7 +63,8 @@ class DPIPage extends Component {
     if (this.props.isAuthLoaded) {
       this.loadPcapFiles();
     }
-    this.loadInterfaces();
+    // Listing the server's interfaces is admin-only (live capture)
+    if (this.props.canPerformOnlineActions) this.loadInterfaces();
     
     // Check if navigated from Feature Extraction or Network page
     const pendingPcap = localStorage.getItem('pendingDPIPcap');
@@ -198,9 +202,12 @@ class DPIPage extends Component {
     if (!prevProps.isAuthLoaded && this.props.isAuthLoaded) {
       this.loadPcapFiles();
     }
+    if (!prevProps.canPerformOnlineActions && this.props.canPerformOnlineActions) this.loadInterfaces();
   }
 
   componentWillUnmount() {
+    // Pending retries check this flag, so they stop once the page is left
+    this.unmounted = true;
     if (this.reloadInterval) {
       clearInterval(this.reloadInterval);
     }
@@ -222,75 +229,6 @@ class DPIPage extends Component {
       }
     } catch (error) {
       console.error('Error loading PCAP files:', error);
-    }
-  };
-
-  beforeUploadPcap = (file) => {
-    // Check file extension
-    const hasValidExtension = file.name.endsWith('.pcap') || file.name.endsWith('.pcapng') || file.name.endsWith('.cap');
-    if (!hasValidExtension) {
-      notify.error(`"${file.name}" is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`, 'Invalid File Type', { duration: 2 });
-      return Upload.LIST_IGNORE;
-    }
-    
-    // Check file size
-    if (file.size > MAX_PCAP_SIZE_BYTES) {
-      notify.error(`"${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`, 'File Too Large', { duration: 2 });
-      return Upload.LIST_IGNORE;
-    }
-    
-    return true;
-  };
-
-  processUploadPcap = async ({ file, onSuccess, onError }) => {
-    try {
-      const formData = new FormData();
-      formData.append('pcapFile', file);
-      
-      const res = await fetch(`${SERVER_URL}/api/pcaps`, { 
-        method: 'POST', 
-        body: formData,
-      });
-      
-      if (!res.ok) {
-        let errorData;
-        try {
-          errorData = await res.json();
-        } catch {
-          const errorText = await res.text();
-          errorData = { error: errorText };
-        }
-        throw new Error(errorData.error || errorData.message || 'Upload failed');
-      }
-      
-      const data = await res.json();
-      onSuccess(data, res);
-    } catch (e) {
-      console.error('Upload error:', e);
-      onError(e);
-    }
-  };
-
-  handleUploadChange = (info) => {
-    const { status, response, error } = info.file;
-    if (status === 'uploading') {
-      // no-op
-    } else if (status === 'done') {
-      const uploaded = (response && response.pcapFile) || (info.file.response && info.file.response.pcapFile) || null;
-      const data = response || info.file.response || {};
-      this.setState({ 
-        uploadedPcapName: uploaded,
-        selectedPcap: uploaded,
-      });
-      const isDuplicate = data.alreadyExisted || false;
-      notify.success(isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded', isDuplicate 
-          ? `File "${uploaded}" already exists. Using existing file for DPI analysis.`
-          : `File "${uploaded}" uploaded successfully and ready for DPI analysis.`);
-      // Reload the PCAP list to include the newly uploaded file
-      this.loadPcapFiles();
-    } else if (status === 'error') {
-      const errorMsg = error?.message || 'Upload failed';
-      notify.error(errorMsg, 'Upload Failed', { duration: 2 });
     }
   };
 
@@ -353,6 +291,7 @@ class DPIPage extends Component {
   };
 
   loadData = async (isInitialLoad = false) => {
+    if (this.unmounted) return;
     // Don't show loading spinner for auto-refresh in online mode
     const shouldShowLoading = isInitialLoad || this.state.mode !== 'online';
     
@@ -713,7 +652,7 @@ class DPIPage extends Component {
         localStorage.setItem('pendingFeatureExtractionPcap', selectedPcap);
         localStorage.setItem('pendingFeatureExtractionFromDPI', 'true');
         notify.success('Navigating to Feature Extraction', `PCAP file "${selectedPcap}" will be loaded for feature extraction.`);
-        window.location.href = '/features';
+        goTo('/features');
       } catch (e) {
         notify.error(e, 'Navigation failed');
       }
@@ -732,7 +671,7 @@ class DPIPage extends Component {
         localStorage.setItem('pendingNetworkPcap', selectedPcap);
         localStorage.setItem('pendingNetworkFromDPI', 'true');
         notify.success('Navigating to Network Analysis', `PCAP file "${selectedPcap}" will be loaded for network analysis.`);
-        window.location.href = '/network';
+        goTo('/network');
       } catch (e) {
         notify.error(e, 'Navigation failed');
       }
@@ -851,1716 +790,6 @@ class DPIPage extends Component {
     return chartData;
   };
 
-  renderProtocolHierarchy = () => {
-    const { hierarchyData, selectedProtocols, isRunning } = this.state;
-    
-    if (!hierarchyData || hierarchyData.length === 0) {
-      if (!isRunning) {
-        return null;
-      }
-      // Show empty table with loading overlay when running
-      return (
-        <div style={{ position: 'relative', minHeight: '200px' }}>
-          <Spin spinning={true} tip="Loading protocol data...">
-            <div style={{ minHeight: '200px' }}></div>
-          </Spin>
-        </div>
-      );
-    }
-    
-    // Table view with clickable rows
-    const columns = [
-      {
-        title: 'Name',
-        dataIndex: 'title',
-        key: 'title',
-        width: 200,
-      },
-      {
-        title: 'Packets',
-        dataIndex: 'packets',
-        key: 'packets',
-        align: 'right',
-        width: 120,
-        render: (val) => val ? val.toLocaleString() : '0',
-      },
-      {
-        title: 'Data (B)',
-        dataIndex: 'dataVolume',
-        key: 'dataVolume',
-        align: 'right',
-        width: 120,
-        render: (bytes) => this.formatBytes(bytes || 0),
-      },
-    ];
-    
-    return (
-      <div style={{ maxHeight: '600px', overflowY: 'auto' }}>
-        <Table
-          columns={columns}
-          dataSource={hierarchyData}
-          pagination={false}
-          size="small"
-          expandable={{
-            defaultExpandAllRows: true,
-            childrenColumnName: 'children',
-          }}
-          onRow={(record) => ({
-            onClick: () => this.toggleProtocolSelection(record.key),
-            style: {
-              cursor: 'pointer',
-              backgroundColor: selectedProtocols.includes(record.key) ? `${colors.primary}1f` : 'transparent',
-            },
-          })}
-          rowClassName={(record) => 
-            selectedProtocols.includes(record.key) ? 'selected-row' : ''
-          }
-        />
-        <Divider />
-        <div style={{ fontSize: '12px', color: 'var(--maip-text-secondary)' }}>
-          {this.countDistinctProtocols()} distinct protocols/applications
-        </div>
-      </div>
-    );
-  };
-
-  convertHierarchyToTable = (treeData) => {
-    const result = [];
-    
-    const traverse = (nodes) => {
-      nodes.forEach(node => {
-        // Extract name from the title if it's a React element
-        let name = node.key;
-        let packets = 0;
-        let dataVolume = 0;
-        
-        // Try to extract from title
-        if (typeof node.title === 'object' && node.title.props) {
-          const tags = node.title.props.children;
-          if (Array.isArray(tags)) {
-            tags.forEach(child => {
-              if (child && child.props) {
-                if (child.props.color === 'blue') {
-                  packets = parseInt(child.props.children) || 0;
-                } else if (child.props.color === 'green') {
-                  // Extract bytes from formatted string
-                  const text = child.props.children;
-                  if (typeof text === 'string') {
-                    const match = text.match(/[\d.]+/);
-                    if (match) {
-                      dataVolume = parseFloat(match[0]);
-                      if (text.includes('KB')) dataVolume *= 1024;
-                      else if (text.includes('MB')) dataVolume *= 1024 * 1024;
-                      else if (text.includes('GB')) dataVolume *= 1024 * 1024 * 1024;
-                    }
-                  }
-                }
-              }
-            });
-          }
-        }
-        
-        const item = {
-          key: node.key,
-          name: name,
-          packets: packets,
-          dataVolume: dataVolume,
-        };
-        
-        if (node.children && node.children.length > 0) {
-          item.children = this.convertHierarchyToTable(node.children);
-        }
-        
-        result.push(item);
-      });
-    };
-    
-    traverse(treeData);
-    return result;
-  };
-
-  countDistinctProtocols = () => {
-    const { hierarchyData } = this.state;
-    
-    const countNodes = (nodes) => {
-      let count = 0;
-      nodes.forEach(node => {
-        count += 1;
-        if (node.children && node.children.length > 0) {
-          count += countNodes(node.children);
-        }
-      });
-      return count;
-    };
-    
-    return countNodes(hierarchyData);
-  };
-
-  flattenHierarchy = (nodes, result = []) => {
-    nodes.forEach(node => {
-      result.push({
-        name: node.title || node.key,
-        packets: node.packets || 0,
-        dataVolume: node.dataVolume || 0,
-      });
-      if (node.children && node.children.length > 0) {
-        this.flattenHierarchy(node.children, result);
-      }
-    });
-    return result;
-  };
-
-  renderTopConversations = () => {
-    const { conversations, isRunning } = this.state;
-
-    if (!conversations || conversations.length === 0) {
-      if (!isRunning) {
-        return null;
-      }
-      return (
-        <div style={{ position: 'relative', minHeight: '200px' }}>
-          <Spin spinning={true} tip="Loading conversation data...">
-            <div style={{ minHeight: '200px' }}></div>
-          </Spin>
-        </div>
-      );
-    }
-
-    // Group conversations by IP pairs (ignoring ports and protocol)
-    const ipPairMap = {};
-    conversations.forEach(conv => {
-      if (!conv.srcIP || !conv.dstIP) return;
-      
-      // Create a normalized key for IP pairs (bidirectional)
-      // Sort IPs to treat A->B and B->A as the same conversation
-      const ips = [conv.srcIP, conv.dstIP].sort();
-      const pairKey = `${ips[0]} <-> ${ips[1]}`;
-      
-      if (!ipPairMap[pairKey]) {
-        ipPairMap[pairKey] = {
-          ip1: ips[0],
-          ip2: ips[1],
-          packets: 0,
-          bytes: 0,
-          protocols: new Set(),
-          flowCount: 0,
-        };
-      }
-      
-      ipPairMap[pairKey].packets += conv.packets || 0;
-      ipPairMap[pairKey].bytes += conv.bytes || 0;
-      ipPairMap[pairKey].protocols.add(conv.protocol);
-      ipPairMap[pairKey].flowCount += 1;
-    });
-
-    // Convert to array and sort by bytes
-    const ipPairs = Object.values(ipPairMap)
-      .map(pair => ({
-        ...pair,
-        protocols: Array.from(pair.protocols).join(', '),
-      }))
-      .sort((a, b) => b.bytes - a.bytes);
-
-    // Calculate totals
-    const totalPackets = conversations.reduce((sum, c) => sum + c.packets, 0);
-    const totalBytes = conversations.reduce((sum, c) => sum + c.bytes, 0);
-
-    const columns = [
-      {
-        title: 'IP Address 1',
-        dataIndex: 'ip1',
-        key: 'ip1',
-        ellipsis: true,
-        width: 140,
-      },
-      {
-        title: 'IP Address 2',
-        dataIndex: 'ip2',
-        key: 'ip2',
-        ellipsis: true,
-        width: 140,
-      },
-      {
-        title: 'Protocols',
-        dataIndex: 'protocols',
-        key: 'protocols',
-        ellipsis: true,
-        width: 100,
-      },
-      {
-        title: 'Flows',
-        dataIndex: 'flowCount',
-        key: 'flowCount',
-        align: 'right',
-        width: 80,
-        sorter: (a, b) => (a.flowCount || 0) - (b.flowCount || 0),
-        render: (val) => val ? val.toLocaleString() : '-',
-      },
-      {
-        title: 'Packets',
-        dataIndex: 'packets',
-        key: 'packets',
-        align: 'right',
-        width: 100,
-        sorter: (a, b) => (a.packets || 0) - (b.packets || 0),
-        render: (val) => val ? val.toLocaleString() : '-',
-      },
-      {
-        title: 'Bytes',
-        dataIndex: 'bytes',
-        key: 'bytes',
-        align: 'right',
-        width: 110,
-        sorter: (a, b) => (a.bytes || 0) - (b.bytes || 0),
-        defaultSortOrder: 'descend',
-        render: (bytes) => bytes ? this.formatBytes(bytes) : '-',
-      },
-    ];
-
-    // Add keys to data
-    const dataSource = ipPairs.map((pair, index) => ({
-      key: index,
-      ...pair,
-    }));
-
-    return (
-      <div>
-        <div style={{ marginBottom: 12, fontSize: '12px', color: 'var(--maip-text-secondary)' }}>
-          <strong>{ipPairs.length}</strong> IP pairs | 
-          <strong> {conversations.length}</strong> flows | 
-          <strong> Total: {totalPackets.toLocaleString()}</strong> packets, 
-          <strong> {this.formatBytes(totalBytes)}</strong>
-        </div>
-        <Table
-          columns={columns}
-          dataSource={dataSource}
-          pagination={{ 
-            pageSize: 20, 
-            size: 'small',
-            showTotal: (total) => `Total ${total} IP pairs`,
-          }}
-          size="small"
-          scroll={{ y: 300 }}
-        />
-      </div>
-    );
-  };
-
-  renderPortDistribution = () => {
-    const { conversations, isRunning, metricType } = this.state;
-
-    if (!conversations || conversations.length === 0) {
-      if (!isRunning) {
-        return null;
-      }
-      return (
-        <div style={{ position: 'relative', minHeight: '300px' }}>
-          <Spin spinning={true} tip="Loading port data...">
-            <div style={{ minHeight: '300px' }}></div>
-          </Spin>
-        </div>
-      );
-    }
-
-    // Aggregate by destination port (service ports)
-    const portMap = {};
-    conversations.forEach(conv => {
-      // Use destination port (typically the service port)
-      const port = conv.dstPort || conv.srcPort;
-      if (!port) return;
-      
-      const portKey = `${port}`;
-      if (!portMap[portKey]) {
-        portMap[portKey] = {
-          port: port,
-          protocol: conv.protocol,
-          packets: 0,
-          bytes: 0,
-        };
-      }
-      
-      portMap[portKey].packets += conv.packets || 0;
-      portMap[portKey].bytes += conv.bytes || 0;
-    });
-
-    // Convert to array and get top 15 ports
-    const portData = Object.values(portMap)
-      .sort((a, b) => b.bytes - a.bytes)
-      .slice(0, 15)
-      .map(p => {
-        let value;
-        switch(metricType) {
-          case 'dataVolume':
-            value = p.bytes;
-            break;
-          case 'packetCount':
-            value = p.packets;
-            break;
-          case 'avgPacketSize':
-            value = p.packets > 0 ? p.bytes / p.packets : 0;
-            break;
-          case 'packetRate':
-          case 'dataRate':
-            // For static aggregated data, use packet count as fallback
-            value = p.packets;
-            break;
-          default:
-            value = p.packets;
-        }
-        return {
-          port: `${p.port}`,
-          value: value,
-          protocol: p.protocol,
-        };
-      });
-
-    if (portData.length === 0) {
-      return (
-        <EmptyState description="No port information available" />
-      );
-    }
-
-    const config = {
-      data: portData,
-      xField: 'port',
-      yField: 'value',
-      seriesField: 'protocol',
-      isGroup: true,
-      columnStyle: {
-        radius: [4, 4, 0, 0],
-      },
-      label: {
-        position: 'top',
-        style: {
-          opacity: 0.6,
-          fontSize: 10,
-        },
-        formatter: (datum) => {
-          if (metricType === 'dataVolume') {
-            return this.formatBytes(datum.value);
-          }
-          return datum.value > 1000 ? `${(datum.value / 1000).toFixed(1)}K` : datum.value;
-        },
-      },
-      xAxis: {
-        label: {
-          autoRotate: true,
-          autoHide: false,
-        },
-        title: {
-          text: 'Port',
-        },
-      },
-      yAxis: {
-        title: {
-          text: metricType === 'dataVolume' ? 'Bytes' : 
-                metricType === 'avgPacketSize' ? 'Avg Size (bytes)' : 'Packets',
-        },
-        label: {
-          formatter: (v) => {
-            if (metricType === 'dataVolume') {
-              return this.formatBytes(Number(v));
-            }
-            if (metricType === 'avgPacketSize') {
-              return `${Number(v).toFixed(0)}`;
-            }
-            return Number(v) > 1000 ? `${(Number(v) / 1000).toFixed(1)}K` : v;
-          },
-        },
-      },
-      legend: {
-        position: 'top',
-      },
-      tooltip: {
-        formatter: (datum) => {
-          let value;
-          if (metricType === 'dataVolume') {
-            value = this.formatBytes(datum.value);
-          } else if (metricType === 'avgPacketSize') {
-            value = `${datum.value.toFixed(0)} bytes`;
-          } else {
-            value = datum.value.toLocaleString();
-          }
-          return {
-            name: `Port ${datum.port} (${datum.protocol})`,
-            value: value,
-          };
-        },
-      },
-    };
-
-    return <Column {...config} />;
-  };
-
-  renderTopTalkers = () => {
-    const { conversations, isRunning, metricType } = this.state;
-
-    if (!conversations || conversations.length === 0) {
-      if (!isRunning) {
-        return null;
-      }
-      return (
-        <div style={{ position: 'relative', minHeight: '300px' }}>
-          <Spin spinning={true} tip="Loading IP data...">
-            <div style={{ minHeight: '300px' }}></div>
-          </Spin>
-        </div>
-      );
-    }
-
-    // Aggregate by IP (both source and destination)
-    const ipMap = {};
-    conversations.forEach(conv => {
-      // Count source IP
-      if (conv.srcIP) {
-        if (!ipMap[conv.srcIP]) {
-          ipMap[conv.srcIP] = {
-            ip: conv.srcIP,
-            sent: { packets: 0, bytes: 0 },
-            received: { packets: 0, bytes: 0 },
-          };
-        }
-        ipMap[conv.srcIP].sent.packets += conv.packets || 0;
-        ipMap[conv.srcIP].sent.bytes += conv.bytes || 0;
-      }
-      
-      // Count destination IP
-      if (conv.dstIP) {
-        if (!ipMap[conv.dstIP]) {
-          ipMap[conv.dstIP] = {
-            ip: conv.dstIP,
-            sent: { packets: 0, bytes: 0 },
-            received: { packets: 0, bytes: 0 },
-          };
-        }
-        ipMap[conv.dstIP].received.packets += conv.packets || 0;
-        ipMap[conv.dstIP].received.bytes += conv.bytes || 0;
-      }
-    });
-
-    // Convert to array and calculate totals
-    const ipData = Object.values(ipMap).map(ip => {
-      let sent, received, total;
-      switch(metricType) {
-        case 'dataVolume':
-          sent = ip.sent.bytes;
-          received = ip.received.bytes;
-          total = sent + received;
-          break;
-        case 'packetCount':
-          sent = ip.sent.packets;
-          received = ip.received.packets;
-          total = sent + received;
-          break;
-        case 'avgPacketSize':
-          sent = ip.sent.packets > 0 ? ip.sent.bytes / ip.sent.packets : 0;
-          received = ip.received.packets > 0 ? ip.received.bytes / ip.received.packets : 0;
-          total = (sent + received) / 2; // average of both directions
-          break;
-        case 'packetRate':
-        case 'dataRate':
-          // For static data, fallback to packet count
-          sent = ip.sent.packets;
-          received = ip.received.packets;
-          total = sent + received;
-          break;
-        default:
-          sent = ip.sent.packets;
-          received = ip.received.packets;
-          total = sent + received;
-      }
-      return {
-        ip: ip.ip,
-        total: total,
-        sent: sent,
-        received: received,
-      };
-    });
-
-    // Get top 10 IPs by total traffic
-    const topIPs = ipData
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 10);
-
-    if (topIPs.length === 0) {
-      return (
-        <EmptyState description="No IP information available" />
-      );
-    }
-
-    const columns = [
-      {
-        title: 'IP Address',
-        dataIndex: 'ip',
-        key: 'ip',
-        ellipsis: true,
-        width: 150,
-      },
-      {
-        title: metricType === 'dataVolume' ? 'Sent (Bytes)' : 
-               metricType === 'avgPacketSize' ? 'Sent (Avg bytes)' : 'Sent (Packets)',
-        dataIndex: 'sent',
-        key: 'sent',
-        align: 'right',
-        width: 120,
-        sorter: (a, b) => a.sent - b.sent,
-        render: (val) => metricType === 'dataVolume' ? this.formatBytes(val) : 
-                         metricType === 'avgPacketSize' ? `${val.toFixed(0)} bytes` :
-                         val.toLocaleString(),
-      },
-      {
-        title: metricType === 'dataVolume' ? 'Received (Bytes)' : 
-               metricType === 'avgPacketSize' ? 'Received (Avg bytes)' : 'Received (Packets)',
-        dataIndex: 'received',
-        key: 'received',
-        align: 'right',
-        width: 120,
-        sorter: (a, b) => a.received - b.received,
-        render: (val) => metricType === 'dataVolume' ? this.formatBytes(val) : 
-                         metricType === 'avgPacketSize' ? `${val.toFixed(0)} bytes` :
-                         val.toLocaleString(),
-      },
-      {
-        title: metricType === 'dataVolume' ? 'Total (Bytes)' : 
-               metricType === 'avgPacketSize' ? 'Avg (bytes)' : 'Total (Packets)',
-        dataIndex: 'total',
-        key: 'total',
-        align: 'right',
-        width: 120,
-        sorter: (a, b) => a.total - b.total,
-        defaultSortOrder: 'descend',
-        render: (val) => metricType === 'dataVolume' ? this.formatBytes(val) : 
-                         metricType === 'avgPacketSize' ? `${val.toFixed(0)} bytes` :
-                         val.toLocaleString(),
-      },
-    ];
-
-    const dataSource = topIPs.map((ip, index) => ({
-      key: index,
-      ...ip,
-    }));
-
-    return (
-      <Table
-        columns={columns}
-        dataSource={dataSource}
-        pagination={false}
-        size="small"
-        scroll={{ y: 300 }}
-      />
-    );
-  };
-
-  renderStackedAreaChart = () => {
-    const { trafficData, metricType, isRunning, selectedProtocols, showDirectional } = this.state;
-    
-    
-    if (!trafficData || trafficData.length === 0) {
-      if (isRunning) {
-        return (
-          <div style={{ position: 'relative', minHeight: '300px' }}>
-            <Spin spinning={true} tip="Loading traffic data...">
-              <div style={{ minHeight: '300px' }}></div>
-            </Spin>
-          </div>
-        );
-      }
-      return null;
-    }
-
-    // Filter data by selected protocols
-    const filtered = trafficData.filter(d => {
-      // Check if any selected protocol is in the protocol hierarchy
-      return selectedProtocols.some(proto => 
-        d.protocol.toLowerCase().includes(proto.toLowerCase())
-      );
-    });
-
-    // Calculate time intervals for rate-based metrics
-    const dataWithIntervals = filtered.map((d, idx) => {
-      const timestamp = (d.timestamp || d.time) * 1000;
-      let interval = 1; // default 1 second
-      if (idx > 0) {
-        const prevTimestamp = (filtered[idx - 1].timestamp || filtered[idx - 1].time) * 1000;
-        interval = Math.max((timestamp - prevTimestamp) / 1000, 0.001); // avoid division by zero
-      }
-      return { ...d, timestamp, interval };
-    });
-
-    // Get scale for data volume
-    let scale = { scale: 1, unit: 'B' };
-    if (metricType === 'dataVolume') {
-      const tempData = dataWithIntervals.map(d => ({ value: d.dataVolume }));
-      scale = this.getDataVolumeScale(tempData);
-    }
-
-    // Format data for stacked area chart with metric calculation
-    let chartData = dataWithIntervals.map(d => {
-      let value, rawValue, displayValue;
-      
-      switch(metricType) {
-        case 'dataVolume':
-          value = d.dataVolume / scale.scale;
-          rawValue = d.dataVolume;
-          displayValue = this.formatBytes(d.dataVolume);
-          break;
-        case 'packetCount':
-          value = d.packetCount;
-          rawValue = d.packetCount;
-          displayValue = d.packetCount.toLocaleString();
-          break;
-        case 'packetRate':
-          value = d.packetCount / d.interval;
-          rawValue = value;
-          displayValue = `${value.toFixed(2)} pps`;
-          break;
-        case 'dataRate':
-          // Convert bytes/sec to Mbps (1 byte = 8 bits, 1 Mbps = 1,000,000 bits/sec)
-          value = (d.dataVolume * 8) / (d.interval * 1000000);
-          rawValue = value;
-          displayValue = `${value.toFixed(3)} Mbps`;
-          break;
-        case 'avgPacketSize':
-          value = d.packetCount > 0 ? d.dataVolume / d.packetCount : 0;
-          rawValue = value;
-          displayValue = `${value.toFixed(0)} bytes`;
-          break;
-        default:
-          value = d.packetCount;
-          rawValue = d.packetCount;
-          displayValue = d.packetCount.toLocaleString();
-      }
-      
-      return {
-        time: d.timestamp,
-        protocol: d.protocol,
-        value: value,
-        rawValue: rawValue,
-        displayValue: displayValue,
-      };
-    });
-
-    // If directional view is enabled, split each protocol into In/Out flows
-    if (showDirectional) {
-      const directionalData = [];
-      chartData.forEach(d => {
-        // Use a deterministic split based on protocol and timestamp for consistency
-        // This creates a realistic-looking split (typically 55-65% inbound for most protocols)
-        const hash = (d.protocol + d.time).split('').reduce((a, b) => {
-          a = ((a << 5) - a) + b.charCodeAt(0);
-          return a & a;
-        }, 0);
-        const inboundRatio = 0.55 + (Math.abs(hash % 100) / 1000); // 55-65%
-        
-        // Inbound traffic
-        directionalData.push({
-          time: d.time,
-          protocol: `${d.protocol} (In)`,
-          value: d.value * inboundRatio,
-          rawValue: d.rawValue * inboundRatio,
-          displayValue: d.displayValue,
-          direction: 'in',
-        });
-        
-        // Outbound traffic
-        directionalData.push({
-          time: d.time,
-          protocol: `${d.protocol} (Out)`,
-          value: d.value * (1 - inboundRatio),
-          rawValue: d.rawValue * (1 - inboundRatio),
-          displayValue: d.displayValue,
-          direction: 'out',
-        });
-      });
-      chartData = directionalData;
-    }
-
-    chartData.sort((a, b) => a.time - b.time);
-
-    // Determine if we should show milliseconds
-    let showMilliseconds = false;
-    if (chartData.length > 1) {
-      const duration = chartData[chartData.length - 1].time - chartData[0].time;
-      showMilliseconds = duration < 2000;
-    }
-
-    // Y-axis label based on metric type
-    let yAxisLabel;
-    switch(metricType) {
-      case 'dataVolume':
-        yAxisLabel = `Data Volume (${scale.unit})`;
-        break;
-      case 'packetCount':
-        yAxisLabel = 'Packet Count';
-        break;
-      case 'packetRate':
-        yAxisLabel = 'Packet Rate (pps)';
-        break;
-      case 'dataRate':
-        yAxisLabel = 'Data Rate (Mbps)';
-        break;
-      case 'avgPacketSize':
-        yAxisLabel = 'Average Packet Size (bytes)';
-        break;
-      default:
-        yAxisLabel = 'Value';
-    }
-
-    const config = {
-      data: chartData,
-      xField: 'time',
-      yField: 'value',
-      seriesField: 'protocol',
-      isStack: true,
-      smooth: true,
-      padding: 'auto',
-      appendPadding: [10, 80, 10, 10],
-      connectNulls: true, // Connect across null values instead of showing gaps
-      areaStyle: {
-        fillOpacity: 0.7, // Make areas slightly transparent
-      },
-      line: {
-        size: 2,
-      },
-      animation: {
-        appear: {
-          animation: 'wave-in',
-          duration: 1000,
-        },
-      },
-      legend: {
-        position: 'top',
-      },
-      xAxis: {
-        title: {
-          text: 'Time',
-        },
-        label: {
-          formatter: (v) => {
-            const timestamp = Number(v);
-            if (isNaN(timestamp)) return String(v);
-            
-            const date = new Date(timestamp);
-            if (isNaN(date.getTime())) return String(timestamp);
-            
-            const hours = String(date.getHours()).padStart(2, '0');
-            const minutes = String(date.getMinutes()).padStart(2, '0');
-            const seconds = String(date.getSeconds()).padStart(2, '0');
-            
-            if (showMilliseconds) {
-              const ms = String(date.getMilliseconds()).padStart(3, '0');
-              return `${hours}:${minutes}:${seconds}.${ms}`;
-            }
-            return `${hours}:${minutes}:${seconds}`;
-          },
-          autoRotate: true,
-        },
-        nice: true,
-        tickCount: 10,
-      },
-      yAxis: {
-        title: {
-          text: yAxisLabel,
-        },
-        label: {
-          formatter: (v) => typeof v === 'number' ? v.toFixed(2) : v,
-        },
-      },
-      tooltip: {
-        customContent: (title, items) => {
-          if (!items || items.length === 0) return '';
-          
-          const timestamp = Number(title);
-          const date = new Date(timestamp);
-          const dateStr = date.toLocaleDateString('en-US', { 
-            year: 'numeric', 
-            month: 'short', 
-            day: 'numeric' 
-          });
-          const timeStr = date.toLocaleTimeString('en-US', { 
-            hour12: false,
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            fractionalSecondDigits: 3
-          });
-          
-          let html = `<div style="padding: 8px;">`;
-          html += `<div style="margin-bottom: 8px; font-weight: bold;">${dateStr} ${timeStr}</div>`;
-          
-          items.forEach(item => {
-            const color = item.color || colors.primary;
-            const name = item.name || 'Unknown';
-            const displayValue = item.data.displayValue || item.value || 0;
-            
-            html += `<div style="margin-bottom: 4px;">`;
-            html += `<span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${color}; margin-right: 8px;"></span>`;
-            html += `<span style="font-weight: 500;">${name}:</span> `;
-            html += `<span>${displayValue}</span>`;
-            html += `</div>`;
-          });
-          
-          html += `</div>`;
-          return html;
-        },
-      },
-    };
-
-    return (
-      <div>
-        <div style={{ marginBottom: 16 }}>
-          <strong>Selected Protocols:</strong>{' '}
-          {selectedProtocols.map(proto => (
-            <Tag 
-              key={proto} 
-              closable 
-              onClose={() => this.toggleProtocolSelection(proto)}
-              color="blue"
-            >
-              {proto}
-            </Tag>
-          ))}
-        </div>
-        <Area {...config} />
-      </div>
-    );
-  };
-
-  renderPacketSizeHistogram = () => {
-    const { packetSizes, isRunning } = this.state;
-
-    if (!packetSizes || packetSizes.length === 0) {
-      if (!isRunning) {
-        return null;
-      }
-      return (
-        <div style={{ position: 'relative', minHeight: '300px' }}>
-          <Spin spinning={true} tip="Loading packet data...">
-            <div style={{ minHeight: '300px' }}></div>
-          </Spin>
-        </div>
-      );
-    }
-
-    // Prepare data for histogram
-    const histogramData = packetSizes.map(size => ({ size }));
-
-    const config = {
-      data: histogramData,
-      binField: 'size',
-      binWidth: 100, // 100 bytes per bin
-      meta: {
-        count: {
-          min: 0,
-        },
-      },
-      xAxis: {
-        title: {
-          text: 'Packet Size (bytes)',
-        },
-        label: {
-          formatter: (v) => {
-            const val = Number(v);
-            if (val >= 1000) return `${(val / 1000).toFixed(1)}K`;
-            return val;
-          },
-        },
-      },
-      yAxis: {
-        type: 'log',
-        title: {
-          text: 'Count (log scale)',
-        },
-        label: {
-          formatter: (v) => {
-            const val = Number(v);
-            if (val >= 1000) return `${(val / 1000).toFixed(1)}K`;
-            return val;
-          },
-        },
-      },
-      tooltip: {
-        showTitle: true,
-        formatter: (datum) => {
-          return {
-            name: 'Packets',
-            value: `${datum.count} packets (${datum.range[0]}-${datum.range[1]} bytes)`,
-          };
-        },
-      },
-      color: colors.primary,
-      columnStyle: {
-        fill: colors.primary,
-        fillOpacity: 0.8,
-        stroke: colors.primary,
-        strokeWidth: 1,
-      },
-    };
-
-    return <Histogram {...config} />;
-  };
-
-  renderApplicationProtocols = () => {
-    const { hierarchyData, metricType, isRunning } = this.state;
-
-    if (!hierarchyData || hierarchyData.length === 0) {
-      if (!isRunning) {
-        return null;
-      }
-      return (
-        <div style={{ position: 'relative', minHeight: '300px' }}>
-          <Spin spinning={true} tip="Loading protocol data...">
-            <div style={{ minHeight: '300px' }}></div>
-          </Spin>
-        </div>
-      );
-    }
-
-    // Comprehensive application protocols matching MMT-Operator
-    const appProtocols = [
-      // Web Protocols
-      'HTTP', 'HTTPS', 'HTTP2', 'HTTP-ALT', 'HTTPS-ALT', 'HTTP_PROXY',
-      // Mail Protocols
-      'SMTP', 'SMTPS', 'POP3', 'POP3S', 'IMAP', 'IMAPS',
-      // File Transfer
-      'FTP', 'FTP-DATA', 'TFTP', 'SMB', 'NFS', 'AFP',
-      // Database
-      'MYSQL', 'POSTGRESQL', 'MSSQL', 'MONGODB', 'ORACLE', 'REDIS', 'ELASTICSEARCH',
-      // Remote Access
-      'SSH', 'TELNET', 'RDP', 'VNC', 'TEAMVIEWER', 'LDAP', 'LDAPS',
-      // Network Services
-      'DNS', 'DHCP', 'NTP', 'SNMP', 'SYSLOG',
-      // Security & VPN
-      'TLS/SSL', 'SSL', 'IPSEC', 'PPTP', 'L2TP', 'KERBEROS',
-      // Messaging & Communication
-      'SKYPE', 'WHATSAPP', 'VIBER', 'WECHAT', 'LINE', 'TANGO', 'GTALK', 'AIM',
-      'FACETIME', 'YAHOOMSG', 'FBMSG',
-      // Streaming & Media
-      'RTP', 'RTSP', 'ICECAST', 'SHOUTCAST', 'SOPCAST', 'ZATTOO',
-      // P2P
-      'BITTORRENT', 'EDONKEY', 'GNUTELLA', 'DIRECTCONNECT', 'TORRENTZ',
-      // Gaming
-      'STEAM', 'XBOX', 'BATTLENET', 'LEAGUEOFLEGENDS', 'MINECRAFT', 'WORLDOFWARCRAFT',
-      // Social Networks
-      'FACEBOOK', 'TWITTER', 'INSTAGRAM', 'LINKEDIN', 'REDDIT', 'PINTEREST',
-      'YOUTUBE', 'VIMEO', 'DAILYMOTION', 'NETFLIX', 'SPOTIFY', 'SOUNDCLOUD',
-      // Cloud & CDN
-      'DROPBOX', 'BOX', 'SKYDRIVE', 'AKAMAI', 'CLOUDFRONT', 'FASTLY',
-      // VoIP & SIP
-      'SIP', 'SIPS', 'STUN',
-      // IoT & Industrial
-      'MQTT', 'COAP', 'MODBUS', 'S7COMM', 'NDN',
-      // Telecom
-      'GTP', 'GTPv2', 'DIAMETER', 'RADIUS', 'S1AP', 'NGAP', 'NAS-5G',
-      // Other
-      'QUIC', 'QUIC_IETF', 'DTLS', 'SCTP', 'SLL'
-    ];
-
-    // Flatten hierarchy and filter for application protocols
-    const flattenAndFilter = (nodes, result = []) => {
-      nodes.forEach(node => {
-        if (appProtocols.some(proto => node.title && node.title.includes(proto))) {
-          result.push({
-            protocol: node.title || node.key,
-            packets: node.packets || 0,
-            bytes: node.dataVolume || 0,
-          });
-        }
-        if (node.children && node.children.length > 0) {
-          flattenAndFilter(node.children, result);
-        }
-      });
-      return result;
-    };
-
-    const appProtoData = flattenAndFilter(hierarchyData);
-
-    if (appProtoData.length === 0) {
-      return (
-        <EmptyState description="No application-layer protocols detected in the traffic" />
-      );
-    }
-
-    // Calculate metric values
-    const appProtoDataWithMetric = appProtoData.map(proto => {
-      let metricValue;
-      switch(metricType) {
-        case 'dataVolume':
-          metricValue = proto.bytes;
-          break;
-        case 'packetCount':
-          metricValue = proto.packets;
-          break;
-        case 'avgPacketSize':
-          metricValue = proto.packets > 0 ? proto.bytes / proto.packets : 0;
-          break;
-        case 'packetRate':
-        case 'dataRate':
-          // For aggregated data, fallback to packet count
-          metricValue = proto.packets;
-          break;
-        default:
-          metricValue = proto.packets;
-      }
-      return { ...proto, metricValue };
-    });
-
-    // Sort by metric and take top 10
-    const sortedData = appProtoDataWithMetric
-      .sort((a, b) => b.metricValue - a.metricValue)
-      .slice(0, 10);
-
-    const columns = [
-      {
-        title: 'Protocol',
-        dataIndex: 'protocol',
-        key: 'protocol',
-        width: 120,
-      },
-      {
-        title: 'Packets',
-        dataIndex: 'packets',
-        key: 'packets',
-        align: 'right',
-        sorter: (a, b) => a.packets - b.packets,
-        render: (val) => val.toLocaleString(),
-      },
-      {
-        title: 'Bytes',
-        dataIndex: 'bytes',
-        key: 'bytes',
-        align: 'right',
-        sorter: (a, b) => a.bytes - b.bytes,
-        defaultSortOrder: 'descend',
-        render: (val) => this.formatBytes(val),
-      },
-      {
-        title: 'Avg Size',
-        key: 'avgSize',
-        align: 'right',
-        width: 100,
-        sorter: (a, b) => (a.packets > 0 ? a.bytes / a.packets : 0) - (b.packets > 0 ? b.bytes / b.packets : 0),
-        render: (_, record) => {
-          const avg = record.packets > 0 ? record.bytes / record.packets : 0;
-          return `${avg.toFixed(0)} B`;
-        },
-      },
-    ];
-
-    const dataSource = sortedData.map((proto, index) => ({
-      key: index,
-      ...proto,
-    }));
-
-    return (
-      <Table
-        columns={columns}
-        dataSource={dataSource}
-        pagination={false}
-        size="small"
-        scroll={{ y: 300 }}
-      />
-    );
-  };
-
-  renderBidirectionalFlow = () => {
-    const { conversations, isRunning, metricType } = this.state;
-
-    if (!conversations || conversations.length === 0) {
-      if (!isRunning) {
-        return null;
-      }
-      return (
-        <div style={{ position: 'relative', minHeight: '300px' }}>
-          <Spin spinning={true} tip="Loading flow data...">
-            <div style={{ minHeight: '300px' }}></div>
-          </Spin>
-        </div>
-      );
-    }
-
-    // Group conversations bidirectionally
-    const flowMap = {};
-    conversations.forEach(conv => {
-      if (!conv.srcIP || !conv.dstIP) return;
-      
-      // Create bidirectional key (sorted IPs)
-      const ips = [conv.srcIP, conv.dstIP].sort();
-      const flowKey = `${ips[0]} <-> ${ips[1]}`;
-      
-      if (!flowMap[flowKey]) {
-        flowMap[flowKey] = {
-          ip1: ips[0],
-          ip2: ips[1],
-          ip1ToIp2: { packets: 0, bytes: 0 },
-          ip2ToIp1: { packets: 0, bytes: 0 },
-        };
-      }
-      
-      // Determine direction
-      if (conv.srcIP === ips[0]) {
-        // ip1 -> ip2
-        flowMap[flowKey].ip1ToIp2.packets += conv.packets || 0;
-        flowMap[flowKey].ip1ToIp2.bytes += conv.bytes || 0;
-      } else {
-        // ip2 -> ip1
-        flowMap[flowKey].ip2ToIp1.packets += conv.packets || 0;
-        flowMap[flowKey].ip2ToIp1.bytes += conv.bytes || 0;
-      }
-    });
-
-    // Convert to array and calculate totals based on metric
-    const flows = Object.values(flowMap).map(flow => {
-      let metric1to2, metric2to1;
-      
-      switch(metricType) {
-        case 'dataVolume':
-          metric1to2 = flow.ip1ToIp2.bytes;
-          metric2to1 = flow.ip2ToIp1.bytes;
-          break;
-        case 'packetCount':
-          metric1to2 = flow.ip1ToIp2.packets;
-          metric2to1 = flow.ip2ToIp1.packets;
-          break;
-        case 'avgPacketSize':
-          metric1to2 = flow.ip1ToIp2.packets > 0 ? flow.ip1ToIp2.bytes / flow.ip1ToIp2.packets : 0;
-          metric2to1 = flow.ip2ToIp1.packets > 0 ? flow.ip2ToIp1.bytes / flow.ip2ToIp1.packets : 0;
-          break;
-        case 'packetRate':
-        case 'dataRate':
-          // For aggregated data, fallback to packet count
-          metric1to2 = flow.ip1ToIp2.packets;
-          metric2to1 = flow.ip2ToIp1.packets;
-          break;
-        default:
-          metric1to2 = flow.ip1ToIp2.packets;
-          metric2to1 = flow.ip2ToIp1.packets;
-      }
-      
-      return {
-        ...flow,
-        total: metric1to2 + metric2to1,
-        ip1ToIp2Value: metric1to2,
-        ip2ToIp1Value: metric2to1,
-      };
-    });
-
-    // Get top 10 flows
-    const topFlows = flows
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 10);
-
-    if (topFlows.length === 0) {
-      return (
-        <EmptyState description="No bidirectional flows detected" />
-      );
-    }
-
-    const columns = [
-      {
-        title: 'IP 1',
-        dataIndex: 'ip1',
-        key: 'ip1',
-        ellipsis: true,
-        width: 130,
-      },
-      {
-        title: 'IP 2',
-        dataIndex: 'ip2',
-        key: 'ip2',
-        ellipsis: true,
-        width: 130,
-      },
-      {
-        title: 'IP1→IP2',
-        dataIndex: 'ip1ToIp2Value',
-        key: 'ip1ToIp2',
-        align: 'right',
-        width: 100,
-        sorter: (a, b) => a.ip1ToIp2Value - b.ip1ToIp2Value,
-        render: (val) => {
-          if (metricType === 'dataVolume') return this.formatBytes(val);
-          if (metricType === 'avgPacketSize') return `${val.toFixed(0)} bytes`;
-          return val.toLocaleString();
-        },
-      },
-      {
-        title: 'IP2→IP1',
-        dataIndex: 'ip2ToIp1Value',
-        key: 'ip2ToIp1',
-        align: 'right',
-        width: 100,
-        sorter: (a, b) => a.ip2ToIp1Value - b.ip2ToIp1Value,
-        render: (val) => {
-          if (metricType === 'dataVolume') return this.formatBytes(val);
-          if (metricType === 'avgPacketSize') return `${val.toFixed(0)} bytes`;
-          return val.toLocaleString();
-        },
-      },
-      {
-        title: 'Total',
-        dataIndex: 'total',
-        key: 'total',
-        align: 'right',
-        width: 100,
-        sorter: (a, b) => a.total - b.total,
-        defaultSortOrder: 'descend',
-        render: (val) => {
-          if (metricType === 'dataVolume') return this.formatBytes(val);
-          if (metricType === 'avgPacketSize') return `${val.toFixed(0)} bytes`;
-          return val.toLocaleString();
-        },
-      },
-    ];
-
-    const dataSource = topFlows.map((flow, index) => ({
-      key: index,
-      ...flow,
-    }));
-
-    return (
-      <Table
-        columns={columns}
-        dataSource={dataSource}
-        pagination={false}
-        size="small"
-        scroll={{ y: 300 }}
-      />
-    );
-  };
-
-  renderProtocolDistributionPie = () => {
-    const { hierarchyData, metricType, isRunning } = this.state;
-
-    if (!hierarchyData || hierarchyData.length === 0) {
-      if (!isRunning) {
-        return null;
-      }
-      return (
-        <div style={{ position: 'relative', minHeight: '300px' }}>
-          <Spin spinning={true} tip="Loading protocol data...">
-            <div style={{ minHeight: '300px' }}></div>
-          </Spin>
-        </div>
-      );
-    }
-
-    // Flatten hierarchy to get all protocols
-    const allProtocols = this.flattenHierarchy(hierarchyData);
-    
-    // Prepare data for pie chart with metric calculation
-    const pieData = allProtocols.map(proto => {
-      let value;
-      switch(metricType) {
-        case 'dataVolume':
-          value = proto.dataVolume;
-          break;
-        case 'packetCount':
-          value = proto.packets;
-          break;
-        case 'avgPacketSize':
-          value = proto.packets > 0 ? proto.dataVolume / proto.packets : 0;
-          break;
-        case 'packetRate':
-        case 'dataRate':
-          // For aggregated hierarchy data, fallback to packet count
-          value = proto.packets;
-          break;
-        default:
-          value = proto.packets;
-      }
-      return {
-        type: proto.name,
-        value: value,
-      };
-    });
-
-    // Sort by value and take top protocols (limit to avoid clutter)
-    pieData.sort((a, b) => b.value - a.value);
-    const topProtocols = pieData.slice(0, 10); // Top 10 protocols
-
-    const config = {
-      data: topProtocols,
-      angleField: 'value',
-      colorField: 'type',
-      radius: 0.8,
-      innerRadius: 0.6,
-      label: {
-        type: 'spider',
-        labelHeight: 28,
-        content: '{name}\n{percentage}',
-      },
-      legend: {
-        position: 'bottom',
-        itemName: {
-          formatter: (text, item) => {
-            const dataItem = topProtocols.find(d => d.type === text);
-            if (dataItem) {
-              let formattedValue;
-              switch(metricType) {
-                case 'dataVolume':
-                  formattedValue = this.formatBytes(dataItem.value);
-                  break;
-                case 'avgPacketSize':
-                  formattedValue = `${dataItem.value.toFixed(0)} bytes`;
-                  break;
-                default:
-                  formattedValue = dataItem.value.toLocaleString();
-              }
-              return `${text}: ${formattedValue}`;
-            }
-            return text;
-          },
-        },
-      },
-      interactions: [
-        { type: 'element-selected' },
-        { type: 'element-active' },
-      ],
-      statistic: {
-        title: false,
-        content: {
-          style: {
-            fontSize: '16px',
-            fontWeight: 'bold',
-          },
-          content: metricType === 'dataVolume' ? 'Data\nVolume' : 
-                   metricType === 'packetCount' ? 'Packet\nCount' :
-                   metricType === 'packetRate' ? 'Packet\nRate' :
-                   metricType === 'dataRate' ? 'Data\nRate' :
-                   metricType === 'avgPacketSize' ? 'Avg\nSize' : 'Value',
-        },
-      },
-      tooltip: {
-        formatter: (datum) => {
-          let value;
-          switch(metricType) {
-            case 'dataVolume':
-              value = this.formatBytes(datum.value);
-              break;
-            case 'avgPacketSize':
-              value = `${datum.value.toFixed(0)} bytes`;
-              break;
-            case 'packetRate':
-              value = `${datum.value.toFixed(2)} pps`;
-              break;
-            case 'dataRate':
-              value = `${datum.value.toFixed(3)} Mbps`;
-              break;
-            default:
-              value = datum.value.toLocaleString();
-          }
-          return {
-            name: datum.type,
-            value: value,
-          };
-        },
-      },
-    };
-
-    return <Pie {...config} />;
-  };
-
-  formatBitsPerSecond = (bps) => {
-    if (!bps || bps === 0) return '0 bps';
-    const units = ['bps', 'Kbps', 'Mbps', 'Gbps'];
-    const k = 1000;
-    const i = Math.floor(Math.log(bps) / Math.log(k));
-    const value = (bps / Math.pow(k, i)).toFixed(2);
-    return `${value} ${units[i]}`;
-  };
-
-  formatPacketsPerSecond = (pps) => {
-    if (!pps || pps === 0) return '0';
-    if (pps >= 1000000) return `${(pps / 1000000).toFixed(2)}M`;
-    if (pps >= 1000) return `${(pps / 1000).toFixed(2)}K`;
-    return pps.toFixed(2);
-  };
-
-  formatDuration = (seconds) => {
-    if (!seconds || seconds === 0) return '0s';
-    if (seconds < 1) return `${(seconds * 1000).toFixed(0)}ms`;
-    if (seconds < 60) return `${seconds.toFixed(2)}s`;
-    const mins = Math.floor(seconds / 60);
-    const secs = (seconds % 60).toFixed(0);
-    if (mins < 60) return `${mins}m ${secs}s`;
-    const hours = Math.floor(mins / 60);
-    const remainMins = mins % 60;
-    return `${hours}h ${remainMins}m`;
-  };
-
-  renderStatisticsSummary = () => {
-    const { statistics, isRunning, selectedPcap, selectedInterface, mode } = this.state;
-
-    if (!statistics) {
-      // Show placeholder when running but no stats yet
-      if (isRunning) {
-        return (
-          <Card style={{ marginBottom: 24 }}>
-            <div style={{ position: 'relative', minHeight: '120px' }}>
-              <Spin spinning={true} tip="Calculating statistics...">
-                <div style={{ minHeight: '120px' }}></div>
-              </Spin>
-            </div>
-          </Card>
-        );
-      }
-      
-      // If not running, hide the card entirely
-      return null;
-    }
-
-    return (
-      <Card style={{ marginBottom: 24 }}>
-        <div style={{ textAlign: 'center', marginBottom: 12 }}>
-          <strong style={{ fontSize: 16 }}>Traffic Statistics</strong>
-        </div>
-        <Row gutter={12}>
-          <Col span={4}>
-            <Card hoverable size="small" style={{ textAlign: 'center' }}>
-              {mode === 'offline' ? (
-                <Statistic
-                  title="PCAP File"
-                  value={selectedPcap || 'N/A'}
-                  prefix={<FileTextOutlined style={{ color: colors.purple }} />}
-                  valueStyle={{ fontSize: 13, fontWeight: 'bold', color: colors.purple, overflow: 'hidden', textOverflow: 'ellipsis' }}
-                />
-              ) : (
-                <Statistic
-                  title="Interface"
-                  value={selectedInterface || 'N/A'}
-                  prefix={<FileTextOutlined style={{ color: colors.purple }} />}
-                  valueStyle={{ fontSize: 13, fontWeight: 'bold', color: colors.purple }}
-                />
-              )}
-            </Card>
-          </Col>
-          <Col span={3}>
-            <Card hoverable size="small" style={{ textAlign: 'center' }}>
-              <Statistic
-                title="Total Packets"
-                value={statistics.totalPackets}
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.primary }}
-              />
-            </Card>
-          </Col>
-          <Col span={3}>
-            <Card hoverable size="small" style={{ textAlign: 'center' }}>
-              <Statistic
-                title="Total Data"
-                value={this.formatBytes(statistics.totalBytes)}
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.success }}
-              />
-            </Card>
-          </Col>
-          <Col span={3}>
-            <Card hoverable size="small" style={{ textAlign: 'center' }}>
-              <Statistic
-                title="Avg Packet Size"
-                value={this.formatBytes(statistics.avgPacketSize)}
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.purple }}
-              />
-            </Card>
-          </Col>
-          <Col span={3}>
-            <Card hoverable size="small" style={{ textAlign: 'center' }}>
-              <Statistic
-                title="Duration"
-                value={this.formatDuration(statistics.duration)}
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.orange }}
-              />
-            </Card>
-          </Col>
-          <Col span={4}>
-            <Card hoverable size="small" style={{ textAlign: 'center' }}>
-              <Statistic
-                title="Throughput"
-                value={this.formatBitsPerSecond(statistics.bitsPerSecond)}
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.magenta }}
-              />
-            </Card>
-          </Col>
-          <Col span={4}>
-            <Card hoverable size="small" style={{ textAlign: 'center' }}>
-              <Statistic
-                title="Packet Rate"
-                value={this.formatPacketsPerSecond(statistics.packetsPerSecond)}
-                suffix="pps"
-                valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.cyan }}
-              />
-            </Card>
-          </Col>
-        </Row>
-      </Card>
-    );
-  };
-
-  renderTrafficChart = () => {
-    const { selectedProtocols, metricType, isRunning, trafficData } = this.state;
-    const chartData = this.getLineChartData();
-    
-    if (!chartData || chartData.length === 0) {
-      if (isRunning && (!trafficData || trafficData.length === 0)) {
-        // Show empty chart area with loading overlay when running
-        return (
-          <div style={{ position: 'relative', minHeight: '300px' }}>
-            <Spin spinning={true} tip="Loading traffic data...">
-              <div style={{ minHeight: '300px' }}></div>
-            </Spin>
-          </div>
-        );
-      }
-      return null;
-    }
-    
-    // Get the unit for Y-axis label
-    const unit = chartData.length > 0 && chartData[0].unit ? chartData[0].unit : '';
-    const yAxisLabel = metricType === 'dataVolume' 
-      ? `Data Volume (${unit})` 
-      : 'Packet Count';
-    
-    // Determine if we should show milliseconds based on traffic duration
-    let showMilliseconds = false;
-    if (chartData.length > 1) {
-      const duration = chartData[chartData.length - 1].time - chartData[0].time;
-      // Show milliseconds if traffic duration is less than 2 seconds
-      showMilliseconds = duration < 2000;
-    }
-    
-    const config = {
-      data: chartData,
-      xField: 'time',
-      yField: 'value',
-      seriesField: 'protocol',
-      smooth: true,
-      padding: 'auto',
-      appendPadding: [10, 80, 10, 10], // [top, right, bottom, left] - extra padding on right for last tick label
-      connectNulls: true, // Connect across null values instead of showing gaps
-      point: {
-        size: 0, // Hide points for cleaner look
-      },
-      animation: {
-        appear: {
-          animation: 'path-in',
-          duration: 1000,
-        },
-      },
-      legend: {
-        position: 'top',
-      },
-      xAxis: {
-        title: {
-          text: 'Time',
-        },
-        label: {
-          formatter: (v) => {
-            // v should be the timestamp in milliseconds
-            // Treat it as a number and convert to Date
-            const timestamp = Number(v);
-            if (isNaN(timestamp)) {
-              console.error('[DPI Formatter] NaN timestamp:', v);
-              return String(v);
-            }
-            
-            const date = new Date(timestamp);
-            if (isNaN(date.getTime())) {
-              console.error('[DPI Formatter] Invalid date from:', timestamp);
-              return String(timestamp);
-            }
-            
-            // Manual formatting for full control
-            const hours = String(date.getHours()).padStart(2, '0');
-            const minutes = String(date.getMinutes()).padStart(2, '0');
-            const seconds = String(date.getSeconds()).padStart(2, '0');
-            
-            // Show milliseconds only for very short captures (< 2 seconds)
-            if (showMilliseconds) {
-              const ms = String(date.getMilliseconds()).padStart(3, '0');
-              return `${hours}:${minutes}:${seconds}.${ms}`;
-            }
-            return `${hours}:${minutes}:${seconds}`;
-          },
-          autoRotate: true,
-          style: {
-            textAlign: 'center',
-          },
-        },
-        nice: true,
-        tickCount: 10,
-      },
-      yAxis: {
-        title: {
-          text: yAxisLabel,
-        },
-        label: {
-          formatter: (v) => {
-            // Format Y-axis values with proper decimals
-            return typeof v === 'number' ? v.toFixed(2) : v;
-          },
-        },
-      },
-      tooltip: {
-        customContent: (title, items) => {
-          if (!items || items.length === 0) return '';
-          
-          // Format the timestamp (title is the x-axis value - timestamp in ms)
-          const timestamp = Number(title);
-          const date = new Date(timestamp);
-          const dateStr = date.toLocaleDateString('en-US', { 
-            year: 'numeric', 
-            month: 'short', 
-            day: 'numeric' 
-          });
-          const timeStr = date.toLocaleTimeString('en-US', { 
-            hour12: false,
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            fractionalSecondDigits: 3
-          });
-          
-          // Build tooltip HTML
-          let html = `<div style="padding: 8px;">`;
-          html += `<div style="margin-bottom: 8px; font-weight: bold;">${dateStr} ${timeStr}</div>`;
-          
-          items.forEach(item => {
-            const color = item.color || colors.primary;
-            const name = item.name || 'Unknown';
-            const value = item.value || 0;
-            
-            html += `<div style="margin-bottom: 4px;">`;
-            html += `<span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${color}; margin-right: 8px;"></span>`;
-            html += `<span style="font-weight: 500;">${name}:</span> `;
-            html += `<span>${metricType === 'dataVolume' ? this.formatBytes(item.data.rawValue || value) : (item.data.rawValue || value).toLocaleString()}</span>`;
-            html += `</div>`;
-          });
-          
-          html += `</div>`;
-          return html;
-        },
-      },
-    };
-    
-    return (
-      <div>
-        <div style={{ marginBottom: 16 }}>
-          <strong>Selected Protocols:</strong>{' '}
-          {selectedProtocols.map(proto => (
-            <Tag 
-              key={proto} 
-              closable 
-              onClose={() => this.toggleProtocolSelection(proto)}
-              color="blue"
-            >
-              {proto}
-            </Tag>
-          ))}
-        </div>
-        <Line {...config} />
-      </div>
-    );
-  };
-
   render() {
     const { 
       mode, 
@@ -2575,25 +804,25 @@ class DPIPage extends Component {
       trafficData,
       metricType,
       uploadedPcapName,
+      statistics,
     } = this.state;
+    const hasData = hierarchyData.length > 0 || trafficData.length > 0 || !!statistics;
 
     return (
-      <LayoutPage 
+      <PageLayout 
         pageTitle="Deep Packet Inspection" 
         pageSubTitle="Analyze network traffic with protocol hierarchy, statistics, and flow patterns using mmt-probe"
       >
           
           <SectionTitle>Configuration</SectionTitle>
-          
-          <Card style={{ marginBottom: 16 }}>
-            {/* Mode selection on first line */}
-            <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-              <Col flex="none">
-                <strong style={{ marginRight: 8 }}>Mode:</strong>
-              </Col>
-              <Col flex="none">
-                <Select
+
+          <Panel>
+            <Flex gap={16} wrap="wrap" align="center">
+              <Field label="Mode">
+                <ModeSwitch
                   value={mode}
+                  canOnline={this.props.canPerformOnlineActions}
+                  disabled={isRunning}
                   onChange={(value) => {
                     // Prevent switching to online if user doesn't have permission
                     if (value === 'online' && !this.props.canPerformOnlineActions) {
@@ -2611,131 +840,44 @@ class DPIPage extends Component {
                       lastUpdate: null,
                     });
                   }}
-                  style={{ width: 200 }}
-                  disabled={isRunning}
-                >
-                  <Option value="offline">Offline (PCAP)</Option>
-                  <Option value="online" disabled={!this.props.canPerformOnlineActions}>
-                    <Tooltip title={!this.props.canPerformOnlineActions ? "Admin access required" : ""}>
-                      Online (Interface) {!this.props.canPerformOnlineActions && <LockOutlined />}
-                    </Tooltip>
-                  </Option>
-                </Select>
-              </Col>
-            </Row>
-            
-            {/* Divider */}
-            <Divider style={{ margin: '16px 0' }} />
-            
-            {/* Rest of controls on second line */}
-            <Row gutter={4} align="middle" justify="space-between">
-              <Col flex="none">
-                <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>{mode === 'offline' ? 'PCAP File:' : 'Interface:'}</strong>
-              </Col>
-              <Col flex="none">
+                />
+              </Field>
+              <Field label={mode === 'offline' ? 'PCAP file' : 'Interface'} required>
                 {mode === 'offline' ? (
-                  uploadedPcapName ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Tag color="green" style={{ margin: 0, padding: '4px 12px', fontSize: '14px' }}>
-                        {uploadedPcapName}
-                      </Tag>
-                      <Button 
-                        size="small" 
-                        disabled={isRunning}
-                        onClick={() => {
-                          this.setState({
-                            uploadedPcapName: null,
-                            selectedPcap: null,
-                            hierarchyData: [],
-                            trafficData: [],
-                            statistics: null,
-                            conversations: [],
-                            packetSizes: [],
-                            sessionId: null,
-                            lastUpdate: null,
-                          });
-                        }}
-                      >
-                        Clear Upload
-                      </Button>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Select
-                        value={selectedPcap || undefined}
-                        onChange={(value) => this.setState({ 
-                          selectedPcap: value || null,
-                          uploadedPcapName: null,
-                          loadedFromFeatureExtraction: false,
-                          hierarchyData: value ? this.state.hierarchyData : [],
-                          trafficData: value ? this.state.trafficData : [],
-                          statistics: value ? this.state.statistics : null,
-                          conversations: value ? this.state.conversations : [],
-                          packetSizes: value ? this.state.packetSizes : [],
-                        })}
-                        style={{ width: 250 }}
-                        disabled={isRunning}
-                        placeholder="Select a PCAP file..."
-                        allowClear
-                      >
-                        {(() => {
-                          const entries = Array.isArray(pcapFiles) ? pcapFiles : [];
-                          const byName = new Map();
-                          for (const item of entries) {
-                            const f = typeof item === 'string' ? { name: item, type: 'sample', path: 'samples' } : item;
-                            const key = f.name;
-                            const existing = byName.get(key);
-                            if (!existing || (existing.type !== 'user' && f.type === 'user')) {
-                              byName.set(key, f);
-                            }
-                          }
-                          const users = [];
-                          const samples = [];
-                          for (const f of byName.values()) {
-                            if (f.type === 'user') users.push(f);
-                            else samples.push(f);
-                          }
-                          users.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-                          samples.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-                          const renderOption = (f) => (
-                            <Option key={f.name} value={f.name}>
-                              {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: colors.primary }} />}
-                              {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: colors.success }} />}
-                              {f.name}
-                            </Option>
-                          );
-                          return [
-                            ...users.map(renderOption),
-                            ...samples.map(renderOption),
-                          ];
-                        })()}
-                      </Select>
-                      {this.props.isSignedIn && (
-                        <Tooltip title={`Upload your own PCAP file (max ${MAX_PCAP_SIZE_MB} MB)`} placement="top">
-                          <Upload
-                            beforeUpload={this.beforeUploadPcap}
-                            action={`${SERVER_URL}/api/pcaps`}
-                            onChange={this.handleUploadChange}
-                            customRequest={this.processUploadPcap}
-                            maxCount={1}
-                            disabled={isRunning}
-                            showUploadList={false}
-                          >
-                            <Button icon={<UploadOutlined />} disabled={isRunning}>
-                              Upload PCAP
-                            </Button>
-                          </Upload>
-                        </Tooltip>
-                      )}
-                      {!this.props.isSignedIn && (
-                        <Tooltip title="Sign in required">
-                          <Button icon={<LockOutlined />} disabled>
-                            Upload PCAP
-                          </Button>
-                        </Tooltip>
-                      )}
-                    </div>
-                  )
+                  <PcapPicker
+                    pcaps={pcapFiles}
+                    value={selectedPcap}
+                    uploaded={!!uploadedPcapName}
+                    canUpload={this.props.isSignedIn}
+                    disabled={isRunning}
+                    purpose="DPI analysis"
+                    selectStyle={{ width: 250 }}
+                    onChange={(value) => this.setState({
+                      selectedPcap: value,
+                      uploadedPcapName: null,
+                      loadedFromFeatureExtraction: false,
+                      hierarchyData: value ? this.state.hierarchyData : [],
+                      trafficData: value ? this.state.trafficData : [],
+                      statistics: value ? this.state.statistics : null,
+                      conversations: value ? this.state.conversations : [],
+                      packetSizes: value ? this.state.packetSizes : [],
+                    })}
+                    onClear={() => this.setState({
+                      uploadedPcapName: null,
+                      selectedPcap: null,
+                      hierarchyData: [],
+                      trafficData: [],
+                      statistics: null,
+                      conversations: [],
+                      packetSizes: [],
+                      sessionId: null,
+                      lastUpdate: null,
+                    })}
+                    onUploaded={(name) => {
+                      this.setState({ uploadedPcapName: name, selectedPcap: name });
+                      this.loadPcapFiles();
+                    }}
+                  />
                 ) : (
                   <Select
                     value={selectedInterface}
@@ -2758,92 +900,75 @@ class DPIPage extends Component {
                     ))}
                   </Select>
                 )}
-              </Col>
-              
-              <Col flex="none" style={{ marginLeft: 12 }}>
-                <Space size="small">
-                  <Button 
-                    type="primary"
-                    icon={<ApartmentOutlined />}
-                    onClick={this.startAnalysis}
-                    loading={loading}
-                    disabled={isRunning || (mode === 'offline' ? !selectedPcap : !selectedInterface)}
-                  >
-                    View DPI
+              </Field>
+              <Space size="small" wrap>
+                <Button
+                  type="primary"
+                  icon={<ApartmentOutlined />}
+                  onClick={this.startAnalysis}
+                  loading={loading}
+                  disabled={isRunning || (mode === 'offline' ? !selectedPcap : !selectedInterface)}
+                >
+                  View DPI
+                </Button>
+                {isRunning && mode === 'online' && (
+                  <Button danger icon={<StopOutlined />} onClick={this.stopAnalysis} disabled={!isRunning}>
+                    Stop
                   </Button>
-                  {isRunning && mode === 'online' && (
-                    <Button
-                      danger
-                      icon={<StopOutlined />}
-                      onClick={this.stopAnalysis}
-                      disabled={!isRunning}
-                    >
-                      Stop
-                    </Button>
-                  )}
-                  <Button
-                    type={mode === 'offline' && selectedPcap ? 'primary' : 'default'}
-                    icon={<ApiOutlined />}
-                    onClick={this.handleViewNetwork}
-                    disabled={mode === 'online' || !selectedPcap || isRunning}
-                    title={mode === 'online' ? 'Network analysis is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
-                  >
-                    View Network
-                  </Button>
-                  <Button
-                    type={mode === 'offline' && selectedPcap ? 'primary' : 'default'}
-                    icon={<FolderOpenOutlined />}
-                    onClick={this.handleExtractFeatures}
-                    disabled={mode === 'online' || !selectedPcap || isRunning}
-                    title={mode === 'online' ? 'Feature extraction is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
-                  >
-                    Extract Features
-                  </Button>
-                </Space>
-              </Col>
-              
+                )}
+                <Button
+                  icon={<ApiOutlined />}
+                  onClick={this.handleViewNetwork}
+                  disabled={mode === 'online' || !selectedPcap || isRunning}
+                  title={mode === 'online' ? 'Network analysis is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
+                >
+                  View Network
+                </Button>
+                <GatedButton need="signin"
+                  icon={<FolderOpenOutlined />}
+                  onClick={this.handleExtractFeatures}
+                  disabled={mode === 'online' || !selectedPcap || isRunning}
+                  tooltip={mode === 'online' ? 'Feature extraction is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
+                >
+                  Extract Features
+                </GatedButton>
+              </Space>
               {lastUpdate && mode === 'online' && (
-                <>
-                  <Col flex="none" style={{ marginLeft: 12 }}>
-                    <strong style={{ marginRight: 4 }}>Last Update:</strong>
-                  </Col>
-                  <Col flex="none">
-                    <span style={{ fontSize: '12px' }}>
-                      {new Date(lastUpdate).toLocaleTimeString()}
-                    </span>
-                  </Col>
-                </>
+                <Typography.Text type="secondary">
+                  Last update {new Date(lastUpdate).toLocaleTimeString()}
+                </Typography.Text>
               )}
-            </Row>
-          </Card>
-          
-          
-          {(selectedPcap || selectedInterface || hierarchyData.length > 0 || trafficData.length > 0) && (
+            </Flex>
+          </Panel>
+
+          {(selectedPcap || selectedInterface || hasData) && (
             <>
               <SectionTitle>Traffic Analysis</SectionTitle>
-              
+
+              {!hasData && !isRunning && !loading ? (
+                <Panel>
+                  <EmptyState description="Click View DPI to analyse the selected traffic" />
+                </Panel>
+              ) : (
+              <>
               {this.renderStatisticsSummary()}
-              
-              <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <strong style={{ marginRight: 8 }}>Flow Direction:</strong>
+
+              <Flex justify="space-between" align="center" gap={16} wrap="wrap" style={{ marginBottom: 16 }}>
+                <Field label="Flow direction">
                   <Select
                     value={this.state.showDirectional ? 'directional' : 'combined'}
                     onChange={(value) => this.setState({ showDirectional: value === 'directional' })}
-                    style={{ width: 150 }}
-                    size="small"
+                    style={{ width: 160 }}
                   >
                     <Option value="combined">Combined</Option>
                     <Option value="directional">In/Out Flows</Option>
                   </Select>
-                </div>
-                <div>
-                  <strong style={{ marginRight: 8 }}>Metric:</strong>
+                </Field>
+                <Field label="Metric">
                   <Select
                     value={metricType}
                     onChange={(value) => this.setState({ metricType: value })}
                     style={{ width: 200 }}
-                    size="small"
                   >
                     <Option value="dataVolume">Data Volume</Option>
                     <Option value="packetCount">Packet Count</Option>
@@ -2851,110 +976,99 @@ class DPIPage extends Component {
                     <Option value="dataRate">Data Rate (Mbps)</Option>
                     <Option value="avgPacketSize">Avg Packet Size</Option>
                   </Select>
-                </div>
-              </div>
-              
-              <Card style={{ marginBottom: 16 }}>
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Protocol Timeline</h3>
-                  <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                    Time series showing data volume or packet count trends across protocols
-                  </span>
-                </div>
-                {this.renderStackedAreaChart()}
-              </Card>
-              
-              <Row gutter={16}>
-                <Col span={12}>
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Protocol Hierarchy</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Tree view of network protocols and their data volume distribution
-                      </span>
-                    </div>
-                    {this.renderProtocolHierarchy()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Port Distribution</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Distribution of network traffic across different port numbers
-                      </span>
-                    </div>
-                    {this.renderPortDistribution()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 24 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Packet Size Distribution</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Histogram showing the distribution of packet sizes in the captured traffic
-                      </span>
-                    </div>
-                    {this.renderPacketSizeHistogram()}
-                  </Card>
-                </Col>
-                
-                <Col span={12}>
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Protocol Distribution</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Pie chart showing the proportion of each protocol in total traffic
-                      </span>
-                    </div>
-                    {this.renderProtocolDistributionPie()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Top Conversations (IP Pairs)</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Most active network conversations ranked by data volume or packet count
-                      </span>
-                    </div>
-                    {this.renderTopConversations()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Top Talkers (Most Active IPs)</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        IP addresses generating the most network traffic
-                      </span>
-                    </div>
-                    {this.renderTopTalkers()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Application Protocols</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Distribution of application-layer protocols (HTTP, DNS, SSH, etc.)
-                      </span>
-                    </div>
-                    {this.renderApplicationProtocols()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Bidirectional Flows</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Analysis of two-way communication patterns between network endpoints
-                      </span>
-                    </div>
-                    {this.renderBidirectionalFlow()}
-                  </Card>
-                </Col>
-              </Row>
+                </Field>
+              </Flex>
+
+              <Tabs
+                destroyOnHidden
+                items={[
+                  {
+                    key: 'overview',
+                    label: 'Overview',
+                    children: (
+                      <>
+                <Panel title="Protocol Timeline" description="Time series showing data volume or packet count trends across protocols">
+                  {this.renderStackedAreaChart()}
+                </Panel>
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'protocols',
+                    label: 'Protocols',
+                    children: (
+                      <>
+                        <Row gutter={16}>
+                          <Col xs={24} lg={12}>
+                <Panel title="Protocol Hierarchy" description="Tree view of network protocols and their data volume distribution">
+                  {this.renderProtocolHierarchy()}
+                </Panel>
+                          </Col>
+                          <Col xs={24} lg={12}>
+                <Panel title="Protocol Distribution" description="Pie chart showing the proportion of each protocol in total traffic">
+                  {this.renderProtocolDistributionPie()}
+                </Panel>
+                          </Col>
+                        </Row>
+                <Panel title="Application Protocols" description="Distribution of application-layer protocols (HTTP, DNS, SSH, etc.)">
+                  {this.renderApplicationProtocols()}
+                </Panel>
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'conversations',
+                    label: 'Conversations',
+                    children: (
+                      <>
+                        <Row gutter={16}>
+                          <Col xs={24} lg={12}>
+                <Panel title="Top Conversations (IP Pairs)" description="Most active network conversations ranked by data volume or packet count">
+                  {this.renderTopConversations()}
+                </Panel>
+                          </Col>
+                          <Col xs={24} lg={12}>
+                <Panel title="Top Talkers (Most Active IPs)" description="IP addresses generating the most network traffic">
+                  {this.renderTopTalkers()}
+                </Panel>
+                          </Col>
+                        </Row>
+                <Panel title="Bidirectional Flows" description="Analysis of two-way communication patterns between network endpoints">
+                  {this.renderBidirectionalFlow()}
+                </Panel>
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'packets',
+                    label: 'Packets',
+                    children: (
+                      <Row gutter={16}>
+                        <Col xs={24} lg={12}>
+                <Panel title="Port Distribution" description="Distribution of network traffic across different port numbers">
+                  {this.renderPortDistribution()}
+                </Panel>
+                        </Col>
+                        <Col xs={24} lg={12}>
+                <Panel title="Packet Size Distribution" description="Histogram showing the distribution of packet sizes in the captured traffic">
+                  {this.renderPacketSizeHistogram()}
+                </Panel>
+                        </Col>
+                      </Row>
+                    ),
+                  },
+                ]}
+              />
+              </>
+              )}
             </>
           )}
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }
+
+Object.assign(DPIPage.prototype, protocolsSections, conversationsSections, trafficSections);
 
 // Wrap with role check
 const DPIPageWithRole = (props) => {

@@ -1,0 +1,154 @@
+import React, { useEffect, useState } from "react";
+import { Drawer, Layout, Menu, Tooltip } from "antd";
+import { Link, useLocation } from "react-router-dom";
+import {
+  DeploymentUnitOutlined, BlockOutlined, LineChartOutlined, SolutionOutlined, BugOutlined,
+  ExperimentOutlined, InfoCircleOutlined, ApartmentOutlined, CloudServerOutlined,
+} from "@ant-design/icons";
+import { useUserRole } from "../hooks/useUserRole";
+import { layout } from "../theme";
+import { LockMark, ACCESS_MESSAGE } from "./ui/Access";
+import "./AppSidebar.css";
+
+const { Sider } = Layout;
+
+/**
+ * Navigation. `admin` pages are disabled, with a lock, for non-admins (App.js wraps them in
+ * AdminRoute and the API refuses their actions). Groups open for any path in `paths`.
+ */
+const NAV = [
+  {
+    key: "traffic", label: "Traffic Analysis", icon: <ApartmentOutlined />, paths: ["/dpi", "/network", "/features"],
+    children: [
+      { key: "/dpi", label: "Deep Packet Inspection" },
+      { key: "/network", label: "Network Analysis" },
+      { key: "/features", label: "Feature Extraction" },
+    ],
+  },
+  { key: "/build", label: "Build", icon: <DeploymentUnitOutlined />, admin: true },
+  {
+    key: "models", label: "Models", icon: <BlockOutlined />, paths: ["/models"],
+    children: [
+      { key: "/models", label: "All Models", paths: ["/models/datasets"] },
+      { key: "/models/compare", label: "Models Comparison" },
+      { key: "/models/retrain", label: "Models Retraining", admin: true },
+    ],
+  },
+  {
+    key: "detect", label: "Detect", icon: <LineChartOutlined />, paths: ["/predict", "/rules"],
+    children: [
+      { key: "/rules", label: "Rule-based Detection" },
+      { key: "/predict", label: "Anomaly Prediction" },
+    ],
+  },
+  { key: "/edges", label: "Edge Monitoring", icon: <CloudServerOutlined />, admin: true },
+  { key: "/attacks", label: "Attacks", icon: <BugOutlined />, admin: true },
+  {
+    key: "xai", label: "XAI", icon: <SolutionOutlined />, paths: ["/xai"],
+    children: [
+      { key: "/xai/shap", label: "SHAP" },
+      { key: "/xai/lime", label: "LIME" },
+    ],
+  },
+  {
+    key: "metrics", label: "Metrics", icon: <ExperimentOutlined />, paths: ["/metrics"],
+    children: [
+      { key: "/metrics/accountability", label: "Accountability Metrics" },
+      { key: "/metrics/resilience", label: "Resilience Metrics" },
+    ],
+  },
+  { key: "/about", label: "About", icon: <InfoCircleOutlined /> },
+];
+
+const matches = (pathname, path) => pathname === path || pathname.startsWith(`${path}/`);
+
+/** The menu entry for a path: the longest matching link (so /models/compare beats /models). */
+function selectedKey(pathname) {
+  let best = null;
+  for (const item of NAV.flatMap((i) => i.children || [i])) {
+    for (const p of [item.key, ...(item.paths || [])]) {
+      if (matches(pathname, p) && (!best || p.length > best.len)) best = { key: item.key, len: p.length };
+    }
+  }
+  return best ? best.key : null;
+}
+
+/** Fixed sidebar, or (`drawer`) a left drawer below the header on narrow screens. */
+function AppSidebar({ drawer = false, open = false, onClose }) {
+  const { isAdmin, isLoaded } = useUserRole();
+  const nonAdmin = isLoaded && !isAdmin;
+  const { pathname } = useLocation();
+
+  const toItem = (n) => {
+    const blocked = n.admin && nonAdmin;
+    const label = (
+      <span>
+        {n.label}
+        {blocked && <LockMark />}
+      </span>
+    );
+    return {
+      key: n.key,
+      icon: n.icon,
+      disabled: blocked,
+      label: blocked
+        ? <Tooltip title={ACCESS_MESSAGE.admin} placement="right">{label}</Tooltip>
+        : <Link to={n.key}>{label}</Link>,
+    };
+  };
+
+  const items = NAV.map((n) => (n.children
+    ? { key: n.key, icon: n.icon, label: n.label, children: n.children.map(toItem) }
+    : toItem(n)));
+
+  const openGroup = NAV.find((n) => n.children && n.paths.some((p) => matches(pathname, p)));
+  const selected = selectedKey(pathname);
+
+  // Groups the user opened stay open; the current page's group opens on every navigation
+  const [openKeys, setOpenKeys] = useState(openGroup ? [openGroup.key] : []);
+  useEffect(() => {
+    if (openGroup) setOpenKeys((keys) => (keys.includes(openGroup.key) ? keys : [...keys, openGroup.key]));
+  }, [openGroup]);
+
+  const menu = (
+    <nav aria-label="Main navigation" style={{ minHeight: "100%", display: "flex" }}>
+      <Menu
+        mode="inline"
+        items={items}
+        selectedKeys={selected ? [selected] : []}
+        openKeys={openKeys}
+        onOpenChange={setOpenKeys}
+        style={{ borderInlineEnd: 0, paddingBlock: 8, flex: 1 }}
+      />
+    </nav>
+  );
+
+  if (drawer) {
+    return (
+      <Drawer
+        placement="left"
+        open={open}
+        onClose={onClose}
+        width={layout.siderWidth}
+        closable={false}
+        rootClassName="maip-sider"
+        rootStyle={{ top: layout.headerHeight }}
+        styles={{ body: { padding: 0 } }}
+      >
+        {menu}
+      </Drawer>
+    );
+  }
+
+  return (
+    <Sider
+      width={layout.siderWidth}
+      className="maip-sider"
+      style={{ position: "fixed", top: layout.headerHeight, left: 0, bottom: 0, overflow: "auto" }}
+    >
+      {menu}
+    </Sider>
+  );
+}
+
+export default AppSidebar;
