@@ -1,12 +1,11 @@
 import React, { Component } from 'react';
 import PageLayout from '../components/PageLayout';
 import { message, Menu } from 'antd';
-import { LockOutlined } from "@ant-design/icons";
+import { LockMark, lockedLabel } from '../components/ui';
 import { connect } from "react-redux";
 import { useUserRole } from '../hooks/useUserRole';
 
 
-import { colors } from '../theme';
 import notify from '../utils/notify';
 import { SERVER_URL } from "../constants";
 import { requestBuildConfigModel, requestAllReports, requestAllModels, requestPredict, requestPredictStatus, requestRunLime } from "../actions";
@@ -400,10 +399,10 @@ class PredictPage extends Component {
                             <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                               <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
                                 Ask Assistant
-                                {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: colors.error }} />}
+                                {assistantDisabled && <LockMark />}
                               </Menu.Item>
-                              <Menu.Item key="explain-shap">Explain (XAI SHAP)</Menu.Item>
-                              <Menu.Item key="explain-lime">Explain (XAI LIME)</Menu.Item>
+                              <Menu.Item key="explain-shap" disabled={!userRole?.isSignedIn}>{lockedLabel('Explain (XAI SHAP)', !userRole?.isSignedIn)}</Menu.Item>
+                              <Menu.Item key="explain-lime" disabled={!userRole?.isSignedIn}>{lockedLabel('Explain (XAI LIME)', !userRole?.isSignedIn)}</Menu.Item>
                             </Menu>
                           );
                         }
@@ -546,10 +545,10 @@ class PredictPage extends Component {
                     <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                       <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
                         Ask Assistant
-                        {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: colors.error }} />}
+                        {assistantDisabled && <LockMark />}
                       </Menu.Item>
-                      <Menu.Item key="explain-shap">Explain (XAI SHAP)</Menu.Item>
-                      <Menu.Item key="explain-lime">Explain (XAI LIME)</Menu.Item>
+                      <Menu.Item key="explain-shap" disabled={!userRole?.isSignedIn}>{lockedLabel('Explain (XAI SHAP)', !userRole?.isSignedIn)}</Menu.Item>
+                      <Menu.Item key="explain-lime" disabled={!userRole?.isSignedIn}>{lockedLabel('Explain (XAI LIME)', !userRole?.isSignedIn)}</Menu.Item>
                     </Menu>
                   );
                 }
@@ -603,7 +602,7 @@ class PredictPage extends Component {
               <Menu onClick={({ key }) => onAction && onAction(key, record)}>
                 <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
                   Ask Assistant
-                  {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: colors.error }} />}
+                  {assistantDisabled && <LockMark />}
                 </Menu.Item>
                 <Menu.Item key="explain-shap" disabled>Explain (XAI SHAP)</Menu.Item>
                 <Menu.Item key="explain-lime" disabled>Explain (XAI LIME)</Menu.Item>

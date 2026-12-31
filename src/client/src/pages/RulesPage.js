@@ -3,10 +3,10 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import PageLayout from '../components/PageLayout';
 import { Select, Button, Table, Tooltip, Spin, message, Dropdown, Menu, Modal, Flex, Tag, Space, Typography, Input, Drawer, Popconfirm } from 'antd';
-import { DeleteOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, StopOutlined, FileTextOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
 import { Line } from '../components/charts';
-import { Field, ModeSwitch, Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
+import { Field, GatedButton, LockMark, ModeSwitch, Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
 import { colors } from '../theme';
 import notify from '../utils/notify';
 import { SERVER_URL } from '../constants';
@@ -246,11 +246,11 @@ class RulesPage extends Component {
         width={720}
         open={!!this.state.rulesDrawerOpen}
         onClose={() => this.setState({ rulesDrawerOpen: false })}
-        extra={canEdit ? (
-          <Button icon={<PlusOutlined />} disabled={disabled}
+        extra={this.state.ruleEditingEnabled ? (
+          <GatedButton need="admin" icon={<PlusOutlined />} disabled={disabled}
             onClick={() => this.setState({ addRuleModal: { visible: true, filename: '', xml: '', submitting: false } })}>
             Add rule
-          </Button>
+          </GatedButton>
         ) : null}
       >
         <Typography.Paragraph type="secondary">
@@ -260,8 +260,10 @@ class RulesPage extends Component {
         </Typography.Paragraph>
           <>
             <Space style={{ marginBottom: 12 }} wrap>
-              <Tooltip title="Run only these rule IDs. Accepts ranges and lists, e.g. 110-117, 56, 90-93. Leave empty to run all rules.">
-                <Typography.Text strong>Use only rules</Typography.Text>
+              <Tooltip title={this.props.isSignedIn
+                ? "Run only these rule IDs. Accepts ranges and lists, e.g. 110-117, 56, 90-93. Leave empty to run all rules."
+                : "Sign in required: anonymous visitors run all rules"}>
+                <Typography.Text strong>Use only rules{!this.props.isSignedIn && <LockMark />}</Typography.Text>
               </Tooltip>
               <Input
                 placeholder="e.g. 110-117, 56  (empty = all rules)"
@@ -273,11 +275,11 @@ class RulesPage extends Component {
                   else this.setState({ useRulesInput: v });
                 }}
                 onPressEnter={this.applyUseRules}
-                disabled={disabled}
+                disabled={disabled || !this.props.isSignedIn}
                 style={{ width: 320 }}
                 allowClear
               />
-              <Button type="primary" onClick={this.applyUseRules} disabled={disabled}>Apply</Button>
+              <GatedButton need="signin" type="primary" onClick={this.applyUseRules} disabled={disabled}>Apply</GatedButton>
               <Button onClick={this.resetUseRules} disabled={disabled || usingAll}>Show all</Button>
             </Space>
             <Table
@@ -612,7 +614,7 @@ class RulesPage extends Component {
           <Menu onClick={({ key }) => key === 'explain-gpt' && this.onAssistantExplain(row)}>
             <Menu.Item key="explain-gpt" disabled={assistantDisabled}>
               Ask Assistant
-              {assistantDisabled && <LockOutlined style={{ marginLeft: 8, fontSize: '11px', color: colors.error }} />}
+              {assistantDisabled && <LockMark />}
             </Menu.Item>
           </Menu>
         );
@@ -660,14 +662,14 @@ class RulesPage extends Component {
     const { iface, onlineRunning } = this.state;
     return (
       <Space>
-        <Button 
-          type="primary" 
+        <GatedButton need="admin"
+          type="primary"
           icon={<PlayCircleOutlined />}
-          onClick={this.handleStartOnline} 
+          onClick={this.handleStartOnline}
           disabled={onlineRunning || !iface}
         >
           Start
-        </Button>
+        </GatedButton>
         <Button
           icon={<StopOutlined />}
           onClick={this.handleStopOnline}

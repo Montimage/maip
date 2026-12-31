@@ -4,7 +4,7 @@ import { Button, Select, Row, Col, Flex, Space, Tabs, Typography, message } from
 import { StopOutlined, FolderOpenOutlined, ApartmentOutlined, ApiOutlined } from '@ant-design/icons';
 import { SERVER_URL } from '../constants';
 import { useUserRole } from '../hooks/useUserRole';
-import { EmptyState, Field, ModeSwitch, Panel, SectionTitle } from '../components/ui';
+import { EmptyState, Field, GatedButton, ModeSwitch, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
 import { goTo } from "../utils/navigation";
 import PcapPicker from "../components/PcapPicker";
@@ -922,14 +922,14 @@ class DPIPage extends Component {
                 >
                   View Network
                 </Button>
-                <Button
+                <GatedButton need="signin"
                   icon={<FolderOpenOutlined />}
                   onClick={this.handleExtractFeatures}
                   disabled={mode === 'online' || !selectedPcap || isRunning}
-                  title={mode === 'online' ? 'Feature extraction is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
+                  tooltip={mode === 'online' ? 'Feature extraction is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
                 >
                   Extract Features
-                </Button>
+                </GatedButton>
               </Space>
               {lastUpdate && mode === 'online' && (
                 <Typography.Text type="secondary">

@@ -3,17 +3,18 @@ import { Drawer, Layout, Menu, Tooltip } from "antd";
 import { Link, useLocation } from "react-router-dom";
 import {
   DeploymentUnitOutlined, BlockOutlined, LineChartOutlined, SolutionOutlined, BugOutlined,
-  ExperimentOutlined, InfoCircleOutlined, ApartmentOutlined, LockOutlined, CloudServerOutlined,
+  ExperimentOutlined, InfoCircleOutlined, ApartmentOutlined, CloudServerOutlined,
 } from "@ant-design/icons";
 import { useUserRole } from "../hooks/useUserRole";
-import { colors, layout } from "../theme";
+import { layout } from "../theme";
+import { LockMark, ACCESS_MESSAGE } from "./ui/Access";
 import "./AppSidebar.css";
 
 const { Sider } = Layout;
 
 /**
- * Navigation. `adminOnly` pages show a lock for non-admins (the page itself or the API
- * enforces it); `admin` pages are disabled for them. Groups open for any path in `paths`.
+ * Navigation. `admin` pages are disabled, with a lock, for non-admins (App.js wraps them in
+ * AdminRoute and the API refuses their actions). Groups open for any path in `paths`.
  */
 const NAV = [
   {
@@ -24,13 +25,13 @@ const NAV = [
       { key: "/features", label: "Feature Extraction" },
     ],
   },
-  { key: "/build", label: "Build", icon: <DeploymentUnitOutlined />, adminOnly: true },
+  { key: "/build", label: "Build", icon: <DeploymentUnitOutlined />, admin: true },
   {
     key: "models", label: "Models", icon: <BlockOutlined />, paths: ["/models"],
     children: [
       { key: "/models", label: "All Models", paths: ["/models/datasets"] },
       { key: "/models/compare", label: "Models Comparison" },
-      { key: "/models/retrain", label: "Models Retraining", adminOnly: true },
+      { key: "/models/retrain", label: "Models Retraining", admin: true },
     ],
   },
   {
@@ -41,7 +42,7 @@ const NAV = [
     ],
   },
   { key: "/edges", label: "Edge Monitoring", icon: <CloudServerOutlined />, admin: true },
-  { key: "/attacks", label: "Attacks", icon: <BugOutlined /> },
+  { key: "/attacks", label: "Attacks", icon: <BugOutlined />, admin: true },
   {
     key: "xai", label: "XAI", icon: <SolutionOutlined />, paths: ["/xai"],
     children: [
@@ -72,8 +73,6 @@ function selectedKey(pathname) {
   return best ? best.key : null;
 }
 
-const Lock = () => <LockOutlined style={{ fontSize: 12, color: colors.error, marginLeft: 8 }} />;
-
 /** Fixed sidebar, or (`drawer`) a left drawer below the header on narrow screens. */
 function AppSidebar({ drawer = false, open = false, onClose }) {
   const { isAdmin, isLoaded } = useUserRole();
@@ -85,7 +84,7 @@ function AppSidebar({ drawer = false, open = false, onClose }) {
     const label = (
       <span>
         {n.label}
-        {(n.adminOnly || n.admin) && nonAdmin && <Lock />}
+        {blocked && <LockMark />}
       </span>
     );
     return {
@@ -93,7 +92,7 @@ function AppSidebar({ drawer = false, open = false, onClose }) {
       icon: n.icon,
       disabled: blocked,
       label: blocked
-        ? <Tooltip title="Admin access required" placement="right">{label}</Tooltip>
+        ? <Tooltip title={ACCESS_MESSAGE.admin} placement="right">{label}</Tooltip>
         : <Link to={n.key}>{label}</Link>,
     };
   };

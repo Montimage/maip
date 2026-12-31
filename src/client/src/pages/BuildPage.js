@@ -3,11 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import PageLayout from '../components/PageLayout';
 import { connect } from "react-redux";
 import { Row, Col, Tooltip, Upload, Button, Form, Select, Typography } from 'antd';
-import { UploadOutlined, RocketOutlined, LockOutlined } from "@ant-design/icons";
+import { UploadOutlined, RocketOutlined } from "@ant-design/icons";
 import { useUserRole } from '../hooks/useUserRole';
 import { Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
 import TrainingParams from '../components/TrainingParams';
-import { colors } from '../theme';
 import notify from '../utils/notify';
 import { requestMMTStatus, requestBuildModel, requestBuildStatus, requestAllReports } from "../actions";
 import { FORM_LAYOUT, SERVER_URL } from "../constants";
@@ -216,7 +215,7 @@ class BuildPage extends Component {
   };
 
   render() {
-    const { reports, isAdmin } = this.props;
+    const { reports } = this.props;
     const { isRunning } = this.state;
 
     const reportsOptions = reports ? reports.map(report => ({
@@ -224,42 +223,13 @@ class BuildPage extends Component {
       label: report,
     })) : [];
 
-    // Frozen overlay style for non-admin users
-    const frozenOverlayStyle = {
-      position: 'relative',
-      pointerEvents: isAdmin ? 'auto' : 'none',
-      opacity: isAdmin ? 1 : 0.5,
-    };
-
-    const overlayMessageStyle = {
-      position: 'fixed',
-      top: '50%',
-      left: 'calc(50% + 135px)',
-      transform: 'translate(-50%, -50%)',
-      zIndex: 1000,
-      background: 'var(--maip-bg-container)',
-      padding: '24px 32px',
-      borderRadius: '8px',
-      boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-      textAlign: 'center',
-      border: `2px solid ${colors.error}`,
-      maxWidth: '500px',
-    };
 
     const isReady = !!((this.state.attackDataset && this.state.normalDataset) || (this.state.attackPcapFile && this.state.normalPcapFile));
 
     return (
       <PageLayout pageTitle="Build Models" pageSubTitle="Build a new AI model for anomaly detection" pageHelp={BUILD_HELP}>
-        {/* Overlay message for non-admin users */}
-        {!isAdmin && (
-          <div style={overlayMessageStyle}>
-            <LockOutlined style={{ fontSize: '48px', color: colors.error, marginBottom: '16px' }} />
-            <Typography.Title level={4} style={{ marginTop: 0 }}>Administrator Access Required</Typography.Title>
-            <Typography.Text type="secondary">Only administrators can build and train AI models</Typography.Text>
-          </div>
-        )}
         
-        <div style={frozenOverlayStyle}>
+        <div>
         
         <SectionTitle>Configuration</SectionTitle>
         
@@ -335,17 +305,15 @@ class BuildPage extends Component {
             params={this.state.training_parameters}
             onParamChange={(key, v) => this.setState((s) => ({ training_parameters: { ...s.training_parameters, [key]: v } }))}
             actions={
-              <Tooltip title={!isAdmin ? "Administrator privileges required to build models" : ""}>
-                <Button
-                  type="primary"
-                  icon={!isAdmin ? <LockOutlined /> : <RocketOutlined />}
-                  loading={isRunning}
-                  disabled={isRunning || !isAdmin || !isReady}
-                  onClick={this.handleButtonBuild}
-                >
-                  Build Model {!isAdmin && '(Admin Only)'}
-                </Button>
-              </Tooltip>
+              <Button
+                type="primary"
+                icon={<RocketOutlined />}
+                loading={isRunning}
+                disabled={isRunning || !isReady}
+                onClick={this.handleButtonBuild}
+              >
+                Build Model
+              </Button>
             }
           />
         </Col>

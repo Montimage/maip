@@ -1,11 +1,11 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
 import PageLayout from '../components/PageLayout';
-import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Alert, Flex, Typography } from 'antd';
+import { Spin, Table, Col, Row, Slider, Form, InputNumber, Checkbox, Select, Tooltip, Alert, Flex, Typography } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Bar, Pie } from '../components/charts';
-import { SectionTitle, ModelSelect, Panel, EmptyState } from '../components/ui';
+import { AccessNotice, EmptyState, GatedButton, ModelSelect, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
 import { colors } from '../theme';
 import { useUserRole } from '../hooks/useUserRole';
@@ -110,9 +110,9 @@ class LimePage extends Component {
         this.setState({ predictions });
       }
       if (Number.isInteger(sampleIdFromQuery)) {
-        // apply provided sampleId and auto-run LIME
+        // Apply the sampleId; auto-run LIME only for signed-in users (running LIME needs a sign-in)
         this.setState({ sampleId: sampleIdFromQuery }, async () => {
-          await this.handleLimeClick();
+          if (this.props.userRole?.isSignedIn) await this.handleLimeClick();
         });
       }
     }
@@ -395,6 +395,7 @@ class LimePage extends Component {
 
     return (
       <PageLayout pageTitle="LIME Explanations" pageSubTitle={subTitle} pageHelp={LIME_HELP}>
+        <AccessNotice need="signin" action="run LIME explanations" />
         
         <SectionTitle>Configuration</SectionTitle>
         
@@ -480,24 +481,21 @@ class LimePage extends Component {
             </Row>
           </Form>
           <Flex gap={8} justify="flex-end" wrap="wrap">
-            <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : "Get AI explanation of LIME results"}>
-              <Button
-                htmlType="button"
-                onClick={() => this.handleAskAssistantLime()}
-                disabled={!this.state.modelId || this.state.limeValues.length === 0 ||
-                         !this.props.userRole?.isAdmin}
-                loading={this.state.assistantLoading}
-              >
-                Ask Assistant
-              </Button>
-            </Tooltip>
-            <Button type="primary"
+            <GatedButton need="admin" tooltip="Get AI explanation of LIME results"
+              htmlType="button"
+              onClick={() => this.handleAskAssistantLime()}
+              disabled={!this.state.modelId || this.state.limeValues.length === 0}
+              loading={this.state.assistantLoading}
+            >
+              Ask Assistant
+            </GatedButton>
+            <GatedButton need="signin" type="primary"
               onClick={this.handleLimeClick}
               disabled={isRunning || !this.state.modelId}
               loading={isRunning}
             >
               LIME Explain
-            </Button>
+            </GatedButton>
           </Flex>
         </Panel>
 
@@ -592,6 +590,8 @@ const mapDispatchToProps = (dispatch) => ({
 // HOC to inject userRole
 const LimePageWithUserRole = (props) => {
   const userRole = useUserRole();
+  // Wait for the sign-in state: the page decides on mount whether to run an explanation
+  if (!userRole.isLoaded) return <div style={{ textAlign: 'center', padding: 64 }}><Spin size="large" /></div>;
   return <LimePage {...props} userRole={userRole} />;
 };
 

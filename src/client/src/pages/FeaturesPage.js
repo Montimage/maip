@@ -10,7 +10,7 @@ import { requestExtractFeatures } from '../api';
 import { buildAttackTable } from '../utils/attacksTable';
 import FeatureCharts from '../components/FeatureCharts';
 import FeatureDescriptions from '../components/FeatureDescriptions';
-import { EmptyState, Field, Panel, SectionTitle, StatTiles } from '../components/ui';
+import { AccessNotice, EmptyState, Field, GatedButton, Panel, SectionTitle, StatTiles } from '../components/ui';
 import notify from '../utils/notify';
 import { goTo } from "../utils/navigation";
 import PcapPicker from "../components/PcapPicker";
@@ -296,6 +296,7 @@ class FeaturesPage extends Component {
 
     return (
       <PageLayout pageTitle="Feature Extraction" pageSubTitle="Upload a PCAP and extract features">
+        <AccessNotice need="signin" action="upload PCAPs and extract features" browse={false} />
         
         <SectionTitle>Configuration</SectionTitle>
         
@@ -353,15 +354,15 @@ class FeaturesPage extends Component {
                 </Space>
             </Field>
             <Space size="small" wrap>
-                <Button 
-                  type="primary" 
+                <GatedButton need="signin"
+                  type="primary"
                   icon={<FolderOpenOutlined />}
-                  onClick={this.handleExtractFeatures} 
+                  onClick={this.handleExtractFeatures}
                   disabled={!uploadedPcapName || featuresLoading}
                   loading={featuresLoading}
                 >
                   Extract Features
-                </Button>
+                </GatedButton>
                 <Button
                   icon={<ApartmentOutlined />}
                   onClick={this.handleViewDPI}
@@ -370,7 +371,7 @@ class FeaturesPage extends Component {
                 >
                   View DPI
                 </Button>
-                <Button
+                <GatedButton need="signin"
                   icon={<SendOutlined />}
                   disabled={!featuresReady || featuresLoading}
                   title={featuresLoading ? 'Please wait for feature extraction to complete' : ''}
@@ -387,7 +388,7 @@ class FeaturesPage extends Component {
                   }}
                 >
                   Predict Offline
-                </Button>
+                </GatedButton>
             </Space>
           </Flex>
         </Panel>

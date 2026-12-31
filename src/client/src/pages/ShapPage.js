@@ -1,11 +1,11 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
 import PageLayout from '../components/PageLayout';
-import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Alert, Flex } from 'antd';
+import { Spin, Table, Col, Row, Slider, Form, InputNumber, Checkbox, Select, Tooltip, Typography, Alert, Flex } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Bar } from '../components/charts';
-import { SectionTitle, ModelSelect, Panel, EmptyState } from '../components/ui';
+import { AccessNotice, EmptyState, GatedButton, ModelSelect, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
 import { useUserRole } from '../hooks/useUserRole';
 import {
@@ -112,8 +112,8 @@ class ShapPage extends Component {
     const { sampleId: sampleIdParam, predictionId: predictionIdParam } = getFlowParams();
     if (isModelIdPresent()) {
       this.setState({ modelId, label: getLabelsListXAI(modelId)[1] });
-      if (predictionIdParam && sampleIdParam !== null) {
-        // Flow-based: auto-run SHAP for this instance
+      if (predictionIdParam && sampleIdParam !== null && this.props.userRole?.isSignedIn) {
+        // Flow-based: auto-run SHAP for this instance (running SHAP needs a sign-in)
         await this.handleShapFlow(modelId, predictionIdParam, sampleIdParam);
       }
     }
@@ -153,7 +153,7 @@ class ShapPage extends Component {
     // In flow-based mode, if user changes 'Features to display', re-run SHAP for the new count
     const { predictionId: predictionIdParam, sampleId: sampleIdParam } = getFlowParams();
     if (
-      predictionIdParam && sampleIdParam !== null &&
+      predictionIdParam && sampleIdParam !== null && this.props.userRole?.isSignedIn &&
       prevState.maxDisplay !== maxDisplay &&
       !this.state.isRunning && modelId
     ) {
@@ -308,6 +308,7 @@ class ShapPage extends Component {
 
     return (
       <PageLayout pageTitle="SHAP Explanations" pageSubTitle={subTitle} pageHelp={SHAP_HELP}>
+        <AccessNotice need="signin" action="run SHAP explanations" />
         
         <SectionTitle>Configuration</SectionTitle>
         
@@ -415,24 +416,21 @@ class ShapPage extends Component {
             message="SHAP with many background or explained samples can take hours: start with 10-30."
           />
           <Flex gap={8} justify="flex-end" wrap="wrap">
-            <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : "Get AI explanation of SHAP results"}>
-              <Button
-                htmlType="button"
-                onClick={() => this.handleAskAssistantShap()}
-                disabled={!this.state.modelId || this.state.shapValues.length === 0 ||
-                         !this.props.userRole?.isAdmin}
-                loading={this.state.assistantLoading}
-              >
-                Ask Assistant
-              </Button>
-            </Tooltip>
-            <Button type="primary"
+            <GatedButton need="admin" tooltip="Get AI explanation of SHAP results"
+              htmlType="button"
+              onClick={() => this.handleAskAssistantShap()}
+              disabled={!this.state.modelId || this.state.shapValues.length === 0}
+              loading={this.state.assistantLoading}
+            >
+              Ask Assistant
+            </GatedButton>
+            <GatedButton need="signin" type="primary"
               onClick={this.handleShapClick}
               disabled={isRunning || !this.state.modelId}
               loading={isRunning}
             >
               SHAP Explain
-            </Button>
+            </GatedButton>
           </Flex>
         </Panel>
         
@@ -533,6 +531,8 @@ const mapDispatchToProps = (dispatch) => ({
 // HOC to inject userRole
 const ShapPageWithUserRole = (props) => {
   const userRole = useUserRole();
+  // Wait for the sign-in state: the page decides on mount whether to run an explanation
+  if (!userRole.isLoaded) return <div style={{ textAlign: 'center', padding: 64 }}><Spin size="large" /></div>;
   return <ShapPage {...props} userRole={userRole} />;
 };
 

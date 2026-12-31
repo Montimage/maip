@@ -395,10 +395,10 @@ class AttacksPage extends Component {
               onClick={() => {
                 this.handlePerformAttackClick(modelId, selectedAttack, poisoningRate, targetClass);
               }}
-              disabled={ !this.props.isAdmin || isRunning || !this.state.modelId || !this.state.selectedAttack ||
+              disabled={ isRunning || !this.state.modelId || !this.state.selectedAttack ||
                 (this.state.selectedAttack === 'tlf' && this.state.targetClass === null) }
             >
-              {this.props.isAdmin ? 'Perform Attack' : 'Perform Attack (admin only)'}
+              Perform Attack
             </Button>
           </Flex>
         </Panel>

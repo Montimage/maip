@@ -2,11 +2,10 @@ import React, { Component } from 'react';
 import PageLayout from '../components/PageLayout';
 import { connect } from "react-redux";
 import { Row, Col, Tooltip, Button, Form, Select, Typography } from 'antd';
-import { LockOutlined, RocketOutlined } from '@ant-design/icons';
+import { RocketOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
 import { Panel, SectionTitle, ModelSelect, StatTiles, StatusTag } from '../components/ui';
 import TrainingParams from '../components/TrainingParams';
-import { colors } from '../theme';
 import notify from '../utils/notify';
 import {
   requestAllModels,
@@ -162,7 +161,7 @@ class RetrainPage extends Component {
 
   render() {
     const { modelId, modelDatasets, attacksDatasets } = this.state;
-    const { models, isAdmin } = this.props;
+    const { models } = this.props;
 
     let trainingDatasetsOptions = [], testingDatasetsOptions = []; 
     let allDatasets = [...modelDatasets];
@@ -188,40 +187,11 @@ class RetrainPage extends Component {
     const isRunningNow = this.state.isRunning;
     const isReady = this.state.modelId && this.state.trainingDataset && this.state.testingDataset;
 
-    // Frozen overlay style for non-admin users
-    const frozenOverlayStyle = {
-      position: 'relative',
-      pointerEvents: isAdmin ? 'auto' : 'none',
-      opacity: isAdmin ? 1 : 0.5,
-    };
-
-    const overlayMessageStyle = {
-      position: 'fixed',
-      top: '50%',
-      left: 'calc(50% + 135px)',
-      transform: 'translate(-50%, -50%)',
-      zIndex: 1000,
-      background: 'var(--maip-bg-container)',
-      padding: '24px 32px',
-      borderRadius: '8px',
-      boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-      textAlign: 'center',
-      border: `2px solid ${colors.error}`,
-      maxWidth: '500px',
-    };
 
     return (
       <PageLayout pageTitle="Models Retraining" pageSubTitle={subTitle} pageHelp={RETRAIN_HELP}>
-        {/* Overlay message for non-admin users */}
-        {!isAdmin && (
-          <div style={overlayMessageStyle}>
-            <LockOutlined style={{ fontSize: '48px', color: colors.error, marginBottom: '16px' }} />
-            <Typography.Title level={4} style={{ marginTop: 0 }}>Administrator Access Required</Typography.Title>
-            <Typography.Text type="secondary">Only administrators can retrain AI models</Typography.Text>
-          </div>
-        )}
         
-        <div style={frozenOverlayStyle}>
+        <div>
         
         <SectionTitle>Configuration</SectionTitle>
         

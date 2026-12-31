@@ -1,6 +1,6 @@
 import React from 'react';
 import PcapPicker from '../../components/PcapPicker';
-import { Field, ModeSwitch, ModelSelect, Panel, SectionTitle } from '../../components/ui';
+import { AccessNotice, Field, GatedButton, ModeSwitch, ModelSelect, Panel, SectionTitle } from '../../components/ui';
 import { getFilteredModelsOptions } from '../../utils';
 import { PlayCircleOutlined, StopOutlined } from '@ant-design/icons';
 import { Button, Flex, InputNumber, Select, Space, message } from 'antd';
@@ -29,6 +29,7 @@ export function renderConfiguration() {
   return (
     <>
       <SectionTitle>Configuration</SectionTitle>
+      <AccessNotice need="signin" action="run predictions" />
 
       <Panel>
         <Flex gap={16} wrap="wrap" align="center">
@@ -101,14 +102,14 @@ export function renderConfiguration() {
                   }}
                 />
               </Field>
-              <Button type="primary"
+              <GatedButton need="signin" type="primary"
                 icon={<PlayCircleOutlined />}
                 onClick={this.handlePredictOffline}
                 disabled={ isRunning || !this.state.modelId || !this.state.testingPcapFile }
                 loading={isRunning}
               >
                 Predict
-              </Button>
+              </GatedButton>
             </>
           ) : (
             <>
@@ -145,14 +146,14 @@ export function renderConfiguration() {
                 />
               </Field>
               <Space size="small">
-                <Button
+                <GatedButton need="admin"
                   type="primary"
                   icon={<PlayCircleOutlined />}
                   onClick={this.handleButtonStart}
                   disabled={ isCapturing || !this.state.modelId || !this.state.interface }
                 >
                   Start
-                </Button>
+                </GatedButton>
                 <Button
                   icon={<StopOutlined />}
                   onClick={this.handleButtonStop}

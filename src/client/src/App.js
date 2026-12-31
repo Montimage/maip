@@ -42,7 +42,7 @@ const EdgesPage = lazy(() => import("./pages/EdgesPage"));
 
 const { ErrorBoundary } = Alert;
 
-// Pages are public; admin-only actions are checked in the pages and by the API
+// Public pages; actions that need a sign-in are locked in the pages and refused by the API
 const ROUTES = [
   ["/", LandingPage],
   ["/about", LandingPage],
@@ -51,18 +51,23 @@ const ROUTES = [
   ["/dpi", DPIPage],
   ["/network", NetworkPage],
   ["/features", FeaturesPage],
-  ["/build", BuildPage],
   ["/models", ModelsPage],
   ["/models/compare", ComparePage],
-  ["/models/retrain/:modelId?", RetrainPage],
   ["/models/datasets/:modelId/:datasetType", DatasetPage],
   ["/predict/:modelId?", PredictPage],
   ["/rules", RulesPage],
-  ["/attacks/:modelId?", AttacksPage],
   ["/xai/shap/:modelId?", ShapPage],
   ["/xai/lime/:modelId?", LimePage],
   ["/metrics/accountability/:modelId?", AccountabilityPage],
   ["/metrics/resilience/:modelId?", ResiliencePage],
+];
+
+// Admins only: the sidebar disables them, AdminRoute shows a notice, the API refuses them
+const ADMIN_ROUTES = [
+  ["/build", BuildPage],
+  ["/models/retrain/:modelId?", RetrainPage],
+  ["/attacks/:modelId?", AttacksPage],
+  ["/edges", EdgesPage],
 ];
 
 // Old paths, kept working for bookmarks and links
@@ -105,8 +110,7 @@ function AppShell() {
                 <Suspense fallback={<div style={{ textAlign: "center", padding: 64 }}><Spin size="large" /></div>}>
                 <Routes key={routeKey}>
                   {ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
-                  {/* Admins only (the API enforces it too) */}
-                  <Route path="/edges" element={<AdminRoute><EdgesPage /></AdminRoute>} />
+                  {ADMIN_ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<AdminRoute><Page /></AdminRoute>} />)}
                   {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Moved to={to} />} />)}
                 </Routes>
                 </Suspense>

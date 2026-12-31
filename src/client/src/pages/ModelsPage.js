@@ -3,13 +3,13 @@ import { connect } from "react-redux";
 import { Modal, Tooltip, Table, Space, Button, Dropdown, Input, Typography } from "antd";
 import PageLayout from '../components/PageLayout';
 import notify from "../utils/notify";
-import { EmptyState, Panel, SectionTitle } from "../components/ui";
+import { EmptyState, GatedButton, Panel, SectionTitle, lockedLabel } from "../components/ui";
 import { colors } from "../theme";
 import { useUserRole } from '../hooks/useUserRole';
 import {
   FolderViewOutlined, DownloadOutlined, DeleteOutlined,
   LineChartOutlined, SolutionOutlined, BugOutlined, ExperimentOutlined,
-  HourglassOutlined, CopyOutlined, EditOutlined, LockOutlined, MoreOutlined
+  HourglassOutlined, CopyOutlined, EditOutlined, MoreOutlined
 } from '@ant-design/icons';
 import {
   requestAllModels,
@@ -106,7 +106,7 @@ class ModelsPage extends Component {
     });
 
     const { isAdmin } = this.props;
-    const locked = (label) => (isAdmin ? label : <span>{label} <LockOutlined style={{ color: colors.warning }} /></span>);
+    const locked = (label) => lockedLabel(label, !isAdmin);
 
     /** Everything that can be done with a model, in one menu per row */
     const modelMenu = (modelId) => [
@@ -116,7 +116,7 @@ class ModelsPage extends Component {
       { type: 'divider' },
       { key: 'retrain', icon: <HourglassOutlined />, label: locked('Retrain'), disabled: !isAdmin, onClick: () => goTo(`/models/retrain/${modelId}`) },
       { key: 'predict', icon: <LineChartOutlined />, label: 'Predict', onClick: () => goTo(`/predict/${modelId}`) },
-      { key: 'attacks', icon: <BugOutlined />, label: 'Attacks', onClick: () => goTo(`/attacks/${modelId}`) },
+      { key: 'attacks', icon: <BugOutlined />, label: locked('Attacks'), disabled: !isAdmin, onClick: () => goTo(`/attacks/${modelId}`) },
       {
         type: 'group', key: 'xai', label: 'XAI', children: [
           { key: 'shap', icon: <SolutionOutlined />, label: 'SHAP', onClick: () => goTo(`/xai/shap/${modelId}`) },
@@ -207,16 +207,14 @@ class ModelsPage extends Component {
           title={`${dataSource.length} model${dataSource.length === 1 ? '' : 's'}`}
           description="Expand a row to see how the model was built"
           extra={
-            <Tooltip title={!this.props.isAdmin ? "Admin access required" : "Delete all models from the database"}>
-              <Button
-                danger
-                icon={<DeleteOutlined />}
-                onClick={this.showDeleteAllModelsConfirm}
-                disabled={dataSource.length === 0 || !this.props.isAdmin}
-              >
-                Delete All Models
-              </Button>
-            </Tooltip>
+            <GatedButton need="admin" tooltip="Delete all models from the database"
+              danger
+              icon={<DeleteOutlined />}
+              onClick={this.showDeleteAllModelsConfirm}
+              disabled={dataSource.length === 0}
+            >
+              Delete All Models
+            </GatedButton>
           }
         >
         <Table 
