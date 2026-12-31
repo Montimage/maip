@@ -1,36 +1,11 @@
 // watcher saga -> actions -> worker saga
-import {
-  call,
-  put,
-  takeEvery,
-} from 'redux-saga/effects';
+import { call, put, takeEvery } from 'redux-saga/effects';
 import { delay } from 'redux-saga/effects';
 import { notification } from 'antd';
 
-import {
-  requestShapValues,
-  requestRunShap,
-  requestXAIStatus,
-  requestJobStatus,
-} from '../api';
-import {
-  setNotification,
-  setShapValues,
-  setXAIStatus,
-} from '../actions';
+import { requestRunShap, requestXAIStatus, requestJobStatus } from '../api';
+import { setNotification, setXAIStatus } from '../actions';
 
-
-function* handleRequestShapValues(action) {
-  try {
-    const {modelId, labelId} = action.payload;
-    const shapValues = yield call(() => requestShapValues(modelId, labelId));
-    yield put(setShapValues(shapValues));
-    // dispatch data
-  } catch (error) {
-    // dispatch error
-    yield put(setNotification({type: 'error', message: error}));
-  }
-}
 
 function* handleRequestXAIStatus() {
   try {
@@ -128,7 +103,6 @@ function* handleRequestRunShap(action) {
 }
 
 function* watchDatasets() {
-  yield takeEvery('REQUEST_SHAP_VALUES', handleRequestShapValues);
   yield takeEvery('REQUEST_RUN_SHAP', handleRequestRunShap);
   yield takeEvery('REQUEST_XAI_STATUS', handleRequestXAIStatus);
 }

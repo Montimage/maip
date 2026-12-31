@@ -22,8 +22,8 @@
   } ],
   "servers": [
     {
-      "description": "Localhost Server",
-      "url": "http://localhost:31057/api/"
+      "description": "This server",
+      "url": "/api"
     }
   ],
   "tags" : [ {
@@ -515,6 +515,32 @@
       }
     },
     "/models/" : {
+      "delete" : {
+        "tags" : [ "models" ],
+        "summary" : "Delete all models",
+        "description" : "Delete all models and everything derived from them (admins only)",
+        "operationId" : "deleteAllModels",
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "result" : {
+                      "type" : "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Admins only"
+          }
+        }
+      },
       "get" : {
         "tags" : [ "models" ],
         "summary" : "Get the list of all models",
@@ -3088,6 +3114,445 @@
           },
           "404" : {
             "description" : "Edge or session not found"
+          }
+        }
+      }
+    },
+    "/models/{modelId}/datasets/{datasetType}/view" : {
+      "get" : {
+        "tags" : [ "models" ],
+        "summary" : "View a model's dataset",
+        "description" : "Return the training or testing dataset of a model as CSV text",
+        "operationId" : "viewDatasetModel",
+        "parameters" : [ {
+          "name" : "modelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "datasetType",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "train", "test" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Dataset content",
+            "content" : {
+              "text/csv" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Dataset not found"
+          }
+        }
+      }
+    },
+    "/models/{modelId}/probabilities" : {
+      "get" : {
+        "tags" : [ "models" ],
+        "summary" : "Get prediction probabilities",
+        "description" : "Get the prediction probabilities of a model on its test set",
+        "operationId" : "getModelProbabilities",
+        "parameters" : [ {
+          "name" : "modelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "probs" : {
+                      "type" : "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/retrain/predictions/{retrainId}" : {
+      "get" : {
+        "tags" : [ "models" ],
+        "summary" : "Get retrain predictions",
+        "description" : "Get the predictions of a retrained model (admins only)",
+        "operationId" : "getRetrainPredictions",
+        "parameters" : [ {
+          "name" : "retrainId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Predictions not found"
+          }
+        }
+      }
+    },
+    "/xai/lime/importance-values/{modelId}/{labelId}" : {
+      "get" : {
+        "tags" : [ "xai" ],
+        "summary" : "Get LIME importance values",
+        "description" : "Get the LIME feature importance values of a model for a label",
+        "operationId" : "getLimeImportanceValues",
+        "parameters" : [ {
+          "name" : "modelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "labelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid label"
+          }
+        }
+      }
+    },
+    "/xai/lime/instance-probs/{modelId}" : {
+      "get" : {
+        "tags" : [ "xai" ],
+        "summary" : "Get LIME instance probabilities",
+        "description" : "Get the prediction probabilities of the instance explained by LIME",
+        "operationId" : "getLimeInstanceProbs",
+        "parameters" : [ {
+          "name" : "modelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Probabilities not found"
+          }
+        }
+      }
+    },
+    "/metrics/{modelId}/currentness" : {
+      "get" : {
+        "tags" : [ "xai" ],
+        "summary" : "Get currentness metric",
+        "description" : "Get the time ratio between SHAP/LIME explanations and the prediction of a model",
+        "operationId" : "getCurrentness",
+        "parameters" : [ {
+          "name" : "modelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "currentness" : {
+                      "type" : "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attacks/poisoning/{typeAttack}/{modelId}/view" : {
+      "get" : {
+        "tags" : [ "attacks" ],
+        "summary" : "View a poisoned dataset",
+        "description" : "Return the poisoned dataset of a model as CSV text",
+        "operationId" : "viewPoisonedDataset",
+        "parameters" : [ {
+          "name" : "typeAttack",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "modelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Dataset content",
+            "content" : {
+              "text/csv" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Dataset not found"
+          }
+        }
+      }
+    },
+    "/queue/attack" : {
+      "post" : {
+        "tags" : [ "queue" ],
+        "summary" : "Queue a poisoning attack",
+        "description" : "Queue a poisoning attack on a model's training data (admins only)",
+        "operationId" : "queueAttack",
+        "requestBody" : {
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "modelId" : {
+                    "type" : "string"
+                  },
+                  "selectedAttack" : {
+                    "type" : "string"
+                  },
+                  "poisoningRate" : {
+                    "type" : "number"
+                  },
+                  "targetClass" : {
+                    "type" : "string"
+                  },
+                  "priority" : {
+                    "type" : "integer"
+                  }
+                },
+                "required" : [ "modelId", "selectedAttack" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Job queued",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Admins only"
+          }
+        }
+      }
+    },
+    "/queue/stats" : {
+      "get" : {
+        "tags" : [ "queue" ],
+        "summary" : "Get queue statistics",
+        "description" : "Get job counts of every queue (admins only)",
+        "operationId" : "getQueueStats",
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "success" : {
+                      "type" : "boolean"
+                    },
+                    "stats" : {
+                      "type" : "object"
+                    },
+                    "timestamp" : {
+                      "type" : "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Admins only"
+          }
+        }
+      }
+    },
+    "/queue/health" : {
+      "get" : {
+        "tags" : [ "queue" ],
+        "summary" : "Check queue health",
+        "description" : "Check that the queues and Redis are reachable (admins only)",
+        "operationId" : "getQueueHealth",
+        "responses" : {
+          "200" : {
+            "description" : "Healthy",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "success" : {
+                      "type" : "boolean"
+                    },
+                    "status" : {
+                      "type" : "string"
+                    },
+                    "queues" : {
+                      "type" : "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "503" : {
+            "description" : "Unhealthy"
+          }
+        }
+      }
+    },
+    "/edges/{id}/sessions/{sessionId}/analyse" : {
+      "post" : {
+        "tags" : [ "edges" ],
+        "summary" : "Analyse an edge capture",
+        "description" : "Run an anomaly model on the traffic captured in an edge session (admins only). Progress is reported in the session's analysis field.",
+        "operationId" : "analyseEdgeSession",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "sessionId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "modelId" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "modelId" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Analysis started",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "ok" : {
+                      "type" : "boolean"
+                    },
+                    "analysis" : {
+                      "type" : "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Unknown model"
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Edge or session not found"
+          },
+          "409" : {
+            "description" : "Analysis already running"
           }
         }
       }

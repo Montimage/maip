@@ -94,7 +94,7 @@ test('signed-in users run offline analyses but not admin endpoints', async () =>
     ['POST', '/api/predict/offline'], ['POST', '/api/xai/shap']]) {
     assert.strictEqual((await call(m, p, t)).status, 200, `${m} ${p}`);
   }
-  for (const [m, p] of [['POST', '/api/build'], ['DELETE', '/api/models/m1'], ['PUT', '/api/models/m1'],
+  for (const [m, p] of [['POST', '/api/build'], ['DELETE', '/api/models'], ['DELETE', '/api/models/m1'], ['PUT', '/api/models/m1'],
     ['POST', '/api/online/start'], ['POST', '/api/dpi/start/online'], ['GET', '/api/predict/interfaces'],
     ['POST', '/api/assistant/explain/xai'], ['GET', '/api/queue/stats'], ['POST', '/api/retrain/offline'],
     ['POST', '/api/attacks/poisoning/gan'], ['POST', '/api/queue/attack'], ['POST', '/api/dpi/stop'],

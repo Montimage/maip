@@ -42,13 +42,9 @@ export const setXAIStatus = createAction('SET_XAI_STATUS');
 
 // XAI SHAP
 export const requestRunShap = createAction('REQUEST_RUN_SHAP');
-export const requestShapValues = createAction('REQUEST_SHAP_VALUES');
-export const setShapValues = createAction('SET_SHAP_VALUES');
 
 // XAI LIME
 export const requestRunLime = createAction('REQUEST_RUN_LIME');
-export const requestLimeValues = createAction('REQUEST_LIME_VALUES');
-export const setLimeValues = createAction('SET_LIME_VALUES');
 
 // All reports
 export const requestAllReports = createAction('REQUEST_ALL_REPORTS');

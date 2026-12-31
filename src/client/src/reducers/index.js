@@ -6,8 +6,6 @@ import notificationReducer from './notificationReducer';
 import allModelsReducer from './allModelsReducer';
 import modelReducer from './modelReducer';
 import xaiStatusReducer from './xaiStatusReducer';
-import shapReducer from './shapReducer';
-import limeReducer from './limeReducer';
 import reportsReducer from './reportsReducer';
 import metricsReducer from './metricsReducer';
 import attacksStatusReducer from './attacksStatusReducer';
@@ -20,8 +18,6 @@ const rootReducer = combineReducers({
   notify: notificationReducer,
   models: allModelsReducer,
   model: modelReducer,
-  shapValues: shapReducer,
-  limeValues: limeReducer,
   xaiStatus: xaiStatusReducer,
   reports: reportsReducer,
   metrics: metricsReducer,

@@ -15,7 +15,7 @@ const ADMIN = [
   ['POST', /^\/retrain(\/|$)/],
   ['GET', /^\/retrain\/(job|predictions)\//],
   ['PUT', /^\/models\/[^/]+$/],
-  ['DELETE', /^\/models\//],
+  ['DELETE', /^\/models(\/|$)/],
   // Adversarial attacks (CPU-heavy, write datasets next to the shared models)
   ['POST', /^\/attacks\//],
   ['POST', /^\/queue\/attack$/],
@@ -26,7 +26,7 @@ const ADMIN = [
   ['POST', /^\/dpi\/(start\/online|stop)$/],
   ['POST', /^\/security\/rule-based\/online\/(start|stop)$/],
   ['GET', /^\/(predict|dpi)\/interfaces$/],
-  // Legacy prediction endpoint with one global predictor (the UI uses /predict/offline)
+  // Legacy prediction endpoint with one global predictor (the UI uses POST /predict/offline)
   ['POST', /^\/predict\/?$/],
   // Custom mmt-security rules
   ['POST', /^\/security\/rule-based\/rules\/?$/],

@@ -50,44 +50,21 @@ router.get('/', async (req, res, next) => {
   }
 });
 
-router.delete('/app/:app', async (req, res, next) => {
-  const { app } = req.params;
-
+/** Delete all models and everything derived from them (admins only) */
+router.delete('/', async (req, res) => {
   try {
-    // For 'models' directory
-    const filesInModelDir = await fsex.readdir(MODEL_PATH);
-    let filesToDelete = [];
-    if (app === "ad") {
-      filesToDelete = filesInModelDir;
-    }
-    
-    for (let file of filesToDelete) {
+    for (const file of await fsex.readdir(MODEL_PATH)) {
       await fsex.unlink(`${MODEL_PATH}/${file}`);
-      //console.log(`Model file ${file} has been deleted from ${filesInModelDir}`);
     }
-    
-    for (let dir of OUTPUT_DIRS) {
-      const filesAndDirsInCurrentDir = await fsex.readdir(dir);
-      // For other directories, remove all folders
-      let dirsToDelete = [];
-      if (app === "ad") {
-        dirsToDelete = filesAndDirsInCurrentDir;
-      }
-
-      for (let folder of dirsToDelete) {
+    for (const dir of OUTPUT_DIRS) {
+      for (const folder of await fsex.readdir(dir)) {
         await fsex.remove(`${dir}/${folder}`);
-        //console.log(`Model directory ${folder} has been deleted from ${dir}`);
       }
     }
-
-    res.send({
-      result: `Deletion of all ${app} models successful`
-    });
+    res.send({ result: 'Deletion of all models successful' });
   } catch (err) {
     console.error(err);
-    res.status(500).send({
-      error: `Error deleting all ${app} models`,
-    });
+    res.status(500).send({ error: 'Error deleting all models' });
   }
 });
 
