@@ -219,10 +219,10 @@ class PredictRuleBasedPage extends Component {
               : <Typography.Text type="secondary" style={{ fontSize: 12 }}>no source</Typography.Text>}
             {r.userAdded && canEdit && (
               <>
-                <Button size="small" icon={<EditOutlined />} disabled={disabled} onClick={() => this.handleOpenEditRule(r.id)} />
+                <Button size="small" icon={<EditOutlined />} aria-label={`Edit rule ${r.id}`} disabled={disabled} onClick={() => this.handleOpenEditRule(r.id)} />
                 <Popconfirm title={`Remove rule ${r.id}?`} okText="Remove" okButtonProps={{ danger: true }}
                   onConfirm={() => this.handleDeleteRule(r.id)} disabled={disabled}>
-                  <Button size="small" danger icon={<DeleteOutlined />} disabled={disabled} />
+                  <Button size="small" danger icon={<DeleteOutlined />} aria-label={`Remove rule ${r.id}`} disabled={disabled} />
                 </Popconfirm>
               </>
             )}
@@ -668,7 +668,7 @@ class PredictRuleBasedPage extends Component {
   renderOfflineSelector() {
     const { pcapFile, pcapFiles, wasUploaded, offlineLoading } = this.state;
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <PcapPicker
           pcaps={pcapFiles}
           value={pcapFile}

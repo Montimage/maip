@@ -1,10 +1,8 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
-import { Layout } from "antd";
+import { Button, Layout } from "antd";
 import { Link } from "react-router-dom";
-import {
-  LoginOutlined,
-} from "@ant-design/icons";
+import { LoginOutlined, MenuOutlined } from "@ant-design/icons";
 import "./styles.css";
 import { useUserRole } from '../../hooks/useUserRole';
 import { ThemeToggle } from '../ThemeMode';
@@ -33,20 +31,27 @@ class MAIPHeader extends Component {
   render() {
 
     return (
-      <Header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', height: 64 }}>
-        <div style={{ display: 'flex', alignItems: 'center' }}>
-          <a href="https://www.montimage.com/" style={{ display: 'flex', alignItems: 'center' }}>
+      <Header className="maip-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 64 }}>
+        <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+          {this.props.onMenuClick && (
+            <Button
+              type="text"
+              icon={<MenuOutlined />}
+              aria-label="Open navigation"
+              onClick={this.props.onMenuClick}
+              style={{ color: '#fff', marginRight: 8 }}
+            />
+          )}
+          <a href="https://www.montimage.com/" aria-label="Montimage website" style={{ display: 'flex', alignItems: 'center' }}>
             <img
               src={'/img/logo-montimage.png'}
               className="logo"
-              alt="Logo"
+              alt="Montimage"
               style={{ width: "100px", height: '64px' }}
             />
           </a>
-          <Link to="/" style={{ textDecoration: 'none', marginLeft: '24px' }}>
-            <div style={{ color: '#fff', fontSize: '24px', fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer' }}>
-              Montimage AI Platform
-            </div>
+          <Link to="/" className="maip-header-title">
+            Montimage AI Platform
           </Link>
         </div>
         

@@ -9,3 +9,30 @@ body {
 code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
 }
+
+/* Wide tables scroll sideways inside their card instead of widening the page */
+.ant-layout-content .ant-table-container {
+  overflow-x: auto;
+}
+
+/* Keyboard focus stays visible on links and menu items */
+a:focus-visible,
+.ant-menu-item:focus-visible {
+  outline: 2px solid var(--maip-primary, #1677ff);
+  outline-offset: 2px;
+}
+
+/* Narrow screens: tables keep readable columns and scroll instead of squeezing them */
+@media (max-width: 991px) {
+  .ant-layout-content .ant-table table {
+    min-width: 720px;
+  }
+}
+
+/* Small screens: form columns and side-by-side panels stack */
+@media (max-width: 767px) {
+  .ant-layout-content .ant-row > .ant-col {
+    flex: 0 0 100% !important;
+    max-width: 100% !important;
+  }
+}

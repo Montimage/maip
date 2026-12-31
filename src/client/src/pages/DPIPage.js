@@ -921,7 +921,7 @@ class DPIPage extends Component {
               </Col>
               
               <Col flex="none" style={{ marginLeft: 12 }}>
-                <Space size="small">
+                <Space size="small" wrap>
                   <Button 
                     type="primary"
                     icon={<ApartmentOutlined />}

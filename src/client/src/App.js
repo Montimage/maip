@@ -1,5 +1,5 @@
-import React, { lazy, Suspense } from "react";
-import { Alert, Layout, Spin } from 'antd';
+import React, { lazy, Suspense, useEffect, useState } from "react";
+import { Alert, Grid, Layout, Spin } from 'antd';
 import "antd/dist/reset.css";
 import { layout } from "./theme";
 import { ThemeModeProvider } from "./components/ThemeMode";
@@ -44,17 +44,23 @@ function AppShell() {
   const location = useLocation();
   bindNavigate(useNavigate());
   // Pages read their params from the URL when they mount, so remount them on every navigation,
-  // as a full page load did. The error boundary resets too, so one broken page doesn't stick.
+  // as a full page load did. The page's error boundary resets too, so one broken page doesn't stick.
   const routeKey = location.pathname + location.search;
 
+  // Below the lg breakpoint (992px) the sidebar becomes a drawer opened from the header
+  const screens = Grid.useBreakpoint();
+  const narrow = screens.lg === false;
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => setNavOpen(false), [location.pathname, narrow]);
+
   return (
-      <ErrorBoundary key={routeKey}>
         <Layout style={{ minHeight: "100vh" }}>
-          <MAIPHeader />
+          <MAIPHeader onMenuClick={narrow ? () => setNavOpen(true) : undefined} />
           <Layout style={{ paddingTop: layout.headerHeight }}>
-            <MAIPSidebar />
-            <Layout style={{ marginLeft: layout.siderWidth }}>
-              <Layout.Content style={{ padding: 24, minHeight: `calc(100vh - ${layout.headerHeight + 46}px)` }}>
+            <MAIPSidebar drawer={narrow} open={navOpen} onClose={() => setNavOpen(false)} />
+            <Layout style={{ marginLeft: narrow ? 0 : layout.siderWidth }}>
+              <Layout.Content style={{ padding: narrow ? 12 : 24, minHeight: `calc(100vh - ${layout.headerHeight + 46}px)` }}>
+                <ErrorBoundary key={routeKey}>
                 <Suspense fallback={<div style={{ textAlign: "center", padding: 64 }}><Spin size="large" /></div>}>
                 <Routes key={routeKey}>
             {/* Public routes */}
@@ -145,12 +151,12 @@ function AppShell() {
             
                 </Routes>
                 </Suspense>
+                </ErrorBoundary>
               </Layout.Content>
               <MAIPFooter />
             </Layout>
           </Layout>
         </Layout>
-      </ErrorBoundary>
   );
 }
 

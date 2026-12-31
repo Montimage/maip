@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Layout, Menu, Tooltip } from "antd";
+import { Drawer, Layout, Menu, Tooltip } from "antd";
 import { Link, useLocation } from "react-router-dom";
 import {
   DeploymentUnitOutlined, BlockOutlined, LineChartOutlined, SolutionOutlined, BugOutlined,
@@ -74,7 +74,8 @@ function selectedKey(pathname) {
 
 const Lock = () => <LockOutlined style={{ fontSize: 12, color: colors.error, marginLeft: 8 }} />;
 
-function MAIPSidebar() {
+/** Fixed sidebar, or (`drawer`) a left drawer below the header on narrow screens. */
+function MAIPSidebar({ drawer = false, open = false, onClose }) {
   const { isAdmin, isLoaded } = useUserRole();
   const nonAdmin = isLoaded && !isAdmin;
   const { pathname } = useLocation();
@@ -110,20 +111,43 @@ function MAIPSidebar() {
     if (openGroup) setOpenKeys((keys) => (keys.includes(openGroup.key) ? keys : [...keys, openGroup.key]));
   }, [openGroup]);
 
-  return (
-    <Sider
-      width={layout.siderWidth}
-      className="maip-sider"
-      style={{ position: "fixed", top: layout.headerHeight, left: 0, bottom: 0, overflow: "auto" }}
-    >
+  const menu = (
+    <nav aria-label="Main navigation" style={{ minHeight: "100%", display: "flex" }}>
       <Menu
         mode="inline"
         items={items}
         selectedKeys={selected ? [selected] : []}
         openKeys={openKeys}
         onOpenChange={setOpenKeys}
-        style={{ borderInlineEnd: 0, paddingBlock: 8 }}
+        style={{ borderInlineEnd: 0, paddingBlock: 8, flex: 1 }}
       />
+    </nav>
+  );
+
+  if (drawer) {
+    return (
+      <Drawer
+        placement="left"
+        open={open}
+        onClose={onClose}
+        width={layout.siderWidth}
+        closable={false}
+        rootClassName="maip-sider"
+        rootStyle={{ top: layout.headerHeight }}
+        styles={{ body: { padding: 0 } }}
+      >
+        {menu}
+      </Drawer>
+    );
+  }
+
+  return (
+    <Sider
+      width={layout.siderWidth}
+      className="maip-sider"
+      style={{ position: "fixed", top: layout.headerHeight, left: 0, bottom: 0, overflow: "auto" }}
+    >
+      {menu}
     </Sider>
   );
 }
