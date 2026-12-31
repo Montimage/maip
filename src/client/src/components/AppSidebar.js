@@ -5,9 +5,9 @@ import {
   DeploymentUnitOutlined, BlockOutlined, LineChartOutlined, SolutionOutlined, BugOutlined,
   ExperimentOutlined, InfoCircleOutlined, ApartmentOutlined, LockOutlined, CloudServerOutlined,
 } from "@ant-design/icons";
-import { useUserRole } from "../../hooks/useUserRole";
-import { colors, layout } from "../../theme";
-import "./styles.css";
+import { useUserRole } from "../hooks/useUserRole";
+import { colors, layout } from "../theme";
+import "./AppSidebar.css";
 
 const { Sider } = Layout;
 
@@ -24,19 +24,19 @@ const NAV = [
       { key: "/features", label: "Feature Extraction" },
     ],
   },
-  { key: "/build/ad", label: "Build", icon: <DeploymentUnitOutlined />, adminOnly: true },
+  { key: "/build", label: "Build", icon: <DeploymentUnitOutlined />, adminOnly: true },
   {
     key: "models", label: "Models", icon: <BlockOutlined />, paths: ["/models"],
     children: [
-      { key: "/models/all", label: "All Models", paths: ["/models/datasets"] },
-      { key: "/models/comparison", label: "Models Comparison" },
+      { key: "/models", label: "All Models", paths: ["/models/datasets"] },
+      { key: "/models/compare", label: "Models Comparison" },
       { key: "/models/retrain", label: "Models Retraining", adminOnly: true },
     ],
   },
   {
-    key: "detect", label: "Detect", icon: <LineChartOutlined />, paths: ["/predict"],
+    key: "detect", label: "Detect", icon: <LineChartOutlined />, paths: ["/predict", "/rules"],
     children: [
-      { key: "/predict/rule-based", label: "Rule-based Detection" },
+      { key: "/rules", label: "Rule-based Detection" },
       { key: "/predict", label: "Anomaly Prediction" },
     ],
   },
@@ -61,7 +61,7 @@ const NAV = [
 
 const matches = (pathname, path) => pathname === path || pathname.startsWith(`${path}/`);
 
-/** The menu entry for a path: the longest matching link (so /predict/rule-based beats /predict). */
+/** The menu entry for a path: the longest matching link (so /models/compare beats /models). */
 function selectedKey(pathname) {
   let best = null;
   for (const item of NAV.flatMap((i) => i.children || [i])) {
@@ -75,7 +75,7 @@ function selectedKey(pathname) {
 const Lock = () => <LockOutlined style={{ fontSize: 12, color: colors.error, marginLeft: 8 }} />;
 
 /** Fixed sidebar, or (`drawer`) a left drawer below the header on narrow screens. */
-function MAIPSidebar({ drawer = false, open = false, onClose }) {
+function AppSidebar({ drawer = false, open = false, onClose }) {
   const { isAdmin, isLoaded } = useUserRole();
   const nonAdmin = isLoaded && !isAdmin;
   const { pathname } = useLocation();
@@ -152,4 +152,4 @@ function MAIPSidebar({ drawer = false, open = false, onClose }) {
   );
 }
 
-export default MAIPSidebar;
+export default AppSidebar;

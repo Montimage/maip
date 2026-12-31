@@ -3,7 +3,7 @@ import { Flex, Typography } from 'antd';
 
 const { Title, Paragraph } = Typography;
 
-/** Page title, optional subtitle and actions on the right. Used by LayoutPage. */
+/** Page title, optional subtitle and actions on the right. Used by PageLayout. */
 export default function PageHeader({ title, subtitle, extra }) {
   if (!title && !subtitle && !extra) return null;
   return (

@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Card, Alert } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -34,7 +34,7 @@ import {
 const { Option } = Select;
 const isModelIdPresent = () => isModelIdInPath("shap");
 
-class XAIShapPage extends Component {
+class ShapPage extends Component {
   constructor(props) {
     super(props);
     this.state = {
@@ -296,7 +296,7 @@ class XAIShapPage extends Component {
       "SHapley Additive exPlanations (SHAP) of the models' predictions";
 
     return (
-      <LayoutPage pageTitle="SHAP Explanations" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="SHAP Explanations" pageSubTitle={subTitle}>
         
         <SectionTitle>Configuration</SectionTitle>
         
@@ -546,7 +546,7 @@ class XAIShapPage extends Component {
             </div>
           </Col> */}
         </Row>
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }
@@ -562,9 +562,9 @@ const mapDispatchToProps = (dispatch) => ({
 });
 
 // HOC to inject userRole
-const XAIShapPageWithUserRole = (props) => {
+const ShapPageWithUserRole = (props) => {
   const userRole = useUserRole();
-  return <XAIShapPage {...props} userRole={userRole} />;
+  return <ShapPage {...props} userRole={userRole} />;
 };
 
-export default connect(mapPropsToStates, mapDispatchToProps)(XAIShapPageWithUserRole);
+export default connect(mapPropsToStates, mapDispatchToProps)(ShapPageWithUserRole);

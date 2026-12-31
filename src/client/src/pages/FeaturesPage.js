@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { Button, Card, Row, Col, Space, message, Checkbox, Statistic, Tooltip, Table, Typography } from 'antd';
 import { DownloadOutlined, ApartmentOutlined, FolderOpenOutlined, FileTextOutlined, DatabaseOutlined, CheckCircleOutlined, SendOutlined } from '@ant-design/icons';
 import Papa from 'papaparse';
@@ -25,7 +25,7 @@ const EMPTY_FEATURES = {
   featuresSessionId: null,
 };
 
-class FeatureExtractionPage extends Component {
+class FeaturesPage extends Component {
   constructor(props) {
     super(props);
     this.state = {
@@ -296,7 +296,7 @@ class FeatureExtractionPage extends Component {
     })();
 
     return (
-      <LayoutPage pageTitle="Feature Extraction" pageSubTitle="Upload a PCAP and extract features">
+      <PageLayout pageTitle="Feature Extraction" pageSubTitle="Upload a PCAP and extract features">
         
         <SectionTitle>Configuration</SectionTitle>
         
@@ -394,7 +394,7 @@ class FeatureExtractionPage extends Component {
                           localStorage.setItem('pendingPredictOfflineReportId', `report-${this.state.featuresSessionId}`);
                         }
                       } catch (e) { /* ignore */ }
-                      goTo('/predict/offline');
+                      goTo('/predict');
                     });
                   }}
                 >
@@ -488,17 +488,17 @@ class FeatureExtractionPage extends Component {
             />
           </>
         )}
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }
 
-const ConnectedFeatureExtractionPage = connect(() => ({}), () => ({}))(FeatureExtractionPage);
+const ConnectedFeaturesPage = connect(() => ({}), () => ({}))(FeaturesPage);
 
-const FeatureExtractionPageWithRole = (props) => {
+const FeaturesPageWithRole = (props) => {
   const userRole = useUserRole();
   return (
-    <ConnectedFeatureExtractionPage
+    <ConnectedFeaturesPage
       {...props}
       userRole={userRole}
       isSignedIn={userRole.isSignedIn}
@@ -507,4 +507,4 @@ const FeatureExtractionPageWithRole = (props) => {
   );
 };
 
-export default FeatureExtractionPageWithRole;
+export default FeaturesPageWithRole;

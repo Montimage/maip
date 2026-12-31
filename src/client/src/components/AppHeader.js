@@ -3,9 +3,9 @@ import { connect } from "react-redux";
 import { Button, Layout } from "antd";
 import { Link } from "react-router-dom";
 import { LoginOutlined, MenuOutlined } from "@ant-design/icons";
-import "./styles.css";
-import { useUserRole } from '../../hooks/useUserRole';
-import { ThemeToggle } from '../ThemeMode';
+import "./AppHeader.css";
+import { useUserRole } from '../hooks/useUserRole';
+import { ThemeToggle } from './ThemeMode';
 
 // Determine if Clerk is configured at build time
 const HAS_CLERK_KEY = !!(process.env.REACT_APP_CLERK_PUBLISHABLE_KEY);
@@ -20,13 +20,13 @@ if (HAS_CLERK_KEY) {
     SignInButton = clerkReact.SignInButton;
     UserButton = clerkReact.UserButton;
   } catch (error) {
-    console.warn('[MAIPHeader] Clerk not available:', error);
+    console.warn('[AppHeader] Clerk not available:', error);
   }
 }
 
 const { Header } = Layout;
 
-class MAIPHeader extends Component {
+class AppHeader extends Component {
 
   render() {
 
@@ -119,4 +119,4 @@ function withUserRole(Component) {
   };
 }
 
-export default withUserRole(connect(mapPropsToStates)(MAIPHeader));
+export default withUserRole(connect(mapPropsToStates)(AppHeader));

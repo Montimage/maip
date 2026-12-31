@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { Slider, Table, Col, Row, Card, Statistic, Spin } from 'antd';
 import { Heatmap, Column } from '../components/charts';
 import { SectionTitle, ModelSelect, EmptyState, ErrorAlert } from '../components/ui';
@@ -28,13 +28,12 @@ import {
   requestBuildConfigModel,
   requestPredictionsModel,
 } from "../api";
-import './styles.css';
 
 // TODO: recheck cutOff, get errors when update Cutoff percentile of samples for AD models
 
 const isModelIdPresent = () => isModelIdInPath("accountability");
 
-class AccountabilityMetricsPage extends Component {
+class AccountabilityPage extends Component {
   constructor(props) {
     super(props);
 
@@ -257,7 +256,7 @@ class AccountabilityMetricsPage extends Component {
       'Analyze model accountability and performance metrics';
 
     return (
-      <LayoutPage 
+      <PageLayout 
         pageTitle="Accountability Metrics" 
         pageSubTitle={subTitle}
       >
@@ -357,7 +356,7 @@ class AccountabilityMetricsPage extends Component {
         <SectionTitle>Accountability Metrics</SectionTitle>
         
         {this.renderMetricsCards()}
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }
@@ -372,4 +371,4 @@ const mapDispatchToProps = (dispatch) => ({
   fetchMetricCurrentness: (modelId) => dispatch(requestMetricCurrentness(modelId)),
 });
 
-export default connect(mapPropsToStates, mapDispatchToProps)(AccountabilityMetricsPage);
+export default connect(mapPropsToStates, mapDispatchToProps)(AccountabilityPage);

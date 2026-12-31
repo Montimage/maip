@@ -18,9 +18,9 @@ jest.mock('remark-gfm', () => ({ __esModule: true, default: () => {} }));
 
 const ROUTES = [
   '/', '/about', '/features', '/dpi', '/network',
-  '/models/all', '/models/comparison', '/models/retrain', '/models/retrain/model_1',
-  '/models/datasets/model_1/train', '/build/ad',
-  '/predict', '/predict/offline', '/predict/model_1', '/predict/rule-based',
+  '/models', '/models/compare', '/models/retrain', '/models/retrain/model_1',
+  '/models/datasets/model_1/train', '/build',
+  '/predict', '/predict/model_1', '/rules',
   '/attacks', '/attacks/model_1',
   '/xai/shap', '/xai/shap/model_1', '/xai/lime', '/xai/lime/model_1',
   '/metrics/accountability', '/metrics/accountability/model_1',
@@ -95,5 +95,27 @@ describe('every route renders', () => {
     expect(crashed && crashed.closest('.ant-alert').textContent).toBeFalsy();
     expect(pageErrors).toEqual([]);
     expect(heading && heading.textContent).toBeTruthy();
+  }, 20000);
+});
+
+describe('old paths redirect', () => {
+  test.each([
+    ['/build/ad', '/build'],
+    ['/models/all', '/models'],
+    ['/models/comparison?model1=a&model2=b', '/models/compare?model1=a&model2=b'],
+    ['/predict/rule-based', '/rules'],
+    ['/predict/offline', '/predict'],
+    ['/predict/online/model_1', '/predict/model_1'],
+  ])('%s -> %s', async (from, to) => {
+    window.history.pushState({}, '', from);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    // eslint-disable-next-line testing-library/no-unnecessary-act
+    await act(async () => {
+      root.render(<Provider store={configStore()}><App /></Provider>);
+    });
+    await flush(50);
+    expect(window.location.pathname + window.location.search).toBe(to);
+    await act(async () => root.unmount());
   }, 20000);
 });

@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { Button, Card, Select, Row, Col, Divider, Space, message, Tooltip } from 'antd';
 import { StopOutlined, FolderOpenOutlined, LockOutlined, ApartmentOutlined, ApiOutlined } from '@ant-design/icons';
 import { SERVER_URL } from '../constants';
@@ -806,7 +806,7 @@ class DPIPage extends Component {
     } = this.state;
 
     return (
-      <LayoutPage 
+      <PageLayout 
         pageTitle="Deep Packet Inspection" 
         pageSubTitle="Analyze network traffic with protocol hierarchy, statistics, and flow patterns using mmt-probe"
       >
@@ -1111,7 +1111,7 @@ class DPIPage extends Component {
               </Row>
             </>
           )}
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }

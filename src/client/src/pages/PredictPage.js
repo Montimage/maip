@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { message, Menu } from 'antd';
 import { LockOutlined } from "@ant-design/icons";
 import { connect } from "react-redux";
@@ -82,7 +82,7 @@ class PredictPage extends Component {
 
   // Extract flow details (IPs, ports, rates, sessionId) from a record
   /** True on /predict/<modelId>; read on each call since pages are reached without reloads */
-  isModelIdPresent = () => isModelIdInPath('offline', 'online', 'predict');
+  isModelIdPresent = () => isModelIdInPath('predict');
 
   computeFlowDetails = (record) => {
     const keyList = Object.keys(record).filter(k => k !== 'key');
@@ -143,29 +143,9 @@ class PredictPage extends Component {
   }
 
   componentDidMount() {
-    const path = getLastPath();
-    
-    // Determine initial mode from URL (with permission check)
-    if (path === 'online') {
-      // Only allow online mode if user has permission
-      if (this.props.canPerformOnlineActions) {
-        this.setState({ mode: 'online' });
-      } else {
-        // Redirect non-admin users to offline mode
-        this.setState({ mode: 'offline' });
-        window.history.replaceState(null, '', '/predict/offline');
-        message.warning('Administrator privileges required for online predictions. Switched to offline mode.');
-      }
-    } else if (path === 'offline') {
-      this.setState({ mode: 'offline' });
-    } else if (path === 'predict' || !path) {
-      // Default to offline mode if no specific mode in URL
-      this.setState({ mode: 'offline' });
-    }
-    
-    // Only set modelId if path is not a reserved word (online/offline/predict)
-    if (this.isModelIdPresent() && path !== 'online' && path !== 'offline' && path !== 'predict') {
-      this.setState({ modelId: path });
+    // /predict/<modelId> preselects the model
+    if (this.isModelIdPresent()) {
+      this.setState({ modelId: getLastPath() });
     }
     this.props.fetchAllReports();
     this.props.fetchAllModels();
@@ -914,10 +894,10 @@ class PredictPage extends Component {
 
   render() {
     return (
-      <LayoutPage pageTitle="Anomaly Prediction" pageSubTitle="Offline and online prediction using models">
+      <PageLayout pageTitle="Anomaly Prediction" pageSubTitle="Offline and online prediction using models">
         {this.renderConfiguration()}
         {this.renderResults()}
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }

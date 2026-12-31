@@ -69,7 +69,7 @@ function* handleRequestRunLime(action) {
             jobComplete = true;
             
             // Force page refresh by setting isRunning to false
-            // This triggers componentDidUpdate in XAILimePage
+            // This triggers componentDidUpdate in LimePage
             yield put(setXAIStatus({ isRunning: false }));
             
             // Show completion notification using Ant Design directly

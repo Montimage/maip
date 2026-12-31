@@ -1,7 +1,7 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
 import { Row, Col, Tooltip, Table, Card, Tag } from "antd";
-import LayoutPage from "./LayoutPage";
+import PageLayout from '../components/PageLayout';
 import { Heatmap, Column } from '../components/charts';
 import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
 import { colors } from '../theme';
@@ -21,7 +21,6 @@ import {
   requestBuildConfigModel,
   requestPredictionsModel,
 } from "../api";
-import './styles.css';
 
 const {
   TABLE_BUILD_CONFIGS,
@@ -29,7 +28,7 @@ const {
 
 // TODO: add Grouped Column plot to compare model performance of 2 models?
 
-class ModelListPage extends Component {
+class ModelsPage extends Component {
   constructor(props) {
     super(props);
     this.state = {
@@ -97,7 +96,7 @@ class ModelListPage extends Component {
     }
 
     const predictionsValues = await requestPredictionsModel(modelId);
-    const predictions = predictionsValues.split('\n').map((d) => ({
+    const predictions = (predictionsValues || '').split('\n').map((d) => ({
       prediction: parseFloat(d.split(',')[0]),
       trueLabel: parseInt(d.split(',')[1]),
     }));
@@ -159,7 +158,7 @@ class ModelListPage extends Component {
     const cmStyle = "cmAD";
 
     return (
-      <LayoutPage pageTitle="Models Comparison" pageSubTitle="Comparing models based on performance metrics">
+      <PageLayout pageTitle="Models Comparison" pageSubTitle="Comparing models based on performance metrics">
         
         {/* Configuration Section */}
         <SectionTitle>Configuration</SectionTitle>
@@ -628,7 +627,7 @@ class ModelListPage extends Component {
             />
           </Card>
         )}
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }
@@ -641,4 +640,4 @@ const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
 });
 
-export default connect(mapPropsToStates, mapDispatchToProps)(ModelListPage);
+export default connect(mapPropsToStates, mapDispatchToProps)(ModelsPage);

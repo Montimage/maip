@@ -81,7 +81,7 @@ function* handleRequestRunShap(action) {
             jobComplete = true;
             
             // Force page refresh by setting isRunning to false
-            // This triggers componentDidUpdate in XAIShapPage
+            // This triggers componentDidUpdate in ShapPage
             yield put(setXAIStatus({ isRunning: false }));
             
             // Show completion notification using Ant Design directly

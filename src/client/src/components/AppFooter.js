@@ -1,11 +1,11 @@
 import React from "react";
 import { Layout } from "antd";
-import VERSION from "../../version";
+import VERSION from "../version";
 
 const { Footer } = Layout;
 
 // Light footer at the end of the page content; only the header uses the dark theme
-const MAIPFooter = () => (
+const AppFooter = () => (
   <Footer
     style={{
       textAlign: "center",
@@ -21,4 +21,4 @@ const MAIPFooter = () => (
   </Footer>
 );
 
-export default MAIPFooter;
+export default AppFooter;

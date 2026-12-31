@@ -1,5 +1,5 @@
 import React, { Component } from "react";
-import LayoutPage from "./LayoutPage";
+import PageLayout from '../components/PageLayout';
 import { 
   getBeforeLastPath,
   getLastPath,
@@ -85,7 +85,7 @@ class DatasetPage extends Component {
     const scatterBuilder = (data, x, y) => getConfigScatterPlot(modelId, data, x, y);
 
     return (
-      <LayoutPage pageTitle="Dataset" 
+      <PageLayout pageTitle="Dataset" 
         pageSubTitle={`${datasetType.charAt(0).toUpperCase() + datasetType.slice(1)}ing dataset of the model ${modelId}`}>
 
         {/* Dataset Summary */}
@@ -177,7 +177,7 @@ class DatasetPage extends Component {
           restrictBarToOptionsOnly={true}
         />
         
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }

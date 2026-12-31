@@ -1,10 +1,10 @@
 import React from 'react';
 import { Divider, Tooltip, Select, Row, Col, Table, Card } from 'antd';
-import { Bar, Box, Histogram, Heatmap } from '../charts';
-import { colors } from '../../theme';
-import { getConfigHistogram, getConfigBarPlot, getTableDatasetsStats } from '../../utils';
+import { Bar, Box, Histogram, Heatmap } from './charts';
+import { colors } from '../theme';
+import { getConfigHistogram, getConfigBarPlot, getTableDatasetsStats } from '../utils';
 
-const { BIN_CHOICES, DATASET_TABLE_STATS } = require('../../constants');
+const { BIN_CHOICES, DATASET_TABLE_STATS } = require('../constants');
 const { Option } = Select;
 
 function inferFeatureNames(data = []) {

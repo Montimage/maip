@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { useNavigate } from 'react-router-dom';
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { connect } from "react-redux";
 import { Row, Col, Tooltip, Upload, Button, InputNumber, Form, Select, Card, Divider, Statistic } from 'antd';
 import { UploadOutlined, RocketOutlined, LockOutlined } from "@ant-design/icons";
@@ -12,7 +12,7 @@ import { requestMMTStatus, requestBuildModel, requestBuildStatus, requestAllRepo
 import { FORM_LAYOUT, SERVER_URL, FEATURES_OPTIONS } from "../constants";
 import { pcapCustomRequest, validatePcapFile } from '../utils/pcap';
 
-class BuildADPage extends Component {
+class BuildPage extends Component {
   constructor(props) {
     super(props);
     this.state = {
@@ -176,7 +176,7 @@ class BuildADPage extends Component {
         });
         // Navigate to models page after successful build
         if (this.props.navigate) {
-          this.props.navigate('/models/all');
+          this.props.navigate('/models');
         }
       }
     }
@@ -240,7 +240,7 @@ class BuildADPage extends Component {
     };
 
     return (
-      <LayoutPage pageTitle="Build Models" pageSubTitle="Build a new AI model for anomaly detection">
+      <PageLayout pageTitle="Build Models" pageSubTitle="Build a new AI model for anomaly detection">
         {/* Overlay message for non-admin users */}
         {!isAdmin && (
           <div style={overlayMessageStyle}>
@@ -501,7 +501,7 @@ class BuildADPage extends Component {
           </Row>
         </Card>
         </div>
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }
@@ -527,9 +527,9 @@ function withNavigation(ComponentWithNav) {
 }
 
 // Wrap with role check
-const BuildADPageWithRole = (props) => {
+const BuildPageWithRole = (props) => {
   const userRole = useUserRole();
-  return <BuildADPage {...props} isAdmin={userRole.isAdmin} isSignedIn={userRole.isSignedIn} />;
+  return <BuildPage {...props} isAdmin={userRole.isAdmin} isSignedIn={userRole.isSignedIn} />;
 };
 
-export default connect(mapPropsToStates, mapDispatchToProps)(withNavigation(BuildADPageWithRole));
+export default connect(mapPropsToStates, mapDispatchToProps)(withNavigation(BuildPageWithRole));

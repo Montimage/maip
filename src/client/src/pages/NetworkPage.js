@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { Button, Card, Alert, Row, Col, message, Typography } from 'antd';
 import { GlobalOutlined, ApartmentOutlined, UserOutlined, SwapOutlined, ApiOutlined } from '@ant-design/icons';
 import { SERVER_URL } from '../constants';
@@ -343,7 +343,7 @@ class NetworkPage extends Component {
     const { pcapFiles, selectedPcap, uploadedPcapName, loading, error } = this.state;
 
     return (
-      <LayoutPage 
+      <PageLayout 
         pageTitle="Network Analysis" 
         pageSubTitle="Analyze network topology, geographic distribution, and communication patterns from DPI results"
       >
@@ -482,7 +482,7 @@ class NetworkPage extends Component {
               </Card>
             </Col>
           </Row>
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }

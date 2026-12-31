@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Card, Alert } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -33,7 +33,7 @@ import {
 
 const isModelIdPresent = () => isModelIdInPath("lime");
 
-class XAILimePage extends Component {
+class LimePage extends Component {
   constructor(props) {
     super(props);
     this.state = {
@@ -382,7 +382,7 @@ class XAILimePage extends Component {
       "Local Interpretable Model-Agnostic Explanations (LIME) of the models' predictions";
 
     return (
-      <LayoutPage pageTitle="LIME Explanations" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="LIME Explanations" pageSubTitle={subTitle}>
         
         <SectionTitle>Configuration</SectionTitle>
         
@@ -602,7 +602,7 @@ class XAILimePage extends Component {
             )}
           </Col>
         </Row>
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }
@@ -618,9 +618,9 @@ const mapDispatchToProps = (dispatch) => ({
 });
 
 // HOC to inject userRole
-const XAILimePageWithUserRole = (props) => {
+const LimePageWithUserRole = (props) => {
   const userRole = useUserRole();
-  return <XAILimePage {...props} userRole={userRole} />;
+  return <LimePage {...props} userRole={userRole} />;
 };
 
-export default connect(mapPropsToStates, mapDispatchToProps)(XAILimePageWithUserRole);
+export default connect(mapPropsToStates, mapDispatchToProps)(LimePageWithUserRole);

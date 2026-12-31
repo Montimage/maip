@@ -1,6 +1,6 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
-import LayoutPage from "./LayoutPage";
+import PageLayout from '../components/PageLayout';
 import { useUserRole } from "../hooks/useUserRole";
 import {
   requestAllModels,
@@ -308,7 +308,7 @@ class AttacksPage extends Component {
       'Adversarial attacks against models';
 
     return (
-      <LayoutPage pageTitle="Adversarial Attacks" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="Adversarial Attacks" pageSubTitle={subTitle}>
         
         <SectionTitle>Configuration</SectionTitle>
         
@@ -514,7 +514,7 @@ class AttacksPage extends Component {
             </Card>
           </>
         )}
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }

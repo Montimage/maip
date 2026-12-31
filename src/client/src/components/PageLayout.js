@@ -5,10 +5,10 @@ import { resetNotification } from "../actions";
 import { PageHeader } from "../components/ui";
 import notify from "../utils/notify";
 import { layout } from "../theme";
-import "./styles.css";
+import "./PageLayout.css";
 
 /** Page frame shared by all pages: title, subtitle, loading state and Redux notifications. */
-function LayoutPage({ requesting, notification, resetNotification, pageTitle, pageSubTitle, pageExtra, children }) {
+function PageLayout({ requesting, notification, resetNotification, pageTitle, pageSubTitle, pageExtra, children }) {
   // Notifications sent through Redux (sagas): show each once, not on every render
   useEffect(() => {
     if (!notification) return;
@@ -38,4 +38,4 @@ const mapDispatchToProps = (dispatch) => ({
   resetNotification: () => dispatch(resetNotification()),
 });
 
-export default connect(mapPropsToStates, mapDispatchToProps)(LayoutPage);
+export default connect(mapPropsToStates, mapDispatchToProps)(PageLayout);

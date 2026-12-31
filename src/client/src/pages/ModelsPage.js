@@ -1,7 +1,7 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
 import { Modal, Tooltip, Table, Space, Button, Select, Tag, Card, Input } from "antd";
-import LayoutPage from "./LayoutPage";
+import PageLayout from '../components/PageLayout';
 import notify from "../utils/notify";
 import { EmptyState } from "../components/ui";
 import { colors } from "../theme";
@@ -27,7 +27,7 @@ import dayjs from "dayjs";
 import { goTo } from "../utils/navigation";
 const { Option, OptGroup } = Select;
 
-class ModelListPage extends Component {
+class ModelsPage extends Component {
   constructor(props) {
     super(props);
     this.state = {
@@ -416,7 +416,7 @@ class ModelListPage extends Component {
     ];
 
     return (
-      <LayoutPage pageTitle="All Models" pageSubTitle="All the machine learning models">
+      <PageLayout pageTitle="All Models" pageSubTitle="All the machine learning models">
         <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'flex-end' }}>
           <Tooltip title={!this.props.isAdmin ? "Admin access required" : "Delete all models from the database"}>
             <Button 
@@ -519,7 +519,7 @@ class ModelListPage extends Component {
             emptyText: <EmptyState description="No models found! Let's build a new one!" />,
           }}
         />
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }
@@ -549,4 +549,4 @@ function withUserRole(Component) {
   };
 }
 
-export default connect(mapPropsToStates, mapDispatchToProps)(withUserRole(ModelListPage));
+export default connect(mapPropsToStates, mapDispatchToProps)(withUserRole(ModelsPage));

@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { connect } from "react-redux";
 import { Row, Col, Card, Divider, Tooltip, Button, InputNumber, Form, Select, Statistic } from 'antd';
 import { LockOutlined, RocketOutlined } from '@ant-design/icons';
@@ -208,7 +208,7 @@ class RetrainPage extends Component {
     };
 
     return (
-      <LayoutPage pageTitle="Models Retraining" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="Models Retraining" pageSubTitle={subTitle}>
         {/* Overlay message for non-admin users */}
         {!isAdmin && (
           <div style={overlayMessageStyle}>
@@ -409,7 +409,7 @@ class RetrainPage extends Component {
               onClick={() => {
                 const originalModelId = this.state.modelId;
                 const retrainId = this.state.retrainId;
-                goTo(`/models/comparison?model1=${originalModelId}&model2=${retrainId}`);
+                goTo(`/models/compare?model1=${originalModelId}&model2=${retrainId}`);
               }}
             >
               Compare with Original Model
@@ -482,7 +482,7 @@ class RetrainPage extends Component {
           </Row>
         </Card>
         </div>
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }

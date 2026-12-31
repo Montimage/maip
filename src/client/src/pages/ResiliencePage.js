@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { Select, Col, Row, Button, Card, Statistic } from 'antd';
 import { Heatmap } from '../components/charts';
 import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
@@ -29,11 +29,10 @@ import {
   updateConfusionMatrix,
   removeCsvPath,
 } from "../utils";
-import './styles.css';
 
 const isModelIdPresent = () => isModelIdInPath("resilience");
 
-class ResilienceMetricsPage extends Component {
+class ResiliencePage extends Component {
   constructor(props) {
     super(props);
 
@@ -327,7 +326,7 @@ class ResilienceMetricsPage extends Component {
       'Analyze model resilience against adversarial attacks';
 
     return (
-      <LayoutPage pageTitle="Resilience Metrics" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="Resilience Metrics" pageSubTitle={subTitle}>
         <SectionTitle>Configuration</SectionTitle>
 
         <Card style={{ marginBottom: 16 }}>
@@ -507,7 +506,7 @@ class ResilienceMetricsPage extends Component {
             </Card>
           </Col>
         </Row>
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }
@@ -524,4 +523,4 @@ const mapDispatchToProps = (dispatch) => ({
     dispatch(requestRetrainModel({ modelId, trainingDataset, testingDataset, params })),
 });
 
-export default connect(mapPropsToStates, mapDispatchToProps)(ResilienceMetricsPage);
+export default connect(mapPropsToStates, mapDispatchToProps)(ResiliencePage);

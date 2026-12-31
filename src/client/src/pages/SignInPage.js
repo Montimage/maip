@@ -40,7 +40,7 @@ const SignInPage = () => {
           path="/sign-in"
           routing="path"
           signUpUrl="/sign-up"
-          afterSignInUrl="/models/all"
+          afterSignInUrl="/models"
         />
       </div>
     </Content>

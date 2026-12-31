@@ -6,7 +6,7 @@ import {
 import {
   CloudServerOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined,
 } from '@ant-design/icons';
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { SERVER_URL } from '../constants';
 import { ModelSelect, StatusTag } from '../components/ui';
 import notify from '../utils/notify';
@@ -418,7 +418,7 @@ export default function EdgesPage() {
   ];
 
   return (
-    <LayoutPage pageTitle="Edge Monitoring" pageSubTitle="Capture traffic on remote devices and analyse it in MAIP">
+    <PageLayout pageTitle="Edge Monitoring" pageSubTitle="Capture traffic on remote devices and analyse it in MAIP">
       <Card bordered={false} bodyStyle={{ padding: 0 }}>
         <Alert
           type="info"
@@ -444,6 +444,6 @@ export default function EdgesPage() {
       <CredentialsModal target={credentials} onClose={() => setCredentials(null)} onDone={load} />
       <AlertsModal target={alerts} onClose={() => setAlerts(null)} />
       <AnalyseModal target={analyse} onClose={() => setAnalyse(null)} onStarted={load} />
-    </LayoutPage>
+    </PageLayout>
   );
 }

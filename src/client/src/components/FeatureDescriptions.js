@@ -1,6 +1,6 @@
 import React from 'react';
 import { Table, Tag } from 'antd';
-const { AD_FEATURES_DESCRIPTIONS } = require('../../constants');
+const { AD_FEATURES_DESCRIPTIONS } = require('../constants');
 
 function inferDescriptionsFromData(data = []) {
   return AD_FEATURES_DESCRIPTIONS;

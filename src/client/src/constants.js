@@ -489,7 +489,7 @@ const DATASET_TABLE_STATS = [
   },
 ];
 
-// AccountabilityMetricsPage.js
+// AccountabilityPage.js
 const COLUMNS_CURRENTNESS_METRICS = [
   {
     title: 'XAI Method',
@@ -503,10 +503,10 @@ const COLUMNS_CURRENTNESS_METRICS = [
   },
 ];
 
-// ResilienceMetricsPage.js
+// ResiliencePage.js
 const HEADER_ACCURACY_STATS = ["precision", "recall", "f1-score", "support"];
 
-// XAIShapPage.js
+// ShapPage.js
 const SHAP_URL = `${SERVER_URL}/api/xai/shap`;
 
 const COLUMNS_TOP_FEATURES = [
@@ -540,7 +540,7 @@ const XAI_SLIDER_MARKS = {
 
 const AD_OUTPUT_LABELS = ["Normal traffic", "Malware traffic"];
 const AD_OUTPUT_LABELS_XAI = ["", "Malware"];
-// XAILimePage.js
+// LimePage.js
 const LIME_URL = `${SERVER_URL}/api/xai/lime`;
 // Assistant API (LLM explanations)
 const ASSISTANT_URL = `${SERVER_URL}/api/assistant`;

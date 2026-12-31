@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import LayoutPage from './LayoutPage';
+import PageLayout from '../components/PageLayout';
 import { Select, Button, Table, Divider, Tooltip, Spin, message, Dropdown, Menu, Modal, Card, Row, Col, Statistic, Tag, Space, Typography, Input, Collapse, Popconfirm } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, CheckCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
@@ -14,7 +14,7 @@ import { requestRuleStatus, requestRuleAlerts, requestRuleOnlineStart, requestRu
 import { computeFlowDetails } from '../utils/flowDetails';
 import PcapPicker from '../components/PcapPicker';
 
-class PredictRuleBasedPage extends Component {
+class RulesPage extends Component {
   constructor(props) {
     super(props);
     this.state = {
@@ -731,7 +731,7 @@ class PredictRuleBasedPage extends Component {
     }));
     
     return (
-      <LayoutPage pageTitle="Rule-based Detection" pageSubTitle="Detect anomalies using predefined rules using mmt-security">
+      <PageLayout pageTitle="Rule-based Detection" pageSubTitle="Detect anomalies using predefined rules using mmt-security">
         
         <SectionTitle>Configuration</SectionTitle>
         
@@ -957,15 +957,15 @@ class PredictRuleBasedPage extends Component {
                 style={{ fontFamily: 'monospace', fontSize: 12 }}
               />}
         </Modal>
-      </LayoutPage>
+      </PageLayout>
     );
   }
 }
 
 // Wrap with role check
-const PredictRuleBasedPageWithRole = (props) => {
+const RulesPageWithRole = (props) => {
   const userRole = useUserRole();
-  return <PredictRuleBasedPage {...props} userRole={userRole} canPerformOnlineActions={userRole.canPerformOnlineActions} isAdmin={userRole.isAdmin} isSignedIn={userRole.isSignedIn} isAuthLoaded={userRole.isLoaded} />;
+  return <RulesPage {...props} userRole={userRole} canPerformOnlineActions={userRole.canPerformOnlineActions} isAdmin={userRole.isAdmin} isSignedIn={userRole.isSignedIn} isAuthLoaded={userRole.isLoaded} />;
 };
 
-export default PredictRuleBasedPageWithRole;
+export default RulesPageWithRole;
