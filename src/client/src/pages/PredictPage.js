@@ -1,35 +1,23 @@
 import React, { Component } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import LayoutPage from './LayoutPage';
-import { Table, Tooltip, message, Spin, Button, Select, Menu, Modal, Divider, Card, Row, Col, Statistic, Tag, Space, InputNumber } from 'antd';
-import { CheckCircleOutlined, WarningOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined } from "@ant-design/icons";
+import { message, Menu } from 'antd';
+import { LockOutlined } from "@ant-design/icons";
 import { connect } from "react-redux";
 import { useUserRole } from '../hooks/useUserRole';
-import { Pie, Bar } from '../components/charts';
-import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
+
+
 import { colors } from '../theme';
 import notify from '../utils/notify';
 import { SERVER_URL } from "../constants";
 import { requestBuildConfigModel, requestAllReports, requestAllModels, requestPredict, requestPredictStatus, requestRunLime } from "../actions";
 import { requestMMTStatus, requestMMTOffline, requestCsvReports, requestPredictStats, requestPredictionAttack, requestAssistantExplainFlow, requestPredictStatus as apiRequestPredictStatus } from "../api";
-import { getFilteredModelsOptions, getLastPath } from "../utils";
+import { getLastPath, isModelIdInPath } from "../utils";
 import { buildAttackTable } from '../utils/attacksTable';
 import { goTo } from "../utils/navigation";
-import PcapPicker from "../components/PcapPicker";
+import * as configurationSection from "./predict/configuration";
+import * as resultsSection from "./predict/results";
 
-// Results of a previous prediction, cleared whenever the PCAP changes
-const EMPTY_PREDICTION = {
-  testingDataset: null,
-  wasUploaded: false,
-  predictStats: null,
-  attackRows: [],
-  attackFlowColumns: [],
-  mitigationColumns: [],
-  attackCsv: null,
-};
 
-let isModelIdPresent = getLastPath() !== "offline" && getLastPath() !== "online" && getLastPath() !== "predict";
 
 class PredictPage extends Component {
   constructor(props) {
@@ -93,6 +81,9 @@ class PredictPage extends Component {
   }
 
   // Extract flow details (IPs, ports, rates, sessionId) from a record
+  /** True on /predict/<modelId>; read on each call since pages are reached without reloads */
+  isModelIdPresent = () => isModelIdInPath('offline', 'online', 'predict');
+
   computeFlowDetails = (record) => {
     const keyList = Object.keys(record).filter(k => k !== 'key');
     
@@ -173,7 +164,7 @@ class PredictPage extends Component {
     }
     
     // Only set modelId if path is not a reserved word (online/offline/predict)
-    if (isModelIdPresent && path !== 'online' && path !== 'offline' && path !== 'predict') {
+    if (this.isModelIdPresent() && path !== 'online' && path !== 'offline' && path !== 'predict') {
       this.setState({ modelId: path });
     }
     this.props.fetchAllReports();
@@ -316,7 +307,7 @@ class PredictPage extends Component {
       isRunning,
     } = this.state;
 
-    let fetchModelId = isModelIdPresent ? getLastPath() : modelId;
+    let fetchModelId = this.isModelIdPresent() ? getLastPath() : modelId;
     let csvReports = [];
     let updatedTestingDataset = null;
 
@@ -922,543 +913,16 @@ class PredictPage extends Component {
   }
 
   render() {
-    const { models, reports } = this.props;
-    const { mode, modelId, isRunning, predictStats, isCapturing, aggregateNormal, aggregateMalicious, lastSliceStats } = this.state;
-
-    const reportsOptions = reports ? reports.map(report => ({
-      value: report,
-      label: report,
-    })) : [];
-
-    const modelsOptions = getFilteredModelsOptions(models);
-
-    const subTitle = 'Offline and online prediction using models';
-
-    let tableConfig, maliciousFlows, predictOutput;
-    let normalFlows = 0;
-    let totalFlows = 0;
-    
-    // Handle both offline and online modes
-    if (mode === 'online' && (aggregateNormal > 0 || aggregateMalicious > 0)) {
-      normalFlows = aggregateNormal;
-      maliciousFlows = aggregateMalicious;
-      totalFlows = normalFlows + maliciousFlows;
-      const dataSource = [{ key: 'agg', "Normal flows": String(normalFlows), "Malicious flows": String(maliciousFlows), "Total flows": String(totalFlows) }];
-      const columns = [
-        { title: 'Normal flows', dataIndex: 'Normal flows', align: 'center' },
-        { title: 'Malicious flows', dataIndex: 'Malicious flows', align: 'center' },
-        { title: 'Total flows', dataIndex: 'Total flows', align: 'center' },
-      ];
-      tableConfig = { dataSource, columns, pagination: false };
-    } else if (mode === 'online' && lastSliceStats) {
-      const values = lastSliceStats.trim().split('\n')[1].split(',');
-      const n = parseInt(values[0], 10) || 0;
-      const m = parseInt(values[1], 10) || 0;
-      normalFlows = n; maliciousFlows = m; totalFlows = n + m;
-      const dataSource = [{ key: 'last', "Normal flows": values[0], "Malicious flows": values[1], "Total flows": values[2] }];
-      const columns = [
-        { title: 'Normal flows', dataIndex: 'Normal flows', align: 'center' },
-        { title: 'Malicious flows', dataIndex: 'Malicious flows', align: 'center' },
-        { title: 'Total flows', dataIndex: 'Total flows', align: 'center' },
-      ];
-      tableConfig = { dataSource, columns, pagination: false };
-    } else if (mode === 'offline' && predictStats) {
-      const predictResult = this.handleTablePredictStats(predictStats);
-      tableConfig = predictResult.tableConfig;
-      maliciousFlows = predictResult.maliciousFlows;
-      normalFlows = predictResult.normalFlows;
-      totalFlows = normalFlows + maliciousFlows;
-    }
-    
-    if (maliciousFlows > 0) {
-      predictOutput = "The model predicts that the given network traffic contains Malicious activity";
-    } else if (totalFlows > 0) {
-      predictOutput = "The model predicts that the given network traffic is Normal";
-    }
-
-    const donutData = [
-      { type: 'Normal', value: normalFlows },
-      { type: 'Malicious', value: maliciousFlows || 0 },
-    ];
-    const donutConfig = {
-      data: donutData,
-      angleField: 'value',
-      colorField: 'type',
-      radius: 1,
-      innerRadius: 0.64,
-      legend: { position: 'right' },
-      label: {
-        type: 'inner',
-        offset: '-50%',
-        content: ({ percent }) => `${(percent * 100).toFixed(0)}%`,
-        style: { fontSize: 14, textAlign: 'center' },
-      },
-      color: ['#5B8FF9', '#F4664A'],
-      interactions: [{ type: 'element-active' }],
-      statistic: {
-        title: false,
-        content: {
-          content: totalFlows ? `${totalFlows}` : '',
-          style: { fontSize: 16 },
-        },
-      },
-    };
-
-    const maliciousRate = totalFlows > 0 ? maliciousFlows / totalFlows : 0;
-
-    const onSyncPaginate = (pagination) => {
-      this.setState({ attackPagination: { current: pagination.current, pageSize: pagination.pageSize } });
-    };
-
-    // Analyze malicious flows for top sources
-    const analyzeTopSources = () => {
-      const { attackRows } = this.state;
-      if (!attackRows || attackRows.length === 0) return null;
-
-      const srcIpCounts = {};
-      const dstIpCounts = {};
-      attackRows.forEach((row, idx) => {
-        // Extract IPs from ip.pkts_per_flow column which has format: "['ip1', 'ip2']"
-        const pktsPerFlow = row['ip.pkts_per_flow'];
-        let srcIp = null;
-        let dstIp = null;
-        
-        if (pktsPerFlow && typeof pktsPerFlow === 'string') {
-          // Parse the Python list string format: "['222.25.140.255', '222.25.140.74']"
-          const matches = pktsPerFlow.match(/\['([^']+)',\s*'([^']+)'\]/);
-          if (matches && matches.length === 3) {
-            srcIp = matches[1];
-            dstIp = matches[2];
-          }
-        }
-        // Count source IPs
-        if (srcIp && this.isValidIPv4(srcIp)) {
-          srcIpCounts[srcIp] = (srcIpCounts[srcIp] || 0) + 1;
-        }
-        
-        // Count destination IPs
-        if (dstIp && this.isValidIPv4(dstIp)) {
-          dstIpCounts[dstIp] = (dstIpCounts[dstIp] || 0) + 1;
-        }
-      });
-
-
-      // Convert to sorted arrays (top 10)
-      const topSrcIPs = Object.entries(srcIpCounts)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 10)
-        .map(([ip, count]) => ({ name: ip, value: count }));
-
-      // Use destination IPs if no source IPs found
-      const topDstIPs = topSrcIPs.length === 0 
-        ? Object.entries(dstIpCounts)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 10)
-            .map(([ip, count]) => ({ name: ip, value: count }))
-        : [];
-
-      const result = { 
-        topSrcIPs: topSrcIPs.length > 0 ? topSrcIPs : topDstIPs
-      };
-      
-      return result;
-    };
-
-    const topSourcesData = this.state.attackRows && this.state.attackRows.length > 0 ? analyzeTopSources() : null;
-    
-
     return (
-      <LayoutPage pageTitle="Anomaly Prediction" pageSubTitle={subTitle}>
-        
-        <SectionTitle>Configuration</SectionTitle>
-        
-        <Card style={{ marginBottom: 16 }}>
-          <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-            <Col flex="none">
-              <strong style={{ marginRight: 8 }}>Mode:</strong>
-            </Col>
-            <Col flex="none">
-              <Select
-                value={mode}
-                onChange={(value) => {
-                  // Prevent switching to online if user doesn't have permission
-                  if (value === 'online' && !this.props.canPerformOnlineActions) {
-                    message.warning('Administrator privileges required for online predictions');
-                    return;
-                  }
-                  this.setState({ 
-                    mode: value,
-                    predictStats: null,
-                    attackRows: [],
-                    aggregateNormal: 0,
-                    aggregateMalicious: 0,
-                    lastSliceStats: null,
-                    hasResultsShown: false,
-                  });
-                }}
-                style={{ width: 200 }}
-                disabled={isRunning || isCapturing}
-              >
-                <Select.Option value="offline">Offline (PCAP)</Select.Option>
-                <Select.Option value="online" disabled={!this.props.canPerformOnlineActions}>
-                  <Tooltip title={!this.props.canPerformOnlineActions ? "Admin access required" : ""}>
-                    Online (Interface) {!this.props.canPerformOnlineActions && <LockOutlined />}
-                  </Tooltip>
-                </Select.Option>
-              </Select>
-            </Col>
-          </Row>
-          
-          <Divider style={{ margin: '16px 0' }} />
-        
-        {mode === 'offline' ? (
-          <>
-            <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-              <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-                <strong><span style={{ color: colors.error }}>* </span>Model:</strong>
-              </Col>
-              <Col span={18}>
-                <ModelSelect
-                  models={modelsOptions}
-                  style={{ maxWidth: 500 }}
-                  value={this.state.modelId}
-                  disabled={isRunning}
-                  onChange={(value) => {
-                    this.setState({ modelId: value, predictStats: null });
-                  }}
-                />
-              </Col>
-            </Row>
-            
-            <Row gutter={16} align="top" style={{ marginBottom: 16 }}>
-              <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-                <strong><span style={{ color: colors.error }}>* </span>PCAP File:</strong>
-              </Col>
-              <Col span={18}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <PcapPicker
-                    pcaps={this.state.pcapFiles}
-                    value={this.state.testingPcapFile}
-                    uploaded={this.state.wasUploaded}
-                    canUpload={this.props.isSignedIn}
-                    disabled={isRunning}
-                    uploadDisabled={!!this.state.testingPcapFile}
-                    purpose="prediction"
-                    onChange={(value) => {
-                      if (value) {
-                        // Forget the cached report of this PCAP to force a fresh analysis
-                        try {
-                          const map = JSON.parse(localStorage.getItem('pcapToReport') || '{}');
-                          if (map && map[value]) {
-                            delete map[value];
-                            localStorage.setItem('pcapToReport', JSON.stringify(map));
-                          }
-                        } catch (e) {
-                          // ignore
-                        }
-                      }
-                      this.setState({ ...EMPTY_PREDICTION, testingPcapFile: value });
-                    }}
-                    onClear={() => this.setState({ ...EMPTY_PREDICTION, testingPcapFile: null })}
-                    onUploaded={(name) => {
-                      this.setState({ testingPcapFile: name, wasUploaded: true });
-                      this.fetchPcapFiles();
-                    }}
-                  />
-                </div>
-              </Col>
-            </Row>
-            
-            <Row gutter={16} align="middle" style={{ marginTop: 24 }}>
-              <Col span={6}></Col>
-              <Col span={18}>
-                <Button type="primary"
-                  icon={<PlayCircleOutlined />}
-                  onClick={this.handlePredictOffline}
-                  disabled={ isRunning || !this.state.modelId || !this.state.testingPcapFile }
-                  loading={isRunning}
-                >
-                  Predict
-                </Button>
-              </Col>
-            </Row>
-          </>
-        ) : (
-          <>
-            <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-              <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-                <strong><span style={{ color: colors.error }}>* </span>Model:</strong>
-              </Col>
-              <Col span={18}>
-                <ModelSelect
-                  models={modelsOptions}
-                  style={{ maxWidth: 500 }}
-                  value={this.state.modelId}
-                  disabled={isModelIdPresent || isCapturing}
-                  onChange={(value) => {
-                    this.setState({ modelId: value });
-                  }}
-                />
-              </Col>
-            </Row>
-            
-            <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-              <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-                <strong><span style={{ color: colors.error }}>* </span>Interface:</strong>
-              </Col>
-              <Col span={18}>
-                <Select placeholder="Select a network interface ..."
-                  style={{ width: '100%', maxWidth: 500 }}
-                  allowClear showSearch
-                  disabled={isCapturing}
-                  value={this.state.interface}
-                  onChange={v => this.setState({ interface: v })}
-                  options={this.state.interfacesOptions}
-                />
-              </Col>
-            </Row>
-            
-            <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-              <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-                <strong>Window (s):</strong>
-              </Col>
-              <Col span={18}>
-                <InputNumber 
-                  min={3} 
-                  max={60} 
-                  disabled={isCapturing}
-                  value={this.state.windowSec} 
-                  defaultValue={10} 
-                  onChange={(v) => this.setState({ windowSec: v || 10 })}
-                  style={{ width: 100 }}
-                />
-              </Col>
-            </Row>
-            
-            <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-              <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-                <strong>Duration (s):</strong>
-              </Col>
-              <Col span={18}>
-                <InputNumber
-                  min={this.state.windowSec}
-                  max={3600}
-                  disabled={isCapturing}
-                  value={this.state.totalDurationSec}
-                  placeholder="Until Stop"
-                  onChange={(v) => this.setState({ totalDurationSec: (v === undefined || v === null) ? null : v })}
-                  style={{ width: 150 }}
-                />
-              </Col>
-            </Row>
-            
-            <Row gutter={16} align="middle" style={{ marginTop: 24 }}>
-              <Col span={6}></Col>
-              <Col span={18}>
-                <Space size="small">
-                  <Button
-                    type="primary"
-                    icon={<PlayCircleOutlined />}
-                    onClick={this.handleButtonStart}
-                    disabled={ isCapturing || !this.state.modelId || !this.state.interface }
-                  >
-                    Start
-                  </Button>
-                  <Button
-                    icon={<StopOutlined />}
-                    onClick={this.handleButtonStop}
-                    disabled={!isCapturing}
-                  >
-                    Stop
-                  </Button>
-                </Space>
-              </Col>
-            </Row>
-          </>
-        )}
-        </Card>
-
-        <SectionTitle>Prediction Results</SectionTitle>
-        
-        { ((mode === 'offline' && predictStats && modelId && this.state.testingPcapFile) || (mode === 'online' && (this.state.hasResultsShown || aggregateNormal > 0 || aggregateMalicious > 0 || lastSliceStats || (this.state.attackRows && this.state.attackRows.length > 0)))) ? (
-          <>
-            {/* Flow Statistics - DPI Style */}
-            <Card style={{ marginBottom: 24 }}>
-              <div style={{ textAlign: 'center', marginBottom: 16 }}>
-                <strong style={{ fontSize: 16 }}>Prediction Summary</strong>
-              </div>
-              <Row gutter={8}>
-                <Col xs={24} sm={8} md={4}>
-                  <Card hoverable size="small" style={{ textAlign: 'center', minHeight: '92px' }}>
-                    <Statistic
-                      title={mode === 'offline' ? 'PCAP File' : 'Interface'}
-                      value={mode === 'offline' ? (this.state.testingPcapFile || 'N/A') : (this.state.interface || 'N/A')}
-                      valueStyle={{ fontSize: 11, fontWeight: 'bold', color: colors.purple, wordBreak: 'break-word', whiteSpace: 'normal', lineHeight: '1.3' }}
-                      prefix={<FileTextOutlined style={{ color: colors.purple, fontSize: '14px' }} />}
-                    />
-                  </Card>
-                </Col>
-                <Col xs={24} sm={8} md={5}>
-                  <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                    <Statistic
-                      title="Total Flows"
-                      value={totalFlows}
-                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: colors.primary }}
-                    />
-                  </Card>
-                </Col>
-                <Col xs={24} sm={8} md={5}>
-                  <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                    <Statistic
-                      title="Normal Flows"
-                      value={normalFlows}
-                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: colors.success }}
-                      prefix={<CheckCircleOutlined />}
-                    />
-                  </Card>
-                </Col>
-                <Col xs={24} sm={8} md={5}>
-                  <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                    <Statistic
-                      title="Malicious Flows"
-                      value={maliciousFlows}
-                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: maliciousFlows > 0 ? colors.error : colors.success }}
-                      prefix={<WarningOutlined />}
-                    />
-                  </Card>
-                </Col>
-                <Col xs={24} sm={8} md={5}>
-                  <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                    <Statistic
-                      title="Malicious Rate"
-                      value={(maliciousRate * 100).toFixed(1)}
-                      suffix="%"
-                      valueStyle={{ fontSize: 20, fontWeight: 'bold', color: maliciousRate > 0 ? colors.error : colors.success }}
-                    />
-                  </Card>
-                </Col>
-              </Row>
-              
-              {/* Prediction Status Banner - Centered below the boxes, inside card */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 24 }}>
-                <span style={{ fontSize: 16, fontWeight: 'bold' }}>{predictOutput}</span>
-                {maliciousFlows > 0 ? (
-                  <Tag color="error" icon={<WarningOutlined />}>MALICIOUS DETECTED</Tag>
-                ) : (
-                  <Tag color="success" icon={<CheckCircleOutlined />}>NORMAL TRAFFIC</Tag>
-                )}
-              </div>
-            </Card>
-            
-            {/* Visualizations */}
-            <Row gutter={16} style={{ marginBottom: 24 }}>
-              <Col xs={24} lg={12}>
-                <Card style={{ height: '100%' }}>
-                  <div style={{ marginBottom: 16 }}>
-                    <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Flow Distribution</h3>
-                    <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                      Proportion of normal vs malicious flows detected by the model
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 300 }}>
-                    <Pie {...donutConfig} style={{ height: 280 }} />
-                  </div>
-                </Card>
-              </Col>
-              <Col xs={24} lg={12}>
-                <Card style={{ height: '100%' }}>
-                  <div style={{ marginBottom: 16 }}>
-                    <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Top IP Addresses</h3>
-                    <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                      IP addresses most frequently involved in malicious flows
-                    </span>
-                  </div>
-                  {topSourcesData && topSourcesData.topSrcIPs && topSourcesData.topSrcIPs.length > 0 ? (
-                    <Bar
-                      data={topSourcesData.topSrcIPs}
-                      xField="value"
-                      yField="name"
-                      seriesField="name"
-                      legend={false}
-                      color={colors.error}
-                      label={{
-                        position: 'right',
-                        formatter: (datum) => datum.value,
-                      }}
-                      height={Math.max(topSourcesData.topSrcIPs.length * 40, 280)}
-                    />
-                  ) : (
-                    <EmptyState description="No malicious flows detected yet" style={{ minHeight: 300, display: 'flex', flexDirection: 'column', justifyContent: 'center' }} />
-                  )}
-                </Card>
-              </Col>
-            </Row>
-            
-            {this.state.attackRows && this.state.attackRows.length > 0 && (
-              <>
-                <SectionTitle>Malicious Flows</SectionTitle>
-                <Card>
-                  <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <h3 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Detected Malicious Flows</h3>
-                  </div>
-                  <Table
-                    dataSource={this.state.attackRows}
-                    columns={[...this.state.attackFlowColumns, ...this.state.mitigationColumns]}
-                    size="small"
-                    style={{ width: '100%' }}
-                    scroll={{ x: 'max-content' }}
-                    pagination={{ ...this.state.attackPagination, showSizeChanger: true, showTotal: (total) => `Total ${total} flows` }}
-                    onChange={(pagination) => onSyncPaginate(pagination)}
-                  />
-                </Card>
-              </>
-            )}
-            
-            <Modal
-              title="LIME Explanation"
-              open={this.state.limeModalVisible}
-              onCancel={() => this.setState({ limeModalVisible: false })}
-              footer={<Button onClick={() => this.setState({ limeModalVisible: false })}>Close</Button>}
-              width={700}
-            >
-              <Table
-                dataSource={(this.state.limeValues || []).map((row, idx) => ({ key: idx + 1, ...row }))}
-                columns={[
-                  { title: 'Feature', dataIndex: 'feature' },
-                  { title: 'Value', dataIndex: 'value' },
-                ]}
-                size="small"
-                pagination={{ pageSize: 10 }}
-              />
-            </Modal>
-            <Modal
-              title="Assistant Explanation"
-              open={this.state.assistantModalVisible}
-              onCancel={() => this.setState({ assistantModalVisible: false })}
-              footer={<Button onClick={() => this.setState({ assistantModalVisible: false })}>Close</Button>}
-              width={800}
-            >
-              {this.state.assistantLoading ? (
-                <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
-                  <Spin size="large" />
-                </div>
-              ) : (
-                <>
-                  <div className="assistant-markdown" style={{ maxHeight: 500, overflowY: 'auto' }}>
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {this.state.assistantText || ''}
-                    </ReactMarkdown>
-                  </div>
-                </>
-              )}
-            </Modal>
-          </>
-        ) : null}
-
+      <LayoutPage pageTitle="Anomaly Prediction" pageSubTitle="Offline and online prediction using models">
+        {this.renderConfiguration()}
+        {this.renderResults()}
       </LayoutPage>
     );
   }
 }
+
+Object.assign(PredictPage.prototype, configurationSection, resultsSection);
 
 const mapPropsToStates = ({ models, mmtStatus, reports, predictStatus }) => ({
   models, mmtStatus, reports, predictStatus,
