@@ -19,7 +19,7 @@ import { getFlowParams, runFlowAndPoll } from "../utils/xaiFlowHelpers";
 import {
   getFilteredModelsOptions,
   getFilteredFeatures,
-  getLastPath,
+  getLastPath, isModelIdInPath,
   getFilteredFeaturesOptions,
   getNumberFeatures,
   getLabelsListXAI,
@@ -32,7 +32,7 @@ import {
 } from "../constants";
 
 const { Option } = Select;
-let isModelIdPresent = getLastPath() !== "shap";
+const isModelIdPresent = () => isModelIdInPath("shap");
 
 class XAIShapPage extends Component {
   constructor(props) {
@@ -99,7 +99,7 @@ class XAIShapPage extends Component {
   async componentDidMount() {
     const modelId = getLastPath();
     const { sampleId: sampleIdParam, predictionId: predictionIdParam } = getFlowParams();
-    if (isModelIdPresent) {
+    if (isModelIdPresent()) {
       this.setState({ modelId, label: getLabelsListXAI(modelId)[1] });
       if (predictionIdParam && sampleIdParam !== null) {
         // Flow-based: auto-run SHAP for this instance
@@ -228,12 +228,12 @@ class XAIShapPage extends Component {
     // Check if this is from prediction context (either has predictionId or fromPrediction flag)
     const isFlowBased = !!(params.get('predictionId') || params.get('fromPrediction'));
     const sampleIdParam = params.get('sampleId');
-    const features = isModelIdPresent ?
+    const features = isModelIdPresent() ?
                       getFilteredFeaturesModel(modelId) : getFilteredFeatures();
     getFilteredFeatures();
     const selectFeaturesOptions = getFilteredFeaturesOptions();
     const numberFeatures = getNumberFeatures();
-    const labelsList = isModelIdPresent ?
+    const labelsList = isModelIdPresent() ?
                         getLabelsListXAI(modelId) : getLabelsListAppXAI();
     const labelsOptions = labelsList
       .filter(label => label.trim() !== "")  // filter out empty or whitespace-only labels
@@ -291,7 +291,7 @@ class XAIShapPage extends Component {
         description: features[item.feature]?.description || 'N/A',
     }));
 
-    const subTitle = isModelIdPresent ?
+    const subTitle = isModelIdPresent() ?
       `SHapley Additive exPlanations (SHAP) of the model ${modelId}` :
       "SHapley Additive exPlanations (SHAP) of the models' predictions";
 
@@ -316,7 +316,7 @@ class XAIShapPage extends Component {
                 <ModelSelect models={modelsOptions}
                   placeholder="Select a model ..."
                   value={this.state.modelId}
-                  disabled={isModelIdPresent}
+                  disabled={isModelIdPresent()}
                   onChange={(value) => {
                     if (value) {
                       this.setState({ label: getLabelsListXAI(value)[1] });

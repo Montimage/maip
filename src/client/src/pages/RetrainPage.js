@@ -22,13 +22,13 @@ import {
   FEATURES_OPTIONS,
 } from "../constants";
 import { 
-  getLastPath,
+  getLastPath, isModelIdInPath,
   getFilteredModelsOptions,
   isRunningApp,
 } from "../utils";
 import { goTo } from "../utils/navigation";
 
-let isModelIdPresent = getLastPath() !== "retrain";
+const isModelIdPresent = () => isModelIdInPath("retrain");
 
 class RetrainPage extends Component {
   constructor(props) {
@@ -56,7 +56,7 @@ class RetrainPage extends Component {
   }
 
   async componentDidMount() {
-    if (isModelIdPresent) {
+    if (isModelIdPresent()) {
       const modelId = getLastPath();
       this.setState({ modelId });
       try {
@@ -76,7 +76,7 @@ class RetrainPage extends Component {
     const { modelId, trainingDataset, testingDataset, trainingParameters, isRunning } = this.state;
 
     if (!isRunning) {
-      const fetchModelId = isModelIdPresent ? getLastPath() : modelId;
+      const fetchModelId = isModelIdPresent() ? getLastPath() : modelId;
       
       // Clear previous results and start new retrain
       this.setState({ 
@@ -177,7 +177,7 @@ class RetrainPage extends Component {
 
     const modelsOptions = getFilteredModelsOptions(models);
 
-    const subTitle = isModelIdPresent ? 
+    const subTitle = isModelIdPresent() ? 
       `Retrain the model ${modelId} using different datasets and hyperparameters` : 
       'Retrain models using different datasets and hyperparameters';
 
@@ -240,7 +240,7 @@ class RetrainPage extends Component {
               <ModelSelect
                 models={modelsOptions}
                 value={this.state.modelId}
-                disabled={isModelIdPresent || isRunningNow}
+                disabled={isModelIdPresent() || isRunningNow}
                 onClear={() => this.setState({ 
                   modelDatasets: [], attacksDatasets: [],
                   trainingDataset: null, testingDataset: null  

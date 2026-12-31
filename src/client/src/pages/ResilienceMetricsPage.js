@@ -22,7 +22,7 @@ import {
 } from "../constants";
 import {
   getFilteredModelsOptions,
-  getLastPath,
+  getLastPath, isModelIdInPath,
   getConfigConfusionMatrix,
   calculateImpactMetric,
   isRunningApp,
@@ -31,7 +31,7 @@ import {
 } from "../utils";
 import './styles.css';
 
-let isModelIdPresent = getLastPath() !== "resilience";
+const isModelIdPresent = () => isModelIdInPath("resilience");
 
 class ResilienceMetricsPage extends Component {
   constructor(props) {
@@ -57,7 +57,7 @@ class ResilienceMetricsPage extends Component {
 
   async componentDidMount() {
     let modelId = getLastPath();
-    if (isModelIdPresent) {
+    if (isModelIdPresent()) {
       this.setState({ modelId });
       this.props.fetchModel(modelId);
       this.loadPredictions();
@@ -322,7 +322,7 @@ class ResilienceMetricsPage extends Component {
     }
     const impactColor = impact > 10 ? colors.error : impact > 5 ? colors.warning : colors.success;
 
-    const subTitle = isModelIdPresent ?
+    const subTitle = isModelIdPresent() ?
       `Resilience metrics for model ${modelId}` :
       'Analyze model resilience against adversarial attacks';
 
@@ -340,7 +340,7 @@ class ResilienceMetricsPage extends Component {
                 models={modelsOptions}
                 style={{ width: 300 }}
                 value={this.state.modelId}
-                disabled={isModelIdPresent}
+                disabled={isModelIdPresent()}
                 onChange={(value) => {
                   this.setState({ modelId: value }, async () => {
                     try {

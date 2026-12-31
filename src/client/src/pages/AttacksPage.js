@@ -8,7 +8,7 @@ import {
   requestAttacksStatus,
 } from "../actions";
 import { 
-  getLastPath,
+  getLastPath, isModelIdInPath,
   getFilteredModelsOptions,
   getLabelsList,
   getConfigLabelsColumn,
@@ -34,7 +34,7 @@ import {
 } from "../constants";
 import { goTo } from "../utils/navigation";
 
-let isModelIdPresent = getLastPath() !== "attacks";
+const isModelIdPresent = () => isModelIdInPath("attacks");
 
 class AttacksPage extends Component {
   constructor(props) {
@@ -58,7 +58,7 @@ class AttacksPage extends Component {
 
   componentDidMount() {
     let modelId = getLastPath();
-    if (isModelIdPresent) {
+    if (isModelIdPresent()) {
       this.setState({ modelId });
     }
     this.props.fetchAllModels();
@@ -303,7 +303,7 @@ class AttacksPage extends Component {
     const dataLabelsColumn = this.updateData(modelId, csvDataOriginal, csvDataPoisoned);
     const configLabelsColumn = getConfigLabelsColumn(dataLabelsColumn); 
 
-    const subTitle = isModelIdPresent ? 
+    const subTitle = isModelIdPresent() ? 
       `Adversarial attacks against model ${modelId}` : 
       'Adversarial attacks against models';
 
@@ -331,7 +331,7 @@ class AttacksPage extends Component {
                 <ModelSelect
                   models={modelsOptions}
                   value={this.state.modelId}
-                  disabled={isModelIdPresent}
+                  disabled={isModelIdPresent()}
                   onClear={() => this.setState({ csvDataOriginal: [], csvDataPoisoned: [] })}
                   onChange={(value) => {
                     this.setState({ modelId: value });

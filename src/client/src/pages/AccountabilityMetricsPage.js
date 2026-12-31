@@ -15,7 +15,7 @@ import {
 } from "../constants";
 import {
   getFilteredModelsOptions,
-  getLastPath,
+  getLastPath, isModelIdInPath,
   getConfigConfusionMatrix,
   updateConfusionMatrix,
   getColumnsPerfStats,
@@ -32,7 +32,7 @@ import './styles.css';
 
 // TODO: recheck cutOff, get errors when update Cutoff percentile of samples for AD models
 
-let isModelIdPresent = getLastPath() !== "accountability";
+const isModelIdPresent = () => isModelIdInPath("accountability");
 
 class AccountabilityMetricsPage extends Component {
   constructor(props) {
@@ -54,7 +54,7 @@ class AccountabilityMetricsPage extends Component {
 
   componentDidMount() {
     let modelId = getLastPath();
-    if (isModelIdPresent) {
+    if (isModelIdPresent()) {
       this.setState({ modelId });
     }
     this.props.fetchAllModels();
@@ -252,7 +252,7 @@ class AccountabilityMetricsPage extends Component {
   render() {
     const { modelId } = this.state;
 
-    const subTitle = isModelIdPresent ?
+    const subTitle = isModelIdPresent() ?
       `Accountability metrics for model ${modelId}` :
       'Analyze model accountability and performance metrics';
 
@@ -274,7 +274,7 @@ class AccountabilityMetricsPage extends Component {
                 style={{ width: 400 }}
                 loading={this.state.loading}
                 value={modelId}
-                disabled={isModelIdPresent}
+                disabled={isModelIdPresent()}
                 onChange={(value) => {
                   this.setState({ modelId: value });
                 }}

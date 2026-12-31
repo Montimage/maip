@@ -78,6 +78,12 @@ export const getLastPath = () => {
   return lastPath;
 }
 
+/**
+ * True when the URL ends with a model id rather than one of the page's base paths
+ * (e.g. /xai/shap/model_1 vs /xai/shap). Read on each call: pages are reached without reloads.
+ */
+export const isModelIdInPath = (...basePaths) => !basePaths.includes(getLastPath());
+
 // last-path (id = 1), right-before-last-path (id = 2)
 export const getBeforeLastPath = (id) => {
   const array = window.location.pathname.split('/');

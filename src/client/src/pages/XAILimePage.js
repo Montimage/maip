@@ -18,7 +18,7 @@ import { requestPredictionsModel, requestAssistantExplainXAI } from "../api";
 import {
   getFilteredFeaturesOptions,
   getFilteredModelsOptions,
-  getLastPath,
+  getLastPath, isModelIdInPath,
   getLabelsListXAI,
   getLabelsListAppXAI,
   getTrueLabel
@@ -31,7 +31,7 @@ import {
   LIME_URL, XAI_SLIDER_MARKS, COLUMNS_TABLE_PROBS,
 } from "../constants";
 
-let isModelIdPresent = getLastPath() !== "lime";
+const isModelIdPresent = () => isModelIdInPath("lime");
 
 class XAILimePage extends Component {
   constructor(props) {
@@ -90,7 +90,7 @@ class XAILimePage extends Component {
     // read optional sampleId from query string
     const { sampleId: sampleIdParam, predictionId: predictionIdParam } = getFlowParams();
     const sampleIdFromQuery = sampleIdParam !== null ? parseInt(sampleIdParam, 10) : null;
-    if (isModelIdPresent) {
+    if (isModelIdPresent()) {
       this.setState({ modelId, label: getLabelsListXAI(modelId)[1] });
       // Only fetch test-set predictions for non flow-based mode
       if (!predictionIdParam) {
@@ -377,7 +377,7 @@ class XAILimePage extends Component {
       interactions: [],
     };
 
-    const subTitle = isModelIdPresent ?
+    const subTitle = isModelIdPresent() ?
       `Local Interpretable Model-Agnostic Explanations (LIME) of the model ${modelId}` :
       "Local Interpretable Model-Agnostic Explanations (LIME) of the models' predictions";
 
@@ -402,7 +402,7 @@ class XAILimePage extends Component {
               <ModelSelect models={modelsOptions}
                 placeholder="Select a model ..."
                 value={this.state.modelId}
-                disabled={isModelIdPresent}
+                disabled={isModelIdPresent()}
                 onChange={(value) => {
                   if (value) {
                     this.setState({ label: getLabelsListXAI(value)[1] });
