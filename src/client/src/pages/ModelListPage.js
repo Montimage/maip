@@ -24,6 +24,7 @@ import {
   convertBuildConfigStrToJson
 } from "../utils";
 import dayjs from "dayjs";
+import { goTo } from "../utils/navigation";
 const { Option, OptGroup } = Select;
 
 class ModelListPage extends Component {
@@ -231,9 +232,9 @@ class ModelListPage extends Component {
         render: (model) => (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <a href={`/models/datasets/${model.modelId}/train`} view>
-                <Button size="small" icon={<FolderViewOutlined />}>View</Button>
-              </a>
+              <Button size="small" icon={<FolderViewOutlined />}
+                onClick={() => goTo(`/models/datasets/${model.modelId}/train`)}
+              >View</Button>
               <Button size="small" icon={<DownloadOutlined />}
                 onClick={() => downloadDatasets(model.modelId, "train")}
               >Download</Button>
@@ -248,9 +249,9 @@ class ModelListPage extends Component {
         render: (model) => (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <a href={`/models/datasets/${model.modelId}/test`} view>
-                <Button size="small" icon={<FolderViewOutlined />}>View</Button>
-              </a>
+              <Button size="small" icon={<FolderViewOutlined />}
+                onClick={() => goTo(`/models/datasets/${model.modelId}/test`)}
+              >View</Button>
               <Button size="small" icon={<DownloadOutlined />}
                 onClick={() => downloadDatasets(model.modelId, "test")}
               >Download</Button>
@@ -278,7 +279,7 @@ class ModelListPage extends Component {
               disabled: !this.props.isAdmin,
               tooltip: !this.props.isAdmin ? "Admin access required" : "Retrain this model with new data",
               onClick: () => {
-                window.location.href = `/models/retrain/${model.modelId}`;
+                goTo(`/models/retrain/${model.modelId}`);
               }
             },
             {
@@ -286,7 +287,7 @@ class ModelListPage extends Component {
               icon: <LineChartOutlined />,
               url: `/predict/${model.modelId}`,
               onClick: () => {
-                window.location.href = `/predict/${model.modelId}`;
+                goTo(`/predict/${model.modelId}`);
               }
             },
             {
@@ -299,7 +300,7 @@ class ModelListPage extends Component {
                   icon: <SolutionOutlined />,
                   url: `/xai/shap/${model.modelId}`,
                   onClick: () => {
-                    window.location.href = `/xai/shap/${model.modelId}`;
+                    goTo(`/xai/shap/${model.modelId}`);
                   }
                 },
                 {
@@ -307,7 +308,7 @@ class ModelListPage extends Component {
                   icon: <SolutionOutlined />,
                   url: `/xai/lime/${model.modelId}`,
                   onClick: () => {
-                    window.location.href = `/xai/lime/${model.modelId}`;
+                    goTo(`/xai/lime/${model.modelId}`);
                   }
                 },
               ]
@@ -317,7 +318,7 @@ class ModelListPage extends Component {
               icon: <BugOutlined />,
               url: `/attacks/${model.modelId}`,
               onClick: () => {
-                window.location.href = `/attacks/${model.modelId}`;
+                goTo(`/attacks/${model.modelId}`);
               }
             },
             {
@@ -330,7 +331,7 @@ class ModelListPage extends Component {
                   icon: <ExperimentOutlined />,
                   url: `/metrics/accountability/${model.modelId}`,
                   onClick: () => {
-                    window.location.href = `/metrics/accountability/${model.modelId}`;
+                    goTo(`/metrics/accountability/${model.modelId}`);
                   }
                 },
                 {
@@ -338,7 +339,7 @@ class ModelListPage extends Component {
                   icon: <ExperimentOutlined />,
                   url: `/metrics/resilience/${model.modelId}`,
                   onClick: () => {
-                    window.location.href = `/metrics/resilience/${model.modelId}`;
+                    goTo(`/metrics/resilience/${model.modelId}`);
                   }
                 },
               ]

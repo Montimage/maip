@@ -8,6 +8,7 @@ import { useUserRole } from '../hooks/useUserRole';
 import { colors } from '../theme';
 import { SectionTitle, EmptyState } from '../components/ui';
 import notify from '../utils/notify';
+import { goTo } from "../utils/navigation";
 
 const { Option } = Select;
 
@@ -201,6 +202,8 @@ class DPIPage extends Component {
   }
 
   componentWillUnmount() {
+    // Pending retries check this flag, so they stop once the page is left
+    this.unmounted = true;
     if (this.reloadInterval) {
       clearInterval(this.reloadInterval);
     }
@@ -353,6 +356,7 @@ class DPIPage extends Component {
   };
 
   loadData = async (isInitialLoad = false) => {
+    if (this.unmounted) return;
     // Don't show loading spinner for auto-refresh in online mode
     const shouldShowLoading = isInitialLoad || this.state.mode !== 'online';
     
@@ -713,7 +717,7 @@ class DPIPage extends Component {
         localStorage.setItem('pendingFeatureExtractionPcap', selectedPcap);
         localStorage.setItem('pendingFeatureExtractionFromDPI', 'true');
         notify.success('Navigating to Feature Extraction', `PCAP file "${selectedPcap}" will be loaded for feature extraction.`);
-        window.location.href = '/features';
+        goTo('/features');
       } catch (e) {
         notify.error(e, 'Navigation failed');
       }
@@ -732,7 +736,7 @@ class DPIPage extends Component {
         localStorage.setItem('pendingNetworkPcap', selectedPcap);
         localStorage.setItem('pendingNetworkFromDPI', 'true');
         notify.success('Navigating to Network Analysis', `PCAP file "${selectedPcap}" will be loaded for network analysis.`);
-        window.location.href = '/network';
+        goTo('/network');
       } catch (e) {
         notify.error(e, 'Navigation failed');
       }

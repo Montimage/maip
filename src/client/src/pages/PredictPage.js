@@ -37,6 +37,7 @@ import {
   getLastPath,
 } from "../utils";
 import { buildAttackTable } from '../utils/attacksTable';
+import { goTo } from "../utils/navigation";
 
 let isModelIdPresent = getLastPath() !== "offline" && getLastPath() !== "online" && getLastPath() !== "predict";
 
@@ -792,7 +793,7 @@ class PredictPage extends Component {
         }
         const base = key === 'explain-lime' ? '/xai/lime/' : '/xai/shap/';
         const target = `${base}${encodeURIComponent(modelId)}?${qp.toString()}`;
-        window.location.href = target;
+        goTo(target);
       }
       return;
     }

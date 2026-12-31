@@ -9,6 +9,7 @@ import { SectionTitle, EmptyState } from '../components/ui';
 import { useThemeMode } from '../components/ThemeMode';
 import notify from '../utils/notify';
 import { colors } from '../theme';
+import { goTo } from "../utils/navigation";
 
 const { Option } = Select;
 
@@ -450,7 +451,7 @@ class NetworkPage extends Component {
         localStorage.setItem('pendingDPIPcap', selectedPcap);
         localStorage.setItem('pendingDPIFromNetwork', 'true'); // Flag to indicate coming from Network page
         notify.success('Navigating to DPI Analysis', `PCAP file "${selectedPcap}" will be loaded for DPI analysis.`);
-        window.location.href = '/dpi';
+        goTo('/dpi');
       } catch (e) {
         this.setState({ loadingDPI: false });
         notify.error(e, 'Navigation failed');

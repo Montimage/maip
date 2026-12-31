@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Layout, Menu, Tooltip } from "antd";
+import { Link, useLocation } from "react-router-dom";
 import {
   DeploymentUnitOutlined, BlockOutlined, LineChartOutlined, SolutionOutlined, BugOutlined,
   ExperimentOutlined, InfoCircleOutlined, ApartmentOutlined, LockOutlined, CloudServerOutlined,
@@ -76,7 +77,7 @@ const Lock = () => <LockOutlined style={{ fontSize: 12, color: colors.error, mar
 function MAIPSidebar() {
   const { isAdmin, isLoaded } = useUserRole();
   const nonAdmin = isLoaded && !isAdmin;
-  const { pathname } = window.location;
+  const { pathname } = useLocation();
 
   const toItem = (n) => {
     const blocked = n.admin && nonAdmin;
@@ -92,7 +93,7 @@ function MAIPSidebar() {
       disabled: blocked,
       label: blocked
         ? <Tooltip title="Admin access required" placement="right">{label}</Tooltip>
-        : <a href={n.key}>{label}</a>,
+        : <Link to={n.key}>{label}</Link>,
     };
   };
 
@@ -102,6 +103,12 @@ function MAIPSidebar() {
 
   const openGroup = NAV.find((n) => n.children && n.paths.some((p) => matches(pathname, p)));
   const selected = selectedKey(pathname);
+
+  // Groups the user opened stay open; the current page's group opens on every navigation
+  const [openKeys, setOpenKeys] = useState(openGroup ? [openGroup.key] : []);
+  useEffect(() => {
+    if (openGroup) setOpenKeys((keys) => (keys.includes(openGroup.key) ? keys : [...keys, openGroup.key]));
+  }, [openGroup]);
 
   return (
     <Sider
@@ -113,7 +120,8 @@ function MAIPSidebar() {
         mode="inline"
         items={items}
         selectedKeys={selected ? [selected] : []}
-        defaultOpenKeys={openGroup ? [openGroup.key] : []}
+        openKeys={openKeys}
+        onOpenChange={setOpenKeys}
         style={{ borderInlineEnd: 0, paddingBlock: 8 }}
       />
     </Sider>

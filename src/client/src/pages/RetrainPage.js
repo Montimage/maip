@@ -26,6 +26,7 @@ import {
   getFilteredModelsOptions,
   isRunningApp,
 } from "../utils";
+import { goTo } from "../utils/navigation";
 
 let isModelIdPresent = getLastPath() !== "retrain";
 
@@ -408,7 +409,7 @@ class RetrainPage extends Component {
               onClick={() => {
                 const originalModelId = this.state.modelId;
                 const retrainId = this.state.retrainId;
-                window.location.href = `/models/comparison?model1=${originalModelId}&model2=${retrainId}`;
+                goTo(`/models/comparison?model1=${originalModelId}&model2=${retrainId}`);
               }}
             >
               Compare with Original Model

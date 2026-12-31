@@ -1,6 +1,7 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
 import { Layout } from "antd";
+import { Link } from "react-router-dom";
 import {
   LoginOutlined,
 } from "@ant-design/icons";
@@ -42,11 +43,11 @@ class MAIPHeader extends Component {
               style={{ width: "100px", height: '64px' }}
             />
           </a>
-          <a href="/" style={{ textDecoration: 'none', marginLeft: '24px' }}>
+          <Link to="/" style={{ textDecoration: 'none', marginLeft: '24px' }}>
             <div style={{ color: '#fff', fontSize: '24px', fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer' }}>
               Montimage AI Platform
             </div>
-          </a>
+          </Link>
         </div>
         
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

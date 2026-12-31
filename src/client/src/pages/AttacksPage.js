@@ -32,6 +32,7 @@ import {
   AD_OUTPUT_LABELS,
   AD_CLASS_MAPPING,
 } from "../constants";
+import { goTo } from "../utils/navigation";
 
 let isModelIdPresent = getLastPath() !== "attacks";
 
@@ -402,7 +403,7 @@ class AttacksPage extends Component {
               <Button
                 type="primary"
                 onClick={() => {
-                  window.location.href = `/metrics/resilience/${modelId}?attack_type=${selectedAttack}`;
+                  goTo(`/metrics/resilience/${modelId}?attack_type=${selectedAttack}`);
                 }}
                 disabled={!csvDataPoisoned || csvDataPoisoned.length === 0}
               >

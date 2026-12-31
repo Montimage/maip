@@ -7,7 +7,10 @@ import {
   BrowserRouter as Router,
   Routes,
   Route,
+  useLocation,
+  useNavigate,
 } from "react-router-dom";
+import { bindNavigate } from "./utils/navigation";
 
 import MAIPHeader from "./components/MAIPHeader";
 import MAIPSidebar from "./components/MAIPSidebar";
@@ -37,11 +40,15 @@ const EdgesPage = lazy(() => import("./pages/EdgesPage"));
 
 const { ErrorBoundary } = Alert;
 
-function App() {
+function AppShell() {
+  const location = useLocation();
+  bindNavigate(useNavigate());
+  // Pages read their params from the URL when they mount, so remount them on every navigation,
+  // as a full page load did. The error boundary resets too, so one broken page doesn't stick.
+  const routeKey = location.pathname + location.search;
+
   return (
-    <ThemeModeProvider>
-    <Router>
-      <ErrorBoundary>
+      <ErrorBoundary key={routeKey}>
         <Layout style={{ minHeight: "100vh" }}>
           <MAIPHeader />
           <Layout style={{ paddingTop: layout.headerHeight }}>
@@ -49,7 +56,7 @@ function App() {
             <Layout style={{ marginLeft: layout.siderWidth }}>
               <Layout.Content style={{ padding: 24, minHeight: `calc(100vh - ${layout.headerHeight + 46}px)` }}>
                 <Suspense fallback={<div style={{ textAlign: "center", padding: 64 }}><Spin size="large" /></div>}>
-                <Routes>
+                <Routes key={routeKey}>
             {/* Public routes */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/sign-in" element={<SignInPage />} />
@@ -144,7 +151,15 @@ function App() {
           </Layout>
         </Layout>
       </ErrorBoundary>
-    </Router>
+  );
+}
+
+function App() {
+  return (
+    <ThemeModeProvider>
+      <Router>
+        <AppShell />
+      </Router>
     </ThemeModeProvider>
   );
 }

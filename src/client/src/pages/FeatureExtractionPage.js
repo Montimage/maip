@@ -20,6 +20,7 @@ import FeatureDescriptions from '../components/FeatureDescriptions';
 import { SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
 import { colors } from '../theme';
+import { goTo } from "../utils/navigation";
 
 class FeatureExtractionPage extends Component {
   constructor(props) {
@@ -162,7 +163,7 @@ class FeatureExtractionPage extends Component {
       try {
         localStorage.setItem('pendingDPIPcap', uploadedPcapName);
         notify.success('Navigating to DPI', `PCAP file "${uploadedPcapName}" will be loaded for deep packet inspection.`);
-        window.location.href = '/dpi';
+        goTo('/dpi');
       } catch (e) {
         notify.error(e, 'Navigation failed');
       }
@@ -589,7 +590,7 @@ class FeatureExtractionPage extends Component {
                           localStorage.setItem('pendingPredictOfflineReportId', `report-${this.state.featuresSessionId}`);
                         }
                       } catch (e) { /* ignore */ }
-                      window.location.href = '/predict/offline';
+                      goTo('/predict/offline');
                     });
                   }}
                 >
