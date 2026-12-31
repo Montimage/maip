@@ -1078,36 +1078,6 @@
         }
       }
     },
-    "/predictions/" : {
-      "get" : {
-        "tags" : [ "predictions" ],
-        "summary" : "Get the list of all predictions",
-        "description" : "Get the list of all predictions",
-        "operationId" : "getAllPredictions",
-        "parameters" : [ ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "type" : "object",
-                  "properties" : {
-                    "predictions" : {
-                      "type" : "array",
-                      "items" : {
-                        "type" : "string",
-                        "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/predictions/{predictionId}" : {
       "get" : {
         "tags" : [ "predictions" ],
@@ -1364,40 +1334,6 @@
         "summary" : "Run SHAP for specific flow",
         "description" : "Generate SHAP explanations for a specific network flow",
         "operationId" : "shapFlow",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "modelId" : {
-                    "type" : "string"
-                  },
-                  "flowData" : {
-                    "type" : "object"
-                  },
-                  "useQueue" : {
-                    "type" : "boolean"
-                  }
-                }
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation"
-          }
-        }
-      }
-    },
-    "/xai/lime/flow" : {
-      "post" : {
-        "tags" : [ "xai" ],
-        "summary" : "Run LIME for specific flow",
-        "description" : "Generate LIME explanations for a specific network flow",
-        "operationId" : "limeFlow",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -3165,77 +3101,6 @@
           },
           "403" : {
             "description" : "Admins only"
-          }
-        }
-      }
-    },
-    "/queue/stats" : {
-      "get" : {
-        "tags" : [ "queue" ],
-        "summary" : "Get queue statistics",
-        "description" : "Get job counts of every queue (admins only)",
-        "operationId" : "getQueueStats",
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "type" : "object",
-                  "properties" : {
-                    "success" : {
-                      "type" : "boolean"
-                    },
-                    "stats" : {
-                      "type" : "object"
-                    },
-                    "timestamp" : {
-                      "type" : "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "Admins only"
-          }
-        }
-      }
-    },
-    "/queue/health" : {
-      "get" : {
-        "tags" : [ "queue" ],
-        "summary" : "Check queue health",
-        "description" : "Check that the queues and Redis are reachable (admins only)",
-        "operationId" : "getQueueHealth",
-        "responses" : {
-          "200" : {
-            "description" : "Healthy",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "type" : "object",
-                  "properties" : {
-                    "success" : {
-                      "type" : "boolean"
-                    },
-                    "status" : {
-                      "type" : "string"
-                    },
-                    "queues" : {
-                      "type" : "object"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "403" : {
-            "description" : "Admins only"
-          },
-          "503" : {
-            "description" : "Unhealthy"
           }
         }
       }
