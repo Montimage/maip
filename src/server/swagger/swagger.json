@@ -27,6 +27,9 @@
     }
   ],
   "tags" : [ {
+    "name" : "auth",
+    "description" : "Who the caller is"
+  }, {
     "name" : "mmt",
     "description" : "Everything relates to manipulating the MMT Tool",
     "externalDocs" : {
@@ -81,6 +84,40 @@
     "description" : "Edge monitoring (admins only): set up the MAIP agent on remote devices over SSH, capture there and pull the results into reports"
   } ],
   "paths" : {
+    "/me" : {
+      "get" : {
+        "tags" : [ "auth" ],
+        "summary" : "Get the caller's role",
+        "description" : "Whether the caller is signed in and an admin, as verified by the server from the Clerk session token (Authorization: Bearer). The web UI uses it to show or lock controls; the admin list itself is never returned.",
+        "operationId" : "getMe",
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "authEnabled" : {
+                      "type" : "boolean"
+                    },
+                    "isSignedIn" : {
+                      "type" : "boolean"
+                    },
+                    "isAdmin" : {
+                      "type" : "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Invalid or expired session token"
+          }
+        }
+      }
+    },
     "/mmt/" : {
       "get" : {
         "tags" : [ "mmt" ],

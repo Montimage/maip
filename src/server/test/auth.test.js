@@ -8,10 +8,12 @@ const { privateKey: otherKey } = crypto.generateKeyPairSync('rsa', { modulusLeng
 
 // Configure before loading the middleware (read at load time)
 process.env.CLERK_SECRET_KEY = 'sk_test_local';
-process.env.REACT_APP_ADMIN_USER_IDS = 'user_admin';
+process.env.ADMIN_USER_IDS = 'user_admin';
+delete process.env.REACT_APP_ADMIN_USER_IDS;
 process.env.REACT_APP_API_URL = 'https://maip.example.org';
 process.env.OWNERSHIP_FILE = require('path').join(require('os').tmpdir(), `maip-ownership-test-${process.pid}.json`);
 delete process.env.REACT_APP_ADMIN_EMAILS;
+delete process.env.ADMIN_EMAILS;
 
 // Offline stand-in for @clerk/backend: checks signature, expiry and azp like Clerk does,
 // using a local key instead of Clerk's published keys
@@ -36,7 +38,7 @@ require.cache[clerkPath] = {
 };
 
 const express = require('express');
-const { authenticate } = require('../middleware/userAuth');
+const { authenticate, whoAmI } = require('../middleware/userAuth');
 const { accessPolicy } = require('../middleware/accessPolicy');
 const { setOwner, canAccess, filterAccessible, ownsSession, publicJobStatus } = require('../utils/ownership');
 
@@ -56,6 +58,7 @@ test.before(async () => {
   const app = express();
   app.use(express.json());
   app.use('/api', authenticate, accessPolicy);
+  app.get('/api/me', whoAmI);
   app.use('/api', (req, res) => res.json({ userId: req.userId, isAdmin: req.isAdmin }));
   await new Promise((resolve) => { server = app.listen(0, resolve); });
   base = `http://127.0.0.1:${server.address().port}`;
@@ -98,6 +101,14 @@ test('anonymous visitors run DPI and rule-based detection on sample pcaps only',
   assert.strictEqual((await call('POST', '/api/predict/offline', null, {}, sample)).status, 401);
   assert.strictEqual((await call('POST', '/api/xai/shap', null, {}, sample)).status, 401);
   assert.strictEqual((await call('POST', '/api/dpi/start/online', null, {}, sample)).status, 401);
+});
+
+test('GET /api/me reports the role the server verified', async () => {
+  assert.deepStrictEqual((await call('GET', '/api/me')).body, { authEnabled: true, isSignedIn: false, isAdmin: false });
+  assert.deepStrictEqual((await call('GET', '/api/me', sign('user_alice'))).body, { authEnabled: true, isSignedIn: true, isAdmin: false });
+  assert.deepStrictEqual((await call('GET', '/api/me', sign('user_admin'))).body, { authEnabled: true, isSignedIn: true, isAdmin: true });
+  assert.deepStrictEqual((await call('GET', '/api/me', null, { 'x-is-admin': 'true', 'x-user-id': 'user_admin' })).body.isAdmin, false);
+  assert.strictEqual((await call('GET', '/api/me', 'not-a-token')).status, 401);
 });
 
 test('client-supplied identity headers are ignored', async () => {

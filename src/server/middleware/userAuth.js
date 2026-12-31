@@ -18,9 +18,13 @@ const AUTH_ENABLED = !!(SECRET_KEY || env.REACT_APP_CLERK_PUBLISHABLE_KEY);
 // Tokens are only accepted when issued for one of our own origins (azp claim)
 const AUTHORIZED_PARTIES = allowedOrigins();
 
-// Same variables as the client build, so admins are configured once in .env
-const ADMIN_USER_IDS = list(env.REACT_APP_ADMIN_USER_IDS);
-const ADMIN_EMAILS = list(env.REACT_APP_ADMIN_EMAILS).map((e) => e.toLowerCase());
+// Server-only: the client asks GET /api/me instead, so the list never reaches the browser.
+// The old REACT_APP_ names still work here, but a client build would publish them.
+const ADMIN_USER_IDS = list(env.ADMIN_USER_IDS || env.REACT_APP_ADMIN_USER_IDS);
+const ADMIN_EMAILS = list(env.ADMIN_EMAILS || env.REACT_APP_ADMIN_EMAILS).map((e) => e.toLowerCase());
+if (env.REACT_APP_ADMIN_EMAILS || env.REACT_APP_ADMIN_USER_IDS) {
+  console.warn('[auth] REACT_APP_ADMIN_EMAILS / REACT_APP_ADMIN_USER_IDS are deprecated: rename them to ADMIN_EMAILS / ADMIN_USER_IDS so client builds do not publish them');
+}
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -137,8 +141,15 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+/** GET /api/me: who the caller is, as the server sees it (the UI shows controls from this). */
+function whoAmI(req, res) {
+  res.set('Cache-Control', 'no-store');
+  res.json({ authEnabled: AUTH_ENABLED, isSignedIn: !req.isAnonymous, isAdmin: !!req.isAdmin });
+}
+
 module.exports = {
   AUTH_ENABLED,
+  whoAmI,
   authenticate,
   identifyUser,
   requireAuth,
