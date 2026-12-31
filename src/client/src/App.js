@@ -1,6 +1,7 @@
 import React from "react";
-import { Layout } from 'antd';
+import { App as AntApp, ConfigProvider, Layout } from 'antd';
 import "antd/dist/reset.css";
+import theme, { layout } from "./theme";
 import {
   BrowserRouter as Router,
   Routes,
@@ -36,14 +37,16 @@ import EdgesPage from "./pages/EdgesPage";
 
 function App() {
   return (
+    <ConfigProvider theme={theme}>
+    <AntApp>
     <Router>
       <ErrorBoundary>
-        <Layout className="layout" style={{ minHeight: "100vh" }}>
+        <Layout style={{ minHeight: "100vh" }}>
           <MAIPHeader />
-          <Layout style={{ paddingTop: 64 }}>
+          <Layout style={{ paddingTop: layout.headerHeight }}>
             <MAIPSidebar />
-            <Layout style={{ marginLeft: 270, background: '#fff' }}>
-              <Layout.Content style={{ padding: '24px', minHeight: 'calc(100vh - 64px - 46px)', background: '#fff' }}>
+            <Layout style={{ marginLeft: layout.siderWidth }}>
+              <Layout.Content style={{ padding: 24, minHeight: `calc(100vh - ${layout.headerHeight + 46}px)` }}>
                 <Routes>
             {/* Public routes */}
             <Route path="/" element={<LandingPage />} />
@@ -139,6 +142,8 @@ function App() {
         </Layout>
       </ErrorBoundary>
     </Router>
+    </AntApp>
+    </ConfigProvider>
   );
 }
 
