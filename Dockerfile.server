@@ -1,7 +1,7 @@
-FROM ubuntu:20.04
+FROM ubuntu:22.04
 ARG DEBIAN_FRONTEND=noninteractive
 
-# The MMT packages are built for Ubuntu 20.04, whose python3 is 3.8.
+# Ubuntu 22.04: python3 is 3.10.
 # gcc and the -dev headers compile the mmt-security rules at startup;
 # tcpdump, tcprewrite (tcpreplay) and pkill (procps) are used for live capture and pcap conversion.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -11,9 +11,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-pip python3-setuptools python3-wheel \
     && rm -rf /var/lib/apt/lists/*
 
-# Node.js 22 LTS from the official binaries (pinned, checksum-verified)
-ARG NODE_VERSION=22.24.0
-ARG NODE_SHA256=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
+# Node.js 24 LTS from the official binaries (pinned, checksum-verified)
+ARG NODE_VERSION=24.24.0
+ARG NODE_SHA256=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 RUN curl -fsSLo /tmp/node.tar.xz https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz && \
     echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - && \
     tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 && \

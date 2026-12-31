@@ -22,10 +22,10 @@ docker compose up -d
 The client is on http://localhost:3000, the API on http://localhost:31057 and the API docs (Swagger) on http://localhost:31057/api-docs.
 
 ### Local development
-Requirements: Node.js 22, Redis, Python 3.8 and the MMT packages in `src/server/mmt-packages` (mmt-dpi, mmt-probe, mmt-security), plus `tcpreplay` (for `tcprewrite`) and `tcpdump`.
+Requirements: Node.js 24, Redis, Python 3.10 and the MMT packages in `src/server/mmt-packages` (mmt-dpi, mmt-probe, mmt-security), plus `tcpreplay` (for `tcprewrite`) and `tcpdump`.
 ```bash
 sudo dpkg -i src/server/mmt-packages/*.deb
-python3.8 -m venv venv && . venv/bin/activate
+python3.10 -m venv venv && . venv/bin/activate
 pip install -r src/server/deep-learning/requirements.txt
 
 cp env.example .env   # set PYTHON_CMD=$PWD/venv/bin/python3
