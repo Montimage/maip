@@ -8,6 +8,7 @@ node_modules
 .env
 src/server/logs/*.log
 src/server/deep-learning/__pycache__/
+venv/
 src/server/mmt/outputs/*
 src/client/build/
 src/server/deep-learning/attacks/*
