@@ -83,3 +83,32 @@ test('agent rejects unsafe session ids, interfaces and file paths', async () => 
   await assert.rejects(agentClient.download(edge, 's1', 'tls', 'key.pem', dest), /HTTP 400/);
   assert.deepStrictEqual(await agentClient.listFiles(edge, 'nosuch', 0), { files: [], cursor: 0 });
 });
+
+test('capture analysis checks the model, runs once at a time and merges the CSV slices', async () => {
+  const analysis = require('../edge/analysis');
+  const e = registry.add({ name: 'analysis-test', host: '10.0.0.9', sshUser: 'maip' });
+  registry.update(e.id, (x) => {
+    x.sessions = [{ sessionId: 'a1', reportId: 'report-edge-analysis-test-a1', analysis: { status: 'predicting' } }];
+  });
+  const stored = () => registry.get(e.id);
+  const session = () => stored().sessions[0];
+  assert.throws(() => analysis.start(stored(), session(), '../models', 'u1'), /unknown model/);
+  assert.throws(() => analysis.start(stored(), session(), 'no-such-model', 'u1'), /unknown model/);
+  assert.throws(() => analysis.start(stored(), session(), 'model_1', 'u1'), (err) => err.status === 409);
+
+  // A restart leaves running analyses failed, not stuck
+  analysis.failInterrupted();
+  assert.strictEqual(session().analysis.status, 'failed');
+
+  // Slices are merged oldest first; feature files and subfolders are left out
+  const dir = path.join(tmp, 'report');
+  fs.mkdirSync(path.join(dir, 'security'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '200_1_x.csv'), 'b1\nb2');
+  fs.writeFileSync(path.join(dir, '100_0_x.csv'), 'a1\n');
+  fs.writeFileSync(path.join(dir, 'old.features.csv'), 'f');
+  assert.deepStrictEqual(analysis.probeCsvs(dir), ['100_0_x.csv', '200_1_x.csv']);
+  const out = path.join(tmp, 'merged.csv');
+  await analysis.mergeCsvs(dir, analysis.probeCsvs(dir), out);
+  assert.strictEqual(fs.readFileSync(out, 'utf8'), 'a1\nb1\nb2\n');
+  registry.remove(e.id);
+});

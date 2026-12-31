@@ -148,6 +148,7 @@ const server = app.listen(SERVER_PORT, SERVER_HOST, () => {
   
   // Keep pulling the files of edge captures that were running before a restart
   require('./edge/puller').resumeAll();
+  require('./edge/analysis').failInterrupted();
 
   console.log('[SessionManager] Periodic cleanup scheduled (every 15 minutes) for all session types (DPI, Prediction, XAI, Attacks)');
 });
