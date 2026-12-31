@@ -378,58 +378,54 @@ export function renderTopLinksTable() {
     );
   }
 
+  // Packets and bytes of one direction in a single cell, so the table fits the page width
+  const direction = (key) => ({
+    title: key === 'forward' ? 'Forward' : 'Backward',
+    key,
+    align: 'right',
+    width: 150,
+    sorter: (a, b) => (a[key]?.bytes || 0) - (b[key]?.bytes || 0),
+    render: (_, record) => {
+      const d = record[key] || {};
+      if (!d.packets && !d.bytes) return '-';
+      return <span style={{ whiteSpace: 'nowrap' }}>{(d.packets || 0).toLocaleString()} pkts · {this.formatBytes(d.bytes || 0)}</span>;
+    },
+  });
+  const ip = (ipValue) => <Tooltip title={ipValue}><span>{ipValue}</span></Tooltip>;
+
   const columns = [
     {
-      title: 'Rank',
+      title: '#',
       key: 'rank',
-      width: 60,
+      width: 48,
       align: 'center',
       render: (text, record, index) => index + 1,
     },
-    {
-      title: 'Source IP',
-      dataIndex: 'srcIP',
-      key: 'srcIP',
-      width: 150,
-      ellipsis: true,
-      render: (ip) => (
-        <Tooltip title={ip}>
-          <span>{ip}</span>
-        </Tooltip>
-      ),
-    },
+    { title: 'Source IP', dataIndex: 'srcIP', key: 'srcIP', ellipsis: true, render: ip },
     {
       title: '',
       key: 'arrow',
-      width: 40,
+      width: 36,
       align: 'center',
       render: () => <SwapOutlined style={{ color: colors.primary }} />,
     },
-    {
-      title: 'Destination IP',
-      dataIndex: 'dstIP',
-      key: 'dstIP',
-      width: 150,
-      ellipsis: true,
-      render: (ip) => (
-        <Tooltip title={ip}>
-          <span>{ip}</span>
-        </Tooltip>
-      ),
-    },
+    { title: 'Destination IP', dataIndex: 'dstIP', key: 'dstIP', ellipsis: true, render: ip },
     {
       title: 'Protocols',
       dataIndex: 'protocols',
       key: 'protocols',
-      width: 150,
-      ellipsis: true,
       render: (protocols) => {
         if (!protocols || protocols.length === 0) return '-';
-        return protocols.map((proto, idx) => (
-          <Tag key={idx} color="blue" style={{ marginBottom: 2 }}>
-            {proto}
-          </Tag>
-        ));
+        const shown = protocols.slice(0, 3);
+        const rest = protocols.length - shown.length;
+        return (
+          <Tooltip title={rest > 0 ? protocols.join(', ') : ''}>
+            <span>
+              {shown.map((proto) => <Tag key={proto} color="blue" style={{ marginBottom: 2 }}>{proto}</Tag>)}
+              {rest > 0 && <Tag style={{ marginBottom: 2 }}>+{rest}</Tag>}
+            </span>
+          </Tooltip>
+        );
       },
     },
     {
@@ -441,58 +437,14 @@ export function renderTopLinksTable() {
       sorter: (a, b) => (a.flowCount || 0) - (b.flowCount || 0),
       render: (val) => val ? val.toLocaleString() : '-',
     },
+    direction('forward'),
+    direction('backward'),
     {
-      title: 'Forward',
-      children: [
-        {
-          title: 'Packets',
-          dataIndex: ['forward', 'packets'],
-          key: 'forwardPackets',
-          align: 'right',
-          width: 100,
-          sorter: (a, b) => (a.forward?.packets || 0) - (b.forward?.packets || 0),
-          render: (val) => val ? val.toLocaleString() : '-',
-        },
-        {
-          title: 'Bytes',
-          dataIndex: ['forward', 'bytes'],
-          key: 'forwardBytes',
-          align: 'right',
-          width: 100,
-          sorter: (a, b) => (a.forward?.bytes || 0) - (b.forward?.bytes || 0),
-          render: (val) => val ? this.formatBytes(val) : '-',
-        },
-      ],
-    },
-    {
-      title: 'Backward',
-      children: [
-        {
-          title: 'Packets',
-          dataIndex: ['backward', 'packets'],
-          key: 'backwardPackets',
-          align: 'right',
-          width: 100,
-          sorter: (a, b) => (a.backward?.packets || 0) - (b.backward?.packets || 0),
-          render: (val) => val ? val.toLocaleString() : '-',
-        },
-        {
-          title: 'Bytes',
-          dataIndex: ['backward', 'bytes'],
-          key: 'backwardBytes',
-          align: 'right',
-          width: 100,
-          sorter: (a, b) => (a.backward?.bytes || 0) - (b.backward?.bytes || 0),
-          render: (val) => val ? this.formatBytes(val) : '-',
-        },
-      ],
-    },
-    {
-      title: 'Total Bytes',
+      title: 'Total',
       dataIndex: 'totalBytes',
       key: 'totalBytes',
       align: 'right',
-      width: 120,
+      width: 100,
       sorter: (a, b) => (a.totalBytes || 0) - (b.totalBytes || 0),
       render: (val) => val ? <strong>{this.formatBytes(val)}</strong> : '-',
     },
@@ -513,8 +465,7 @@ export function renderTopLinksTable() {
         showTotal: (total) => `Total ${total} links`,
       }}
       size="small"
-      scroll={{ x: 1400, y: 400 }}
-      bordered
+      tableLayout="fixed"
     />
   );
 }
