@@ -54,6 +54,7 @@ let base;
 let server;
 test.before(async () => {
   const app = express();
+  app.use(express.json());
   app.use('/api', authenticate, accessPolicy);
   app.use('/api', (req, res) => res.json({ userId: req.userId, isAdmin: req.isAdmin }));
   await new Promise((resolve) => { server = app.listen(0, resolve); });
@@ -62,10 +63,11 @@ test.before(async () => {
 test.after(() => server.close());
 process.on('exit', () => require('fs').rmSync(process.env.OWNERSHIP_FILE, { force: true }));
 
-async function call(method, path, token, headers = {}) {
+async function call(method, path, token, headers = {}, body) {
   const h = { ...headers };
   if (token) h.Authorization = `Bearer ${token}`;
-  const res = await fetch(base + path, { method, headers: h });
+  if (body) h['Content-Type'] = 'application/json';
+  const res = await fetch(base + path, { method, headers: h, body: body && JSON.stringify(body) });
   return { status: res.status, body: await res.json() };
 }
 
@@ -78,6 +80,24 @@ test('anonymous visitors are read-only', async () => {
   assert.strictEqual((await call('POST', '/api/build')).status, 401);
   assert.strictEqual((await call('POST', '/api/assistant/explain/flow')).status, 401);
   assert.strictEqual((await call('GET', '/api/edges')).status, 401, 'edge list is admin-only');
+});
+
+test('anonymous visitors run DPI and rule-based detection on sample pcaps only', async () => {
+  const sample = { pcapFile: 'botnet_honeypot.pcap' };
+  // Sample pcap: allowed (the routes then share and cache the result)
+  assert.strictEqual((await call('POST', '/api/dpi/start/offline', null, {}, sample)).status, 200);
+  assert.strictEqual((await call('POST', '/api/security/rule-based/offline', null, {}, sample)).status, 200);
+  // Not a sample, a path, or a server file: sign-in required
+  for (const pcapFile of ['not-a-sample.pcap', '../samples/botnet_honeypot.pcap', 'samples/botnet_honeypot.pcap']) {
+    assert.strictEqual((await call('POST', '/api/dpi/start/offline', null, {}, { pcapFile })).status, 401, pcapFile);
+  }
+  assert.strictEqual((await call('POST', '/api/security/rule-based/offline', null, {}, { ...sample, filePath: 'x.pcap' })).status, 401);
+  assert.strictEqual((await call('POST', '/api/dpi/start/offline')).status, 401, 'no pcap given');
+  // Everything else stays signed-in or admin, even on a sample
+  assert.strictEqual((await call('POST', '/api/features/extract', null, {}, sample)).status, 401);
+  assert.strictEqual((await call('POST', '/api/predict/offline', null, {}, sample)).status, 401);
+  assert.strictEqual((await call('POST', '/api/xai/shap', null, {}, sample)).status, 401);
+  assert.strictEqual((await call('POST', '/api/dpi/start/online', null, {}, sample)).status, 401);
 });
 
 test('client-supplied identity headers are ignored', async () => {
