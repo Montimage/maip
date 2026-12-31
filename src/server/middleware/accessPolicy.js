@@ -4,7 +4,7 @@
  *   Signed-in users     run offline analyses (DPI, network analysis, feature extraction,
  *                       rule-based detection, prediction, SHAP/LIME) and upload pcaps.
  *                       Their uploads and results are private (see utils/ownership.js).
- *   Admins              everything, including the entries below.
+ *   Admins              everything, including the entries below (edge monitoring: all of /edges).
  * Any request other than GET needs a signed-in user; ADMIN entries need an admin.
  */
 const { requireAuth, requireAdmin } = require('./userAuth');
@@ -32,6 +32,10 @@ const ADMIN = [
   ['POST', /^\/security\/rule-based\/rules\/?$/],
   ['PUT', /^\/security\/rule-based\/rules\/[^/]+$/],
   ['DELETE', /^\/security\/rule-based\/rules\/[^/]+$/],
+  // Edge monitoring: SSH setup of edge devices and remote captures, reads included
+  ['GET', /^\/edges(\/|$)/],
+  ['POST', /^\/edges(\/|$)/],
+  ['DELETE', /^\/edges(\/|$)/],
   // AI assistant (spends OpenAI credits) and operations
   ['POST', /^\/assistant\/explain\//],
   ['GET', /^\/queue\/(stats|health)$/],

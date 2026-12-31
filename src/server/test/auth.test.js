@@ -77,6 +77,7 @@ test('anonymous visitors are read-only', async () => {
   assert.strictEqual((await call('POST', '/api/pcaps')).status, 401);
   assert.strictEqual((await call('POST', '/api/build')).status, 401);
   assert.strictEqual((await call('POST', '/api/assistant/explain/flow')).status, 401);
+  assert.strictEqual((await call('GET', '/api/edges')).status, 401, 'edge list is admin-only');
 });
 
 test('client-supplied identity headers are ignored', async () => {
@@ -98,7 +99,9 @@ test('signed-in users run offline analyses but not admin endpoints', async () =>
     ['POST', '/api/assistant/explain/xai'], ['GET', '/api/queue/stats'], ['POST', '/api/retrain/offline'],
     ['POST', '/api/attacks/poisoning/gan'], ['POST', '/api/queue/attack'], ['POST', '/api/dpi/stop'],
     ['POST', '/api/online/stop'], ['GET', '/api/online/status'], ['POST', '/api/predict'],
-    ['POST', '/api/security/rule-based/online/stop']]) {
+    ['POST', '/api/security/rule-based/online/stop'], ['GET', '/api/edges'], ['POST', '/api/edges'],
+    ['GET', '/api/edges/e1/status'], ['POST', '/api/edges/e1/provision'], ['POST', '/api/edges/e1/sessions'],
+    ['DELETE', '/api/edges/e1'], ['GET', '/api/edges/e1/sessions/s1/alerts']]) {
     assert.strictEqual((await call(m, p, t)).status, 403, `${m} ${p}`);
   }
 });
@@ -106,6 +109,7 @@ test('signed-in users run offline analyses but not admin endpoints', async () =>
 test('admins are listed by user id', async () => {
   const r = await call('POST', '/api/build', sign('user_admin'));
   assert.deepStrictEqual([r.status, r.body.isAdmin], [200, true]);
+  assert.strictEqual((await call('GET', '/api/edges', sign('user_admin'))).status, 200);
   assert.strictEqual((await call('POST', '/api/build', sign('user_y'))).status, 403);
 });
 

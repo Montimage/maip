@@ -32,6 +32,7 @@ import DPIPage from "./pages/DPIPage";
 import NetworkPage from "./pages/NetworkPage";
 import SignInPage from "./pages/SignInPage";
 import SignUpPage from "./pages/SignUpPage";
+import EdgesPage from "./pages/EdgesPage";
 
 function App() {
   return (
@@ -108,6 +109,9 @@ function App() {
               element={<ResilienceMetricsPage />} 
             />
             
+            {/* Edge monitoring - admins only (the API enforces it too) */}
+            <Route path="/edges" element={<AdminRoute><EdgesPage /></AdminRoute>} />
+
             {/* Attack routes - public */}
             <Route 
               path="/attacks" 

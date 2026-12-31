@@ -4,7 +4,7 @@ import { Layout, Menu, Tooltip } from "antd";
 import {
   DeploymentUnitOutlined, FolderOpenOutlined, BlockOutlined, LineChartOutlined,
   SolutionOutlined, BugOutlined, SafetyOutlined, ExperimentOutlined, FilePdfOutlined,
-  InfoCircleOutlined, ApartmentOutlined, LockOutlined,
+  InfoCircleOutlined, ApartmentOutlined, LockOutlined, CloudServerOutlined,
 } from "@ant-design/icons";
 import "./styles.css";
 import {
@@ -106,6 +106,13 @@ class MAIPSidebar extends Component {
         label: 'Attacks',
         icon: <BugOutlined />,
         link: MENU_OPTIONS[7].link,
+      },
+      {
+        key: MENU_OPTIONS[20].key,
+        label: 'Edge Monitoring',
+        icon: <CloudServerOutlined />,
+        link: MENU_OPTIONS[20].link,
+        protected: true,
       },
       {
         key: MENU_OPTIONS[8].key,

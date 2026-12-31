@@ -1,0 +1,11 @@
+{
+  "name": "maip-edge-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Runs MMT capture on an edge device under the control of a MAIP server (Node core only, no dependencies).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "ISC"
+}

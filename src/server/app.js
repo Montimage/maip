@@ -31,6 +31,7 @@ const featuresRouter = require('./routes/features');
 const queueRouter = require('./routes/queue');
 const dpiRouter = require('./routes/dpi');
 const networkRouter = require('./routes/network');
+const edgesRouter = require('./routes/edges');
 
 // Initialize queue workers (this starts all background workers)
 require('./queue/workers');
@@ -39,7 +40,7 @@ const app = express();
 var compression = require('compression');
 var helmet = require('helmet');
 const { rejectUnsafePaths } = require('./utils/safePath');
-const { authenticate } = require('./middleware/userAuth');
+const { authenticate, AUTH_ENABLED } = require('./middleware/userAuth');
 const { accessPolicy } = require('./middleware/accessPolicy');
 const { apiLimiter, jobLimiter } = require('./middleware/rateLimits');
 const { allowedOrigins } = require('./utils/origins');
@@ -61,9 +62,10 @@ app.use(cookieParser());
 const uniqueOrigins = allowedOrigins();
 console.log('[CORS] Allowed origins:', uniqueOrigins);
 
-// Configure CORS with allowed origins
+// Without Clerk (local runs) the client may also be opened on another local port, e.g. a forwarded one
+const LOOPBACK = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 app.use(cors({
-  origin: uniqueOrigins,
+  origin: (origin, done) => done(null, uniqueOrigins.includes(origin) || (!AUTH_ENABLED && LOOPBACK.test(origin || ''))),
   methods: ['GET', 'POST', 'DELETE', 'PUT'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Session-Id', 'X-Requested-With'],
 }));
@@ -115,6 +117,7 @@ app.use('/api/features', featuresRouter);
 app.use('/api/queue', queueRouter);
 app.use('/api/dpi', dpiRouter);
 app.use('/api/network', networkRouter);
+app.use('/api/edges', edgesRouter);
 
 // Swagger UI documentation
 // Swagger UI. "Try it out" is on for local installs; public deployments set
@@ -143,6 +146,9 @@ const server = app.listen(SERVER_PORT, SERVER_HOST, () => {
     }
   }, 15 * 60 * 1000); // 15 minutes
   
+  // Keep pulling the files of edge captures that were running before a restart
+  require('./edge/puller').resumeAll();
+
   console.log('[SessionManager] Periodic cleanup scheduled (every 15 minutes) for all session types (DPI, Prediction, XAI, Attacks)');
 });
 

@@ -76,6 +76,9 @@
   }, {
     "name" : "queue",
     "description" : "Job queue management for long-running tasks"
+  }, {
+    "name" : "edges",
+    "description" : "Edge monitoring (admins only): set up the MAIP agent on remote devices over SSH, capture there and pull the results into reports"
   } ],
   "paths" : {
     "/mmt/" : {
@@ -2403,6 +2406,691 @@
           }
         }
       }
+    },
+    "/edges" : {
+      "get" : {
+        "tags" : [
+          "edges"
+        ],
+        "summary" : "List edge devices",
+        "description" : "Registered edges with their capture sessions.",
+        "operationId" : "listEdges",
+        "responses" : {
+          "200" : {
+            "description" : "Edges",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "edges" : {
+                      "type" : "array",
+                      "items" : {
+                        "$ref" : "#/components/schemas/Edge"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid input or edge agent error"
+          },
+          "403" : {
+            "description" : "Admins only"
+          }
+        }
+      },
+      "post" : {
+        "tags" : [
+          "edges"
+        ],
+        "summary" : "Register an edge device",
+        "description" : "Only stores the address. Set up the agent afterwards with POST /edges/{id}/provision. Host, user and ports cannot be changed later: delete and register the edge again.",
+        "operationId" : "addEdge",
+        "requestBody" : {
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "required" : [
+                  "host",
+                  "sshUser"
+                ],
+                "properties" : {
+                  "name" : {
+                    "type" : "string",
+                    "description" : "Unique display name (letters, digits, spaces, . - _)"
+                  },
+                  "host" : {
+                    "type" : "string",
+                    "description" : "IP address or host name"
+                  },
+                  "sshUser" : {
+                    "type" : "string"
+                  },
+                  "sshPort" : {
+                    "type" : "integer",
+                    "default" : 22
+                  },
+                  "agentPort" : {
+                    "type" : "integer",
+                    "default" : 8443,
+                    "description" : "Port the agent listens on; must be reachable from the MAIP server"
+                  },
+                  "hostKey" : {
+                    "type" : "string",
+                    "description" : "Expected SSH host key fingerprint (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). Without it, the key seen at the first setup is recorded and checked afterwards."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Registered",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "edge" : {
+                      "$ref" : "#/components/schemas/Edge"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid input"
+          },
+          "403" : {
+            "description" : "Admins only"
+          }
+        }
+      }
+    },
+    "/edges/{id}" : {
+      "delete" : {
+        "tags" : [
+          "edges"
+        ],
+        "summary" : "Forget an edge device",
+        "description" : "Stops its running captures. The agent stays installed on the edge (use /uninstall first to remove it). Pulled reports are kept.",
+        "operationId" : "deleteEdge",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "description" : "Edge id",
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "Removed"
+          },
+          "400" : {
+            "description" : "Invalid input or edge agent error"
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Edge or session not found"
+          }
+        }
+      }
+    },
+    "/edges/{id}/provision" : {
+      "post" : {
+        "tags" : [
+          "edges"
+        ],
+        "summary" : "Set up or update the agent over SSH",
+        "description" : "Checks the SSH host key, makes sure Docker works (installs docker.io with apt if missing), builds the agent image on the edge, starts it with a new token and pins its TLS certificate. Then pushes the rules and mmt-probe config. Can take several minutes the first time.",
+        "operationId" : "provisionEdge",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "description" : "Edge id",
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "requestBody" : {
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "description" : "Used for this call only, never stored. Give the password or a private key.",
+                "properties" : {
+                  "password" : {
+                    "type" : "string",
+                    "format" : "password",
+                    "description" : "SSH password"
+                  },
+                  "privateKey" : {
+                    "type" : "string",
+                    "description" : "Private key (PEM or OpenSSH format)"
+                  },
+                  "passphrase" : {
+                    "type" : "string",
+                    "format" : "password",
+                    "description" : "Passphrase of the private key"
+                  },
+                  "sudoPassword" : {
+                    "type" : "string",
+                    "format" : "password",
+                    "description" : "Needed only if the SSH user is not in the docker group and has no passwordless sudo (defaults to the SSH password)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Agent set up",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "ok" : {
+                      "type" : "boolean"
+                    },
+                    "steps" : {
+                      "type" : "array",
+                      "items" : {
+                        "type" : "string"
+                      }
+                    },
+                    "hostKey" : {
+                      "type" : "string"
+                    },
+                    "agentFingerprint" : {
+                      "type" : "string"
+                    },
+                    "reachable" : {
+                      "type" : "boolean"
+                    },
+                    "warning" : {
+                      "type" : "string"
+                    },
+                    "sync" : {
+                      "type" : "object"
+                    },
+                    "edge" : {
+                      "$ref" : "#/components/schemas/Edge"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid input or edge agent error"
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Edge or session not found"
+          },
+          "502" : {
+            "description" : "The edge (SSH or agent) could not be reached or failed"
+          },
+          "409" : {
+            "description" : "A setup is already running for this edge"
+          }
+        }
+      }
+    },
+    "/edges/{id}/uninstall" : {
+      "post" : {
+        "tags" : [
+          "edges"
+        ],
+        "summary" : "Remove the agent from the edge over SSH",
+        "description" : "Removes the agent container, image and data volume. The edge stays registered.",
+        "operationId" : "uninstallEdge",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "description" : "Edge id",
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "requestBody" : {
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "description" : "Used for this call only, never stored. Give the password or a private key.",
+                "properties" : {
+                  "password" : {
+                    "type" : "string",
+                    "format" : "password",
+                    "description" : "SSH password"
+                  },
+                  "privateKey" : {
+                    "type" : "string",
+                    "description" : "Private key (PEM or OpenSSH format)"
+                  },
+                  "passphrase" : {
+                    "type" : "string",
+                    "format" : "password",
+                    "description" : "Passphrase of the private key"
+                  },
+                  "sudoPassword" : {
+                    "type" : "string",
+                    "format" : "password",
+                    "description" : "Needed only if the SSH user is not in the docker group and has no passwordless sudo (defaults to the SSH password)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Agent removed"
+          },
+          "400" : {
+            "description" : "Invalid input or edge agent error"
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Edge or session not found"
+          },
+          "502" : {
+            "description" : "The edge (SSH or agent) could not be reached or failed"
+          }
+        }
+      }
+    },
+    "/edges/{id}/status" : {
+      "get" : {
+        "tags" : [
+          "edges"
+        ],
+        "summary" : "Agent status",
+        "description" : "MMT versions, whether capture is possible, network interfaces and the sessions running on the agent.",
+        "operationId" : "edgeStatus",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "description" : "Edge id",
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "Status",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "versions" : {
+                      "type" : "object"
+                    },
+                    "captureCapable" : {
+                      "type" : "boolean"
+                    },
+                    "interfaces" : {
+                      "type" : "array",
+                      "items" : {
+                        "type" : "object",
+                        "properties" : {
+                          "name" : {
+                            "type" : "string"
+                          },
+                          "state" : {
+                            "type" : "string"
+                          }
+                        }
+                      }
+                    },
+                    "sessions" : {
+                      "type" : "array",
+                      "items" : {
+                        "type" : "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid input or edge agent error"
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Edge or session not found"
+          },
+          "502" : {
+            "description" : "The edge (SSH or agent) could not be reached or failed"
+          },
+          "409" : {
+            "description" : "Agent not set up"
+          }
+        }
+      }
+    },
+    "/edges/{id}/sync" : {
+      "post" : {
+        "tags" : [
+          "edges"
+        ],
+        "summary" : "Push rules and mmt-probe config",
+        "description" : "Sends the rule XMLs and the mmt-probe config of this server to the agent, which compiles the rules. Used by new captures.",
+        "operationId" : "syncEdge",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "description" : "Edge id",
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "Synced",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "rules" : {
+                      "type" : "object",
+                      "properties" : {
+                        "compiled" : {
+                          "type" : "integer"
+                        },
+                        "failed" : {
+                          "type" : "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid input or edge agent error"
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Edge or session not found"
+          },
+          "502" : {
+            "description" : "The edge (SSH or agent) could not be reached or failed"
+          }
+        }
+      }
+    },
+    "/edges/{id}/sessions" : {
+      "post" : {
+        "tags" : [
+          "edges"
+        ],
+        "summary" : "Start a capture on the edge",
+        "description" : "Runs mmt-probe (features for prediction and DPI) and/or mmt_security (rule-based alerts) on an interface of the edge. MAIP pulls the CSV files every 5 seconds into a new report owned by the caller.",
+        "operationId" : "startEdgeSession",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "description" : "Edge id",
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "requestBody" : {
+          "required" : true,
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "required" : [
+                  "iface"
+                ],
+                "properties" : {
+                  "iface" : {
+                    "type" : "string",
+                    "description" : "Interface name on the edge"
+                  },
+                  "engine" : {
+                    "type" : "string",
+                    "enum" : [
+                      "probe",
+                      "security",
+                      "both"
+                    ],
+                    "default" : "both"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Started",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "session" : {
+                      "$ref" : "#/components/schemas/EdgeSession"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid input or edge agent error"
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Edge or session not found"
+          },
+          "502" : {
+            "description" : "The edge (SSH or agent) could not be reached or failed"
+          }
+        }
+      }
+    },
+    "/edges/{id}/sessions/{sessionId}" : {
+      "delete" : {
+        "tags" : [
+          "edges"
+        ],
+        "summary" : "Stop a capture",
+        "description" : "Stops the tools, pulls the last files and deletes them from the edge.",
+        "operationId" : "stopEdgeSession",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "description" : "Edge id",
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          {
+            "name" : "sessionId",
+            "in" : "path",
+            "required" : true,
+            "description" : "Capture session id",
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "Stopped",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "ok" : {
+                      "type" : "boolean"
+                    },
+                    "reportId" : {
+                      "type" : "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid input or edge agent error"
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Edge or session not found"
+          },
+          "502" : {
+            "description" : "The edge (SSH or agent) could not be reached or failed"
+          }
+        }
+      }
+    },
+    "/edges/{id}/sessions/{sessionId}/alerts" : {
+      "get" : {
+        "tags" : [
+          "edges"
+        ],
+        "summary" : "Rule-based alerts of a capture",
+        "description" : "Alerts pulled from mmt_security, grouped by signature (or individual with raw=true).",
+        "operationId" : "edgeSessionAlerts",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "description" : "Edge id",
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          {
+            "name" : "sessionId",
+            "in" : "path",
+            "required" : true,
+            "description" : "Capture session id",
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "name" : "raw",
+            "in" : "query",
+            "schema" : {
+              "type" : "boolean"
+            },
+            "description" : "Return individual alerts"
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "Alerts",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "ok" : {
+                      "type" : "boolean"
+                    },
+                    "reportId" : {
+                      "type" : "string"
+                    },
+                    "count" : {
+                      "type" : "integer"
+                    },
+                    "total" : {
+                      "type" : "integer"
+                    },
+                    "aggregated" : {
+                      "type" : "boolean"
+                    },
+                    "alerts" : {
+                      "type" : "array",
+                      "items" : {
+                        "type" : "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid input or edge agent error"
+          },
+          "403" : {
+            "description" : "Admins only"
+          },
+          "404" : {
+            "description" : "Edge or session not found"
+          }
+        }
+      }
     }
   },
   "components" : {
@@ -2415,6 +3103,104 @@
       }
     },
     "schemas" : {
+      "Edge" : {
+        "type" : "object",
+        "description" : "Registered edge device. The agent token and certificate are never returned.",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "host" : {
+            "type" : "string"
+          },
+          "sshUser" : {
+            "type" : "string"
+          },
+          "sshPort" : {
+            "type" : "integer"
+          },
+          "agentPort" : {
+            "type" : "integer"
+          },
+          "hostKey" : {
+            "type" : "string",
+            "nullable" : true,
+            "description" : "SSH host key fingerprint (SHA256:...), checked on every connection"
+          },
+          "agentPinned" : {
+            "type" : "boolean",
+            "description" : "The agent TLS certificate is pinned (agent set up)"
+          },
+          "createdAt" : {
+            "type" : "integer"
+          },
+          "provisionedAt" : {
+            "type" : "integer",
+            "nullable" : true
+          },
+          "versions" : {
+            "type" : "object",
+            "nullable" : true,
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "sessions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EdgeSession"
+            }
+          }
+        }
+      },
+      "EdgeSession" : {
+        "type" : "object",
+        "properties" : {
+          "sessionId" : {
+            "type" : "string"
+          },
+          "reportId" : {
+            "type" : "string",
+            "description" : "Report that receives the pulled CSV files (usable in DPI and prediction)"
+          },
+          "iface" : {
+            "type" : "string"
+          },
+          "engine" : {
+            "type" : "string",
+            "enum" : [
+              "probe",
+              "security",
+              "both"
+            ]
+          },
+          "startedAt" : {
+            "type" : "integer"
+          },
+          "stoppedAt" : {
+            "type" : "integer",
+            "nullable" : true
+          },
+          "startedBy" : {
+            "type" : "string"
+          },
+          "pulling" : {
+            "type" : "boolean"
+          },
+          "files" : {
+            "type" : "integer",
+            "description" : "Files pulled so far (while pulling)"
+          },
+          "lastError" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
       "mmtStatus" : {
         "type" : "object",
         "properties" : {
