@@ -7,23 +7,12 @@ import "./AppHeader.css";
 import { useUserRole } from '../hooks/useUserRole';
 import { ThemeToggle } from './ThemeMode';
 import { layout } from '../theme';
+// Same import style as index.js: require() would load a second copy of Clerk without the provider
+import { SignedIn, SignedOut, SignInButton, UserButton } from '@clerk/clerk-react';
 
 // Determine if Clerk is configured at build time
 const HAS_CLERK_KEY = !!(process.env.REACT_APP_CLERK_PUBLISHABLE_KEY);
 
-// Conditionally import Clerk components only if key is present
-let SignedIn, SignedOut, SignInButton, UserButton;
-if (HAS_CLERK_KEY) {
-  try {
-    const clerkReact = require('@clerk/clerk-react');
-    SignedIn = clerkReact.SignedIn;
-    SignedOut = clerkReact.SignedOut;
-    SignInButton = clerkReact.SignInButton;
-    UserButton = clerkReact.UserButton;
-  } catch (error) {
-    console.warn('[AppHeader] Clerk not available:', error);
-  }
-}
 
 const { Header } = Layout;
 

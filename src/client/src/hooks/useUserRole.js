@@ -1,18 +1,10 @@
+// Same import style as index.js: require() would load a second copy of Clerk without the provider
+import { useAuth, useUser } from '@clerk/clerk-react';
+
 // Check if Clerk is configured
 const PUBLISHABLE_KEY = process.env.REACT_APP_CLERK_PUBLISHABLE_KEY;
 const hasClerkKey = !!PUBLISHABLE_KEY;
 
-// Conditionally import Clerk hooks
-let useAuth, useUser;
-if (hasClerkKey) {
-  try {
-    const clerkReact = require('@clerk/clerk-react');
-    useAuth = clerkReact.useAuth;
-    useUser = clerkReact.useUser;
-  } catch (error) {
-    console.warn('[useUserRole] Clerk not available:', error);
-  }
-}
 
 /**
  * Hook when Clerk is enabled
