@@ -105,7 +105,8 @@ describe('old paths redirect', () => {
     ['/models/comparison?model1=a&model2=b', '/models/compare?model1=a&model2=b'],
     ['/predict/rule-based', '/rules'],
     ['/predict/offline', '/predict'],
-    ['/predict/online/model_1', '/predict/model_1'],
+    ['/predict/online/model_1', '/predict/model_1?mode=online'],
+    ['/nope', '/nope'],
   ])('%s -> %s', async (from, to) => {
     window.history.pushState({}, '', from);
     const container = document.createElement('div');

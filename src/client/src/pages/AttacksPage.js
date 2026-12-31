@@ -77,6 +77,7 @@ class AttacksPage extends Component {
   }
 
   componentWillUnmount() {
+    this.unmounted = true;
     clearInterval(this.intervalId);
   }
 
@@ -190,6 +191,7 @@ class AttacksPage extends Component {
           : 'Attack has been queued successfully.', { duration: 2 });
         
         // Poll job status
+        if (this.unmounted) return; // left the page while waiting
         this.intervalId = setInterval(async () => {
           try {
             const jobStatus = await requestAttackJobStatus(this.state.currentJobId);

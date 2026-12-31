@@ -322,7 +322,8 @@ class RulesPage extends Component {
   }
 
   componentDidMount() {
-    this.fetchInterfaces();
+    // Listing the server's interfaces is admin-only (live capture)
+    if (this.props.canPerformOnlineActions) this.fetchInterfaces();
     this.fetchRules();
     // Load PCAP files only after auth is loaded so the session token is sent
     if (this.props.isAuthLoaded) {
@@ -346,6 +347,7 @@ class RulesPage extends Component {
     if (!prevProps.isAuthLoaded && this.props.isAuthLoaded) {
       this.fetchPcapFiles();
     }
+    if (!prevProps.canPerformOnlineActions && this.props.canPerformOnlineActions) this.fetchInterfaces();
   }
 
   componentWillUnmount() {
@@ -697,7 +699,7 @@ class RulesPage extends Component {
           onChange={(value) => this.setState({ ...this.emptyDetection(), pcapFile: value, wasUploaded: false })}
           onClear={() => this.setState({ ...this.emptyDetection(), pcapFile: null, wasUploaded: false })}
           onUploaded={(name) => {
-            this.setState({ pcapFile: name, wasUploaded: true });
+            this.setState({ ...this.emptyDetection(), pcapFile: name, wasUploaded: true });
             this.fetchPcapFiles();
           }}
           />

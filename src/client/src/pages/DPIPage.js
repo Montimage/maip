@@ -63,7 +63,8 @@ class DPIPage extends Component {
     if (this.props.isAuthLoaded) {
       this.loadPcapFiles();
     }
-    this.loadInterfaces();
+    // Listing the server's interfaces is admin-only (live capture)
+    if (this.props.canPerformOnlineActions) this.loadInterfaces();
     
     // Check if navigated from Feature Extraction or Network page
     const pendingPcap = localStorage.getItem('pendingDPIPcap');
@@ -201,6 +202,7 @@ class DPIPage extends Component {
     if (!prevProps.isAuthLoaded && this.props.isAuthLoaded) {
       this.loadPcapFiles();
     }
+    if (!prevProps.canPerformOnlineActions && this.props.canPerformOnlineActions) this.loadInterfaces();
   }
 
   componentWillUnmount() {
@@ -943,7 +945,7 @@ class DPIPage extends Component {
             <>
               <SectionTitle>Traffic Analysis</SectionTitle>
 
-              {!hasData && !isRunning ? (
+              {!hasData && !isRunning && !loading ? (
                 <Panel>
                   <EmptyState description="Click View DPI to analyse the selected traffic" />
                 </Panel>
@@ -978,7 +980,7 @@ class DPIPage extends Component {
               </Flex>
 
               <Tabs
-                destroyInactiveTabPane
+                destroyOnHidden
                 items={[
                   {
                     key: 'overview',

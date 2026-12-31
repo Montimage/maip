@@ -79,7 +79,7 @@ class ResiliencePage extends Component {
             // Auto-trigger computation when navigating from Attack page
             notify.info('Auto-computing Impact', `Automatically computing resilience metrics for ${attackType.toUpperCase()} attack...`);
             // Trigger computation automatically after state is set
-            setTimeout(() => this.handleButtonComputeMetric(dataset), 1000);
+            setTimeout(() => !this.unmounted && this.handleButtonComputeMetric(dataset), 1000);
           });
         } else {
           this.setState({ buildConfig, attacksDatasets });
@@ -133,6 +133,7 @@ class ResiliencePage extends Component {
   }
 
   componentWillUnmount() {
+    this.unmounted = true;
     if (this.intervalId) {
       clearInterval(this.intervalId);
     }
@@ -252,6 +253,7 @@ class ResiliencePage extends Component {
         notify.success('Retrain Job Queued', 'Model retraining has been queued successfully.', { duration: 2 });
         
         // Poll job status
+        if (this.unmounted) return; // left the page while waiting
         this.intervalId = setInterval(async () => {
           try {
             const jobStatus = await requestRetrainJobStatus(this.state.currentJobId);

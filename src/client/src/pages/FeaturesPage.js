@@ -326,7 +326,8 @@ class FeaturesPage extends Component {
                     this.loadPcapFiles();
                   }}
                   onUploaded={(name) => {
-                    this.setState({ uploadedPcapName: name, loadedFromDPI: false, wasUploaded: true });
+                    // A new file: drop the previous file's features so they can't be sent to Predict under its name
+                    this.setState({ ...EMPTY_FEATURES, uploadedPcapName: name, loadedFromDPI: false, wasUploaded: true });
                     this.loadPcapFiles();
                   }}
                 />

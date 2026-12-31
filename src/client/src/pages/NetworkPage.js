@@ -149,16 +149,21 @@ class NetworkPage extends Component {
         
         if (response.ok) {
           const data = await response.json();
+          if (data.failed) throw new Error('DPI analysis failed');
           if (!data.isRunning) {
             // DPI analysis completed
             return;
           }
+        } else if (response.status === 404) {
+          // Session expired or unknown: let the network analysis look for the report
+          return;
         }
         
         // Wait 2 seconds before next check
         await new Promise(resolve => setTimeout(resolve, 2000));
         attempts++;
       } catch (error) {
+        if (error.message === 'DPI analysis failed') throw error;
         console.error('[Network] Error checking DPI status:', error);
         await new Promise(resolve => setTimeout(resolve, 2000));
         attempts++;

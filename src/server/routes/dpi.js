@@ -8,7 +8,7 @@ const { REPORT_PATH } = require('../constants');
 const { startMMTOffline, startMMTOnline, stopMMT, getMMTStatus } = require('../mmt/mmtConnector');
 const { listFilesByTypeAsync } = require('../utils/fileUtils');
 const { interfaceExist } = require('../utils/utils');
-const { queueFeatureExtraction } = require('../queue/jobQueue');
+const { queueFeatureExtraction, getJobStatus } = require('../queue/jobQueue');
 const sessionManager = require('../utils/sessionManager');
 const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
@@ -676,8 +676,23 @@ function aggregateTrafficData(trafficTimeSeries, windowSize = 1, isOnlineMode = 
 }
 
 // GET /api/dpi/status - Get current DPI analysis status
-router.get('/status', (req, res) => {
+// ?sessionId=<id>: whether that offline analysis is still queued or running (owner, or shared samples)
+router.get('/status', async (req, res, next) => {
   const mmtStatus = getMMTStatus();
+  const { sessionId } = req.query;
+  if (sessionId) {
+    const session = sessionManager.getSession('dpi', String(sessionId));
+    if (!session || session.mode !== 'offline' || !ownsSession(req, session)) {
+      return res.status(404).json({ error: 'Session not found' });
+    }
+    try {
+      const job = session.jobId ? await getJobStatus(session.jobId, 'feature-extraction') : null;
+      const isRunning = !!job && (job.status === 'waiting' || job.status === 'active' || job.status === 'delayed');
+      return res.json({ isRunning, mode: 'offline', sessionId: session.sessionId, failed: !!job && job.status === 'failed' });
+    } catch (e) {
+      return next(e);
+    }
+  }
   // dpiState holds the live (online) capture: only admins see it
   if (!req.isAdmin) {
     return res.json({ isRunning: false, mode: null, sessionId: null, mmtRunning: mmtStatus.isRunning });

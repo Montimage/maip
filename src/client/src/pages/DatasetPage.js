@@ -36,6 +36,8 @@ class DatasetPage extends Component {
         delimiter: ';',
         complete: (results) => {
           const csvData = results.data;
+          // Row keys kept outside the rows, so they don't show up as a dataset column or feature
+          this.rowKeys = new Map(csvData.map((row, i) => [row, i]));
           this.setState({ csvData });
         },
         error: () => {
@@ -97,7 +99,7 @@ class DatasetPage extends Component {
 
         <SectionTitle>Dataset</SectionTitle>
         {/* Charts are only mounted in the active tab, so they size to a visible container */}
-        <Tabs destroyInactiveTabPane items={[
+        <Tabs destroyOnHidden items={[
           {
             key: 'data',
             label: 'Data',
@@ -107,6 +109,7 @@ class DatasetPage extends Component {
                 <Table
                   columns={columns}
                   dataSource={csvData}
+                  rowKey={(row) => this.rowKeys.get(row)}
                   size="small"
                   scroll={{ x: 'max-content' }}
                   pagination={{

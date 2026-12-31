@@ -119,6 +119,11 @@ class LimePage extends Component {
     this.props.fetchAllModels();
   }
 
+  componentWillUnmount() {
+    // Pages are left without a reload: stop polling the explanation status
+    clearInterval(this.intervalId);
+  }
+
   handleContributionsChange(checkedValues){
     const positiveChecked = checkedValues.includes('Positive');
     const negativeChecked = checkedValues.includes('Negative');

@@ -97,7 +97,7 @@ export function renderConfiguration() {
                   }}
                   onClear={() => this.setState({ ...EMPTY_PREDICTION, testingPcapFile: null })}
                   onUploaded={(name) => {
-                    this.setState({ testingPcapFile: name, wasUploaded: true });
+                    this.setState({ ...EMPTY_PREDICTION, testingPcapFile: name, wasUploaded: true });
                     this.fetchPcapFiles();
                   }}
                 />

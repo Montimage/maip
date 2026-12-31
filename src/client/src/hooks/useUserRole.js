@@ -20,6 +20,8 @@ function fetchIsAdmin(userId) {
     const request = fetch(`${SERVER_URL}/api/me`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((me) => {
+        // Sent without a token (Clerk hiccup): the server saw a visitor, so ask again next time
+        if (!me.isSignedIn) throw new Error('request was not signed in');
         adminKnown.set(userId, !!me.isAdmin);
         return !!me.isAdmin;
       })

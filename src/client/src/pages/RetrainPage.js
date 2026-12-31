@@ -110,6 +110,7 @@ class RetrainPage extends Component {
         notify.success('Retrain Job Queued', 'Model retraining has been queued successfully.', { duration: 2 });
         
         // Poll job status
+        if (this.unmounted) return; // left the page while waiting
         this.intervalId = setInterval(async () => {
           try {
             const jobStatus = await requestRetrainJobStatus(this.state.currentJobId);
@@ -146,6 +147,7 @@ class RetrainPage extends Component {
   }
 
   componentWillUnmount() {
+    this.unmounted = true;
     // Clean up polling interval
     if (this.intervalId) {
       clearInterval(this.intervalId);

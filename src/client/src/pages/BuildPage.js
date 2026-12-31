@@ -49,6 +49,7 @@ class BuildPage extends Component {
   }
 
   componentWillUnmount() {
+    this.unmounted = true;
     // Stop polling the build status when leaving the page
     if (this.intervalId) clearInterval(this.intervalId);
   }
@@ -155,6 +156,7 @@ class BuildPage extends Component {
         }
         
         // Start polling for build status
+        if (this.unmounted) return; // left the page while waiting
         this.intervalId = setInterval(() => {
           this.props.fetchBuildStatus();
         }, 5000);

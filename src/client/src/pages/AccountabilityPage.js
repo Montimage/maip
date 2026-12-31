@@ -155,7 +155,7 @@ class AccountabilityPage extends Component {
 
     const dataCurrentnessMetric = metrics.map((item) => {
       const [method, score] = item.split(': ');
-      return { method: method, score: parseFloat(score).toFixed(2) };
+      return { key: method, method: method, score: parseFloat(score).toFixed(2) };
     });
 
     if (error) {

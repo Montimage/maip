@@ -105,6 +105,13 @@ class ShapPage extends Component {
       fetchXAIStatus: this.props.fetchXAIStatus,
       pollMs: 1000,
     });
+    if (this.unmounted) clearInterval(this.intervalId);
+  }
+
+  componentWillUnmount() {
+    // Pages are left without a reload: stop polling the explanation status
+    this.unmounted = true;
+    clearInterval(this.intervalId);
   }
 
   async componentDidMount() {

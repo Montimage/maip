@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useState } from "react";
-import { Alert, Grid, Layout, Spin } from 'antd';
+import { Alert, Button, Grid, Layout, Result, Spin } from 'antd';
 import "antd/dist/reset.css";
 import { layout } from "./theme";
 import { ThemeModeProvider } from "./components/ThemeMode";
@@ -7,6 +7,7 @@ import {
   BrowserRouter as Router,
   Routes,
   Route,
+  Link,
   Navigate,
   useLocation,
   useNavigate,
@@ -76,14 +77,29 @@ const MOVED = {
   "/models/all": "/models",
   "/models/comparison": "/models/compare",
   "/predict/rule-based": "/rules",
-  "/predict/online/:modelId?": "/predict",
+  "/predict/online/:modelId?": "/predict?mode=online",
   "/predict/offline/:modelId?": "/predict",
 };
 
 function Moved({ to }) {
   const { modelId } = useParams();
   const { search } = useLocation();
-  return <Navigate replace to={{ pathname: modelId ? `${to}/${modelId}` : to, search }} />;
+  const [path, query] = to.split("?");
+  const params = new URLSearchParams(search);
+  new URLSearchParams(query).forEach((v, k) => params.set(k, v));
+  const qs = params.toString();
+  return <Navigate replace to={{ pathname: modelId ? `${path}/${modelId}` : path, search: qs ? `?${qs}` : "" }} />;
+}
+
+function NotFound() {
+  return (
+    <Result
+      status="404"
+      title="Page not found"
+      subTitle="This page does not exist or has moved."
+      extra={<Link to="/"><Button type="primary">Back to home</Button></Link>}
+    />
+  );
 }
 
 function AppShell() {
@@ -112,6 +128,7 @@ function AppShell() {
                   {ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
                   {ADMIN_ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<AdminRoute><Page /></AdminRoute>} />)}
                   {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Moved to={to} />} />)}
+                  <Route path="*" element={<NotFound />} />
                 </Routes>
                 </Suspense>
                 </ErrorBoundary>

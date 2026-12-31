@@ -148,7 +148,8 @@ class PredictPage extends Component {
     }
     this.props.fetchAllReports();
     this.props.fetchAllModels();
-    this.fetchInterfacesAndSetOptions();
+    // Listing the server's interfaces is admin-only (live capture)
+    if (this.props.canPerformOnlineActions) this.enableOnline();
     // Load PCAP files only after auth is loaded so x-user-id is sent
     if (this.props.isAuthLoaded) {
       this.fetchPcapFiles();
@@ -193,6 +194,12 @@ class PredictPage extends Component {
     if (this.chartRefreshTimer) clearInterval(this.chartRefreshTimer);
   }
   
+  /** Admins: load the interfaces, and open online mode for ?mode=online (old /predict/online links) */
+  enableOnline() {
+    this.fetchInterfacesAndSetOptions();
+    if (new URLSearchParams(window.location.search).get('mode') === 'online') this.setState({ mode: 'online' });
+  }
+
   async fetchInterfacesAndSetOptions() {
     let interfacesOptions = [];
     try {
@@ -494,6 +501,7 @@ class PredictPage extends Component {
     if (!prevProps.isAuthLoaded && this.props.isAuthLoaded) {
       this.fetchPcapFiles();
     }
+    if (!prevProps.canPerformOnlineActions && this.props.canPerformOnlineActions) this.enableOnline();
     const prevPS = prevProps && prevProps.predictStatus ? prevProps.predictStatus : {};
     const currPS = this.props && this.props.predictStatus ? this.props.predictStatus : {};
     if ((prevPS.isRunning || false) !== (currPS.isRunning || false)) {
