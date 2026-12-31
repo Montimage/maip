@@ -1,7 +1,9 @@
 /* Hero Section */
 .hero-section {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  padding: 100px 24px;
+  /* Same navy as the header, fading into the primary blue */
+  background: linear-gradient(120deg, #001529 0%, #0a2f5c 55%, #1554b8 100%);
+  border-radius: 8px;
+  padding: 48px 24px;
   text-align: center;
   position: relative;
   overflow: hidden;
@@ -23,7 +25,7 @@
     linear-gradient(60deg, rgba(255,255,255,0.05) 25%, transparent 25.5%, transparent 75%, rgba(255,255,255,0.05) 75%, rgba(255,255,255,0.05));
   background-size: 80px 140px;
   background-position: 0 0, 0 0, 40px 70px, 40px 70px, 0 0, 40px 70px;
-  opacity: 0.3;
+  opacity: 0.15;
   z-index: 0;
 }
 
@@ -36,15 +38,16 @@
 
 .hero-title {
   color: #fff !important;
-  font-size: 56px !important;
+  font-size: 40px !important;
   font-weight: 700 !important;
-  margin-bottom: 16px !important;
+  margin-bottom: 8px !important;
   line-height: 1.2 !important;
 }
 
 .hero-subtitle {
   color: rgba(255, 255, 255, 0.95) !important;
-  margin-bottom: 24px !important;
+  margin-top: 0 !important;
+  margin-bottom: 16px !important;
 }
 
 .hero-description {
@@ -59,19 +62,19 @@
 }
 
 .features-section {
-  padding: 80px 24px;
+  padding: 40px 24px;
 }
 
 .capabilities-section {
-  padding: 80px 24px;
+  padding: 40px 24px;
 }
 
 .tech-section {
-  padding: 80px 24px;
+  padding: 40px 24px;
 }
 
 .projects-section {
-  padding: 80px 24px;
+  padding: 40px 24px;
   background: var(--maip-bg-subtle);
 }
 
@@ -80,7 +83,7 @@
   border-radius: 8px;
   transition: all 0.3s ease;
   border: 1px solid var(--maip-border);
-  padding: 20px !important;
+  padding: 16px 20px !important;
 }
 
 .feature-card .ant-card-body {
@@ -88,7 +91,7 @@
 }
 
 .feature-card:hover {
-  transform: translateY(-8px);
+  transform: translateY(-4px);
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.1);
 }
 
