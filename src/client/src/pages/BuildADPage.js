@@ -2,25 +2,15 @@ import React, { Component } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LayoutPage from './LayoutPage';
 import { connect } from "react-redux";
-import { Row, Col, Tooltip, message, Upload, Button, InputNumber, Form, Select, Card, Divider, Statistic } from 'antd';
+import { Row, Col, Tooltip, Upload, Button, InputNumber, Form, Select, Card, Divider, Statistic } from 'antd';
 import { UploadOutlined, RocketOutlined, LockOutlined } from "@ant-design/icons";
 import { useUserRole } from '../hooks/useUserRole';
 import { SectionTitle } from '../components/ui';
 import { colors } from '../theme';
 import notify from '../utils/notify';
-import {
-  requestMMTStatus,
-  requestBuildModel,
-  requestBuildStatus,
-  requestAllReports,
-} from "../actions";
-import {
-  FORM_LAYOUT,
-  SERVER_URL,
-  FEATURES_OPTIONS,
-  MAX_PCAP_SIZE_BYTES,
-  MAX_PCAP_SIZE_MB,
-} from "../constants";
+import { requestMMTStatus, requestBuildModel, requestBuildStatus, requestAllReports } from "../actions";
+import { FORM_LAYOUT, SERVER_URL, FEATURES_OPTIONS } from "../constants";
+import { pcapCustomRequest, validatePcapFile } from '../utils/pcap';
 
 class BuildADPage extends Component {
   constructor(props) {
@@ -192,18 +182,6 @@ class BuildADPage extends Component {
     }
   }
 
-  beforeUploadPcap = (file) => {
-    if (!file.name.endsWith('.pcap')) {
-      message.error(`${file.name} is not a pcap file`);
-      return Upload.LIST_IGNORE;
-    }
-    if (file.size > MAX_PCAP_SIZE_BYTES) {
-      message.error(`${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB`);
-      return Upload.LIST_IGNORE;
-    }
-    return true;
-  }
-
   handleUploadPcap = async (info, typePcap) => {
     const { status, response } = info.file;
 
@@ -221,33 +199,9 @@ class BuildADPage extends Component {
         console.error('Type of pcap file is invalid');
       }
     } else if (status === 'error') {
-      console.error('Pcap file upload failed');
+      notify.error(info.file.error, 'Upload Failed');
     }
   };
-
-  processUploadPcap = async ({ file, onProgress, onSuccess, onError }) => {
-    const formData = new FormData();
-    formData.append('pcapFile', file);
-
-    try {
-      const response = await fetch(`${SERVER_URL}/api/pcaps`, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        onSuccess(data, response);
-      } else {
-        const error = await response.text();
-        onError(new Error(error));
-        console.error(error);
-      }
-    } catch (error) {
-      onError(error);
-      console.error(error);
-    }
-  }
 
   render() {
     const { reports, isAdmin } = this.props;
@@ -327,10 +281,9 @@ class BuildADPage extends Component {
               />
             </Tooltip>
             <Upload
-              beforeUpload={this.beforeUploadPcap}
-              action={`${SERVER_URL}/api/pcaps`}
+              beforeUpload={validatePcapFile}
               onChange={(info) => this.handleUploadPcap(info, "attack")}
-              customRequest={this.processUploadPcap}
+              customRequest={pcapCustomRequest}
               onRemove={() => {
                 this.setState({ attackPcapFile: null });
               }}
@@ -354,10 +307,9 @@ class BuildADPage extends Component {
               />
             </Tooltip>
             <Upload
-              beforeUpload={this.beforeUploadPcap}
-              action={`${SERVER_URL}/api/pcaps`}
+              beforeUpload={validatePcapFile}
               onChange={(info) => this.handleUploadPcap(info, "normal")}
-              customRequest={this.processUploadPcap}
+              customRequest={pcapCustomRequest}
               onRemove={() => {
                 this.setState({ normalPcapFile: null });
               }}

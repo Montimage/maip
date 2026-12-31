@@ -1,14 +1,15 @@
 import React, { Component } from 'react';
 import LayoutPage from './LayoutPage';
-import { Button, Card, Select, Spin, Row, Col, Divider, Space, Tag, Table, Statistic, message, Upload, Tooltip } from 'antd';
-import { StopOutlined, FolderOpenOutlined, LockOutlined, UploadOutlined, FileTextOutlined, ApartmentOutlined, UserOutlined, DatabaseOutlined, ApiOutlined } from '@ant-design/icons';
+import { Button, Card, Select, Spin, Row, Col, Divider, Space, Tag, Table, Statistic, message, Tooltip } from 'antd';
+import { StopOutlined, FolderOpenOutlined, LockOutlined, FileTextOutlined, ApartmentOutlined, ApiOutlined } from '@ant-design/icons';
 import { Line, Pie, Column, Area, Histogram } from '../components/charts';
-import { SERVER_URL, MAX_PCAP_SIZE_BYTES, MAX_PCAP_SIZE_MB } from '../constants';
+import { SERVER_URL } from '../constants';
 import { useUserRole } from '../hooks/useUserRole';
 import { colors } from '../theme';
 import { SectionTitle, EmptyState } from '../components/ui';
 import notify from '../utils/notify';
 import { goTo } from "../utils/navigation";
+import PcapPicker from "../components/PcapPicker";
 
 const { Option } = Select;
 
@@ -225,75 +226,6 @@ class DPIPage extends Component {
       }
     } catch (error) {
       console.error('Error loading PCAP files:', error);
-    }
-  };
-
-  beforeUploadPcap = (file) => {
-    // Check file extension
-    const hasValidExtension = file.name.endsWith('.pcap') || file.name.endsWith('.pcapng') || file.name.endsWith('.cap');
-    if (!hasValidExtension) {
-      notify.error(`"${file.name}" is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`, 'Invalid File Type', { duration: 2 });
-      return Upload.LIST_IGNORE;
-    }
-    
-    // Check file size
-    if (file.size > MAX_PCAP_SIZE_BYTES) {
-      notify.error(`"${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`, 'File Too Large', { duration: 2 });
-      return Upload.LIST_IGNORE;
-    }
-    
-    return true;
-  };
-
-  processUploadPcap = async ({ file, onSuccess, onError }) => {
-    try {
-      const formData = new FormData();
-      formData.append('pcapFile', file);
-      
-      const res = await fetch(`${SERVER_URL}/api/pcaps`, { 
-        method: 'POST', 
-        body: formData,
-      });
-      
-      if (!res.ok) {
-        let errorData;
-        try {
-          errorData = await res.json();
-        } catch {
-          const errorText = await res.text();
-          errorData = { error: errorText };
-        }
-        throw new Error(errorData.error || errorData.message || 'Upload failed');
-      }
-      
-      const data = await res.json();
-      onSuccess(data, res);
-    } catch (e) {
-      console.error('Upload error:', e);
-      onError(e);
-    }
-  };
-
-  handleUploadChange = (info) => {
-    const { status, response, error } = info.file;
-    if (status === 'uploading') {
-      // no-op
-    } else if (status === 'done') {
-      const uploaded = (response && response.pcapFile) || (info.file.response && info.file.response.pcapFile) || null;
-      const data = response || info.file.response || {};
-      this.setState({ 
-        uploadedPcapName: uploaded,
-        selectedPcap: uploaded,
-      });
-      const isDuplicate = data.alreadyExisted || false;
-      notify.success(isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded', isDuplicate 
-          ? `File "${uploaded}" already exists. Using existing file for DPI analysis.`
-          : `File "${uploaded}" uploaded successfully and ready for DPI analysis.`);
-      // Reload the PCAP list to include the newly uploaded file
-      this.loadPcapFiles();
-    } else if (status === 'error') {
-      const errorMsg = error?.message || 'Upload failed';
-      notify.error(errorMsg, 'Upload Failed', { duration: 2 });
     }
   };
 
@@ -2638,108 +2570,40 @@ class DPIPage extends Component {
               </Col>
               <Col flex="none">
                 {mode === 'offline' ? (
-                  uploadedPcapName ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Tag color="green" style={{ margin: 0, padding: '4px 12px', fontSize: '14px' }}>
-                        {uploadedPcapName}
-                      </Tag>
-                      <Button 
-                        size="small" 
-                        disabled={isRunning}
-                        onClick={() => {
-                          this.setState({
-                            uploadedPcapName: null,
-                            selectedPcap: null,
-                            hierarchyData: [],
-                            trafficData: [],
-                            statistics: null,
-                            conversations: [],
-                            packetSizes: [],
-                            sessionId: null,
-                            lastUpdate: null,
-                          });
-                        }}
-                      >
-                        Clear Upload
-                      </Button>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Select
-                        value={selectedPcap || undefined}
-                        onChange={(value) => this.setState({ 
-                          selectedPcap: value || null,
-                          uploadedPcapName: null,
-                          loadedFromFeatureExtraction: false,
-                          hierarchyData: value ? this.state.hierarchyData : [],
-                          trafficData: value ? this.state.trafficData : [],
-                          statistics: value ? this.state.statistics : null,
-                          conversations: value ? this.state.conversations : [],
-                          packetSizes: value ? this.state.packetSizes : [],
-                        })}
-                        style={{ width: 250 }}
-                        disabled={isRunning}
-                        placeholder="Select a PCAP file..."
-                        allowClear
-                      >
-                        {(() => {
-                          const entries = Array.isArray(pcapFiles) ? pcapFiles : [];
-                          const byName = new Map();
-                          for (const item of entries) {
-                            const f = typeof item === 'string' ? { name: item, type: 'sample', path: 'samples' } : item;
-                            const key = f.name;
-                            const existing = byName.get(key);
-                            if (!existing || (existing.type !== 'user' && f.type === 'user')) {
-                              byName.set(key, f);
-                            }
-                          }
-                          const users = [];
-                          const samples = [];
-                          for (const f of byName.values()) {
-                            if (f.type === 'user') users.push(f);
-                            else samples.push(f);
-                          }
-                          users.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-                          samples.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-                          const renderOption = (f) => (
-                            <Option key={f.name} value={f.name}>
-                              {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: colors.primary }} />}
-                              {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: colors.success }} />}
-                              {f.name}
-                            </Option>
-                          );
-                          return [
-                            ...users.map(renderOption),
-                            ...samples.map(renderOption),
-                          ];
-                        })()}
-                      </Select>
-                      {this.props.isSignedIn && (
-                        <Tooltip title={`Upload your own PCAP file (max ${MAX_PCAP_SIZE_MB} MB)`} placement="top">
-                          <Upload
-                            beforeUpload={this.beforeUploadPcap}
-                            action={`${SERVER_URL}/api/pcaps`}
-                            onChange={this.handleUploadChange}
-                            customRequest={this.processUploadPcap}
-                            maxCount={1}
-                            disabled={isRunning}
-                            showUploadList={false}
-                          >
-                            <Button icon={<UploadOutlined />} disabled={isRunning}>
-                              Upload PCAP
-                            </Button>
-                          </Upload>
-                        </Tooltip>
-                      )}
-                      {!this.props.isSignedIn && (
-                        <Tooltip title="Sign in required">
-                          <Button icon={<LockOutlined />} disabled>
-                            Upload PCAP
-                          </Button>
-                        </Tooltip>
-                      )}
-                    </div>
-                  )
+                  <PcapPicker
+                    pcaps={pcapFiles}
+                    value={selectedPcap}
+                    uploaded={!!uploadedPcapName}
+                    canUpload={this.props.isSignedIn}
+                    disabled={isRunning}
+                    purpose="DPI analysis"
+                    selectStyle={{ width: 250 }}
+                    onChange={(value) => this.setState({
+                      selectedPcap: value,
+                      uploadedPcapName: null,
+                      loadedFromFeatureExtraction: false,
+                      hierarchyData: value ? this.state.hierarchyData : [],
+                      trafficData: value ? this.state.trafficData : [],
+                      statistics: value ? this.state.statistics : null,
+                      conversations: value ? this.state.conversations : [],
+                      packetSizes: value ? this.state.packetSizes : [],
+                    })}
+                    onClear={() => this.setState({
+                      uploadedPcapName: null,
+                      selectedPcap: null,
+                      hierarchyData: [],
+                      trafficData: [],
+                      statistics: null,
+                      conversations: [],
+                      packetSizes: [],
+                      sessionId: null,
+                      lastUpdate: null,
+                    })}
+                    onUploaded={(name) => {
+                      this.setState({ uploadedPcapName: name, selectedPcap: name });
+                      this.loadPcapFiles();
+                    }}
+                  />
                 ) : (
                   <Select
                     value={selectedInterface}

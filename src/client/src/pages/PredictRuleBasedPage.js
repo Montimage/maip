@@ -2,32 +2,17 @@ import React, { Component } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import LayoutPage from './LayoutPage';
-import { Select, Button, Table, Divider, Tooltip, Upload, Spin, message, Dropdown, Menu, Modal, Card, Row, Col, Statistic, Tag, Space, Typography, Input, Collapse, Popconfirm } from 'antd';
-import { UploadOutlined, DeleteOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, CheckCircleOutlined, WarningOutlined, UserOutlined, DatabaseOutlined } from '@ant-design/icons';
+import { Select, Button, Table, Divider, Tooltip, Spin, message, Dropdown, Menu, Modal, Card, Row, Col, Statistic, Tag, Space, Typography, Input, Collapse, Popconfirm } from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, CheckCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
 import { Line } from '../components/charts';
 import { SectionTitle, StatusTag } from '../components/ui';
 import { colors } from '../theme';
 import notify from '../utils/notify';
-import {
-  SERVER_URL,
-  MAX_PCAP_SIZE_BYTES,
-  MAX_PCAP_SIZE_MB,
-} from '../constants';
-import {
-  requestRuleStatus,
-  requestRuleAlerts,
-  requestRuleOnlineStart,
-  requestRuleOnlineStop,
-  requestRuleOffline,
-  requestRuleList,
-  requestRuleXml,
-  requestRuleUpload,
-  requestRuleUpdate,
-  requestRuleDelete,
-  requestAssistantExplainFlow,
-} from '../api';
+import { SERVER_URL } from '../constants';
+import { requestRuleStatus, requestRuleAlerts, requestRuleOnlineStart, requestRuleOnlineStop, requestRuleOffline, requestRuleList, requestRuleXml, requestRuleUpload, requestRuleUpdate, requestRuleDelete, requestAssistantExplainFlow } from '../api';
 import { computeFlowDetails } from '../utils/flowDetails';
+import PcapPicker from '../components/PcapPicker';
 
 class PredictRuleBasedPage extends Component {
   constructor(props) {
@@ -45,14 +30,12 @@ class PredictRuleBasedPage extends Component {
       pcapFile: null,
       wasUploaded: false, // Track if current PCAP was uploaded (vs selected from list)
       offlineLoading: false,
-      uploadResetKey: 0,
       detectionComplete: false, // Track if detection has been run
       // Fallback per-rule counts (used notably for Offline when verdicts are not available)
       ruleCountsByCode: {},
       // Alerts
       alerts: [],
       polling: false,
-      uploading: false,
       // Real-time alert distribution for Online mode
       alertSeries: [], // [{ time: number (ms), count: number }]
       alertSeriesByRule: [], // [{ time: number (ms, 5s bin), rule: string, count: number }]
@@ -506,43 +489,15 @@ class PredictRuleBasedPage extends Component {
     }
   }
 
-  beforeUploadPcap = (file) => {
-    const hasValidExtension = file && (file.name.endsWith('.pcap') || file.name.endsWith('.pcapng') || file.name.endsWith('.cap'));
-    if (!hasValidExtension) {
-      notify.error(`${file?.name || 'File'} is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`, 'Invalid File Type');
-      return Upload.LIST_IGNORE;
-    }
-    if (file.size > MAX_PCAP_SIZE_BYTES) {
-      notify.error(`${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`, 'File Too Large');
-      return Upload.LIST_IGNORE;
-    }
-    return true;
-  }
-
-  processUploadPcap = async ({ file, onSuccess, onError }) => {
-    this.setState({ uploading: true });
-    try {
-      const formData = new FormData();
-      formData.append('pcapFile', file);
-      const response = await fetch(`${SERVER_URL}/api/pcaps`, { method: 'POST', body: formData });
-      if (!response.ok) {
-        let errorText = await response.text();
-        try { const j = JSON.parse(errorText); errorText = j.error || j.message || errorText; } catch {}
-        throw new Error(errorText || 'Upload failed');
-      }
-      const data = await response.json();
-      onSuccess(data, response);
-      this.setState({ pcapFile: data.pcapFile, uploading: false, wasUploaded: true });
-      const isDuplicate = data.alreadyExisted || false;
-      notify.success(isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded', isDuplicate ? `File "${data.pcapFile}" already exists. Using existing file for detection.` : `File "${data.pcapFile}" uploaded successfully and ready for detection.`);
-      // Refresh PCAP files list
-      this.fetchPcapFiles();
-    } catch (e) {
-      this.setState({ uploading: false });
-      onError(e);
-      notify.error(e, 'Upload Failed');
-    }
-  }
+  /** Results of a previous detection, cleared whenever the PCAP changes */
+  emptyDetection = () => ({
+    alerts: [],
+    alertSeries: [],
+    alertSeriesByRule: [],
+    ruleCountsByCode: {},
+    detectionComplete: false,
+    status: { ...(this.state.status || {}), ruleVerdicts: [] },
+  });
 
   handleOfflineDetect = async () => {
     const { pcapFile } = this.state;
@@ -711,106 +666,23 @@ class PredictRuleBasedPage extends Component {
   }
 
   renderOfflineSelector() {
-    const { uploading, pcapFile, pcapFiles, wasUploaded, offlineLoading } = this.state;
+    const { pcapFile, pcapFiles, wasUploaded, offlineLoading } = this.state;
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {wasUploaded ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Tag color="green" style={{ margin: 0, padding: '4px 12px', fontSize: '14px' }}>
-              {pcapFile}
-            </Tag>
-            <Button 
-              size="small"
-              disabled={offlineLoading}
-              onClick={() => {
-                this.setState({
-                  pcapFile: null,
-                  wasUploaded: false,
-                  alerts: [],
-                  alertSeries: [],
-                  alertSeriesByRule: [],
-                  ruleCountsByCode: {},
-                  detectionComplete: false,
-                  status: { ...(this.state.status || {}), ruleVerdicts: [] },
-                  uploadResetKey: (this.state.uploadResetKey || 0) + 1,
-                });
-              }}
-            >
-              Clear Upload
-            </Button>
-          </div>
-        ) : (
-          <Select
-            placeholder="Select a PCAP file..."
-            value={pcapFile}
-            disabled={offlineLoading}
-            onChange={(value) => this.setState({ 
-              pcapFile: value,
-              wasUploaded: false,
-              alerts: [],
-              alertSeries: [],
-              alertSeriesByRule: [],
-              ruleCountsByCode: {},
-              detectionComplete: false,
-              status: { ...(this.state.status || {}), ruleVerdicts: [] },
-            })}
-            showSearch allowClear
-            style={{ width: 280 }}
-          >
-            {(() => {
-              const entries = Array.isArray(pcapFiles) ? pcapFiles : [];
-              const byName = new Map();
-              for (const item of entries) {
-                const f = typeof item === 'string' ? { name: item, type: 'sample', path: 'samples' } : item;
-                const existing = byName.get(f.name);
-                if (!existing || (existing.type !== 'user' && f.type === 'user')) {
-                  byName.set(f.name, f);
-                }
-              }
-              const users = [];
-              const samples = [];
-              for (const f of byName.values()) {
-                if (f.type === 'user') users.push(f); else samples.push(f);
-              }
-              users.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-              samples.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-              const renderOption = (f) => (
-                <Select.Option key={f.name} value={f.name}>
-                  <span>
-                    {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: colors.primary }} />}
-                    {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: colors.success }} />}
-                    {f.name}
-                  </span>
-                </Select.Option>
-              );
-              return [
-                ...users.map(renderOption),
-                ...samples.map(renderOption),
-              ];
-            })()}
-          </Select>
-        )}
-        {!wasUploaded && this.props.isSignedIn && (
-          <Upload
-            key={this.state.uploadResetKey}
-            beforeUpload={this.beforeUploadPcap}
-            action={`${SERVER_URL}/api/pcaps`}
-            customRequest={this.processUploadPcap}
-            showUploadList={false}
-            disabled={offlineLoading}
-          >
-            <Button icon={<UploadOutlined />} loading={uploading} disabled={uploading || offlineLoading}>
-              Upload PCAP
-            </Button>
-          </Upload>
-        )}
-        {!wasUploaded && !this.props.isSignedIn && (
-          <Tooltip title="Sign in required">
-            <Button icon={<LockOutlined />} disabled>
-              Upload PCAP
-            </Button>
-          </Tooltip>
-        )}
+        <PcapPicker
+          pcaps={pcapFiles}
+          value={pcapFile}
+          uploaded={wasUploaded}
+          canUpload={this.props.isSignedIn}
+          disabled={offlineLoading}
+          purpose="detection"
+          onChange={(value) => this.setState({ ...this.emptyDetection(), pcapFile: value, wasUploaded: false })}
+          onClear={() => this.setState({ ...this.emptyDetection(), pcapFile: null, wasUploaded: false })}
+          onUploaded={(name) => {
+            this.setState({ pcapFile: name, wasUploaded: true });
+            this.fetchPcapFiles();
+          }}
+        />
         <Button 
           type="primary" 
           onClick={this.handleOfflineDetect} 
@@ -885,7 +757,7 @@ class PredictRuleBasedPage extends Component {
                     ruleCountsByCode: {},
                     detectionComplete: false,
                     status: { ...(prev.status || {}), ruleVerdicts: [] },
-                    ...(value === 'online' ? { pcapFile: null, uploading: false, offlineLoading: false, uploadResetKey: (prev.uploadResetKey || 0) + 1 } : {}),
+                    ...(value === 'online' ? { pcapFile: null, offlineLoading: false } : {}),
                     ...(value === 'offline' ? { iface: null, onlineRunning: false } : {}),
                   }));
                 }}

@@ -2,42 +2,32 @@ import React, { Component } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import LayoutPage from './LayoutPage';
-import { Table, Tooltip, message, Upload, Spin, Button, Select, Menu, Modal, Divider, Card, Row, Col, Statistic, Tag, Space, InputNumber } from 'antd';
-import { UploadOutlined, CheckCircleOutlined, WarningOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, UserOutlined, DatabaseOutlined } from "@ant-design/icons";
+import { Table, Tooltip, message, Spin, Button, Select, Menu, Modal, Divider, Card, Row, Col, Statistic, Tag, Space, InputNumber } from 'antd';
+import { CheckCircleOutlined, WarningOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined } from "@ant-design/icons";
 import { connect } from "react-redux";
 import { useUserRole } from '../hooks/useUserRole';
 import { Pie, Bar } from '../components/charts';
 import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
 import { colors } from '../theme';
 import notify from '../utils/notify';
-import {
-  SERVER_URL,
-  MAX_PCAP_SIZE_BYTES,
-  MAX_PCAP_SIZE_MB,
-} from "../constants";
-import {
-  requestBuildConfigModel,
-  requestAllReports,
-  requestAllModels,
-  requestPredict,
-  requestPredictStatus,
-  requestRunLime,
-} from "../actions";
-import {
-  requestMMTStatus,
-  requestMMTOffline,
-  requestCsvReports,
-  requestPredictStats,
-  requestPredictionAttack,
-  requestAssistantExplainFlow,
-  requestPredictStatus as apiRequestPredictStatus,
-} from "../api";
-import {
-  getFilteredModelsOptions,
-  getLastPath,
-} from "../utils";
+import { SERVER_URL } from "../constants";
+import { requestBuildConfigModel, requestAllReports, requestAllModels, requestPredict, requestPredictStatus, requestRunLime } from "../actions";
+import { requestMMTStatus, requestMMTOffline, requestCsvReports, requestPredictStats, requestPredictionAttack, requestAssistantExplainFlow, requestPredictStatus as apiRequestPredictStatus } from "../api";
+import { getFilteredModelsOptions, getLastPath } from "../utils";
 import { buildAttackTable } from '../utils/attacksTable';
 import { goTo } from "../utils/navigation";
+import PcapPicker from "../components/PcapPicker";
+
+// Results of a previous prediction, cleared whenever the PCAP changes
+const EMPTY_PREDICTION = {
+  testingDataset: null,
+  wasUploaded: false,
+  predictStats: null,
+  attackRows: [],
+  attackFlowColumns: [],
+  mitigationColumns: [],
+  attackCsv: null,
+};
 
 let isModelIdPresent = getLastPath() !== "offline" && getLastPath() !== "online" && getLastPath() !== "predict";
 
@@ -194,16 +184,6 @@ class PredictPage extends Component {
       this.fetchPcapFiles();
     }
     
-    // Load previously uploaded PCAPs for reuse
-    try {
-      const raw = localStorage.getItem('uploadedPcaps');
-      const list = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(list)) {
-        this.setState({ uploadedPcaps: list });
-      }
-    } catch (e) {
-      // ignore storage errors
-    }
     // If navigated from Feature Extraction with a pending PCAP/report, pre-select it and avoid re-running analysis
     try {
       const pending = localStorage.getItem('pendingPredictOfflinePcap');
@@ -325,56 +305,6 @@ class PredictPage extends Component {
       notify.error(e, 'Analysis failed');
     }
     return null;
-  }
-
-  beforeUploadPcap = (file) => {
-    const hasValidExtension = file && (file.name.endsWith('.pcap') || file.name.endsWith('.pcapng') || file.name.endsWith('.cap'));
-    if (!hasValidExtension) {
-      notify.error(`${file?.name || 'File'} is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`, 'Invalid File Type');
-      return Upload.LIST_IGNORE;
-    }
-    if (file.size > MAX_PCAP_SIZE_BYTES) {
-      notify.error(`${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`, 'File Too Large');
-      return Upload.LIST_IGNORE;
-    }
-    return true;
-  }
-
-  handleUploadPcap = async (info, typePcap) => {
-    const { status, name } = info.file;
-    if (status === 'error') {
-      message.error(`${name} upload failed.`);
-    }
-  };
-
-  processUploadPcap = async ({ file, onProgress, onSuccess, onError }) => {
-    const formData = new FormData();
-    formData.append('pcapFile', file);
-
-    try {
-      const response = await fetch(`${SERVER_URL}/api/pcaps`, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        onSuccess(data, response);
-        this.setState({ testingPcapFile: data.pcapFile, wasUploaded: true });
-        // Refresh PCAP files list
-        this.fetchPcapFiles();
-        const isDuplicate = data.alreadyExisted || false;
-        notify.success(isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded', isDuplicate ? `File "${data.pcapFile}" already exists. Using existing file for prediction.` : `File "${data.pcapFile}" uploaded successfully and ready for prediction.`);
-      } else {
-        let errorText = await response.text();
-        try { const j = JSON.parse(errorText); errorText = j.error || j.message || errorText; } catch {}
-        onError(new Error(errorText));
-        notify.error(errorText, 'Upload Failed');
-      }
-    } catch (error) {
-      onError(error);
-      notify.error(error, 'Upload Failed');
-    }
   }
 
   handlePredictOffline = async () => {
@@ -1206,131 +1136,35 @@ class PredictPage extends Component {
               </Col>
               <Col span={18}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  {this.state.wasUploaded ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Tag color="green" style={{ margin: 0, padding: '4px 12px', fontSize: '14px' }}>
-                        {this.state.testingPcapFile}
-                      </Tag>
-                      <Button 
-                        size="small"
-                        disabled={isRunning}
-                        onClick={() => {
-                          this.setState({
-                            testingPcapFile: null,
-                            testingDataset: null,
-                            wasUploaded: false,
-                            predictStats: null,
-                            attackRows: [],
-                            attackFlowColumns: [],
-                            mitigationColumns: [],
-                            attackCsv: null
-                          });
-                        }}
-                      >
-                        Clear Upload
-                      </Button>
-                    </div>
-                  ) : (
-                    <Select
-                      placeholder="Select a PCAP file..."
-                      value={this.state.testingPcapFile}
-                      disabled={isRunning}
-                      onChange={(value) => {
-                        // Clear all results when pcap is cleared
-                        if (!value) {
-                          this.setState({ 
-                            testingPcapFile: null,
-                            testingDataset: null,
-                            wasUploaded: false,
-                            predictStats: null,
-                            attackRows: [],
-                            attackFlowColumns: [],
-                            mitigationColumns: [],
-                            attackCsv: null
-                          });
-                        } else {
-                          // Clear cached report mapping for this PCAP to force fresh analysis
-                          try {
-                            const raw = localStorage.getItem('pcapToReport');
-                            let map = raw ? JSON.parse(raw) : {};
-                            if (map && map[value]) {
-                              delete map[value];
-                              localStorage.setItem('pcapToReport', JSON.stringify(map));
-                            }
-                          } catch (e) {
-                            // ignore
+                  <PcapPicker
+                    pcaps={this.state.pcapFiles}
+                    value={this.state.testingPcapFile}
+                    uploaded={this.state.wasUploaded}
+                    canUpload={this.props.isSignedIn}
+                    disabled={isRunning}
+                    uploadDisabled={!!this.state.testingPcapFile}
+                    purpose="prediction"
+                    onChange={(value) => {
+                      if (value) {
+                        // Forget the cached report of this PCAP to force a fresh analysis
+                        try {
+                          const map = JSON.parse(localStorage.getItem('pcapToReport') || '{}');
+                          if (map && map[value]) {
+                            delete map[value];
+                            localStorage.setItem('pcapToReport', JSON.stringify(map));
                           }
-                          this.setState({ 
-                            testingPcapFile: value, 
-                            testingDataset: null, 
-                            wasUploaded: false, 
-                            predictStats: null,
-                            attackRows: [],
-                            attackFlowColumns: [],
-                            mitigationColumns: [],
-                            attackCsv: null
-                          });
+                        } catch (e) {
+                          // ignore
                         }
-                      }}
-                      showSearch allowClear
-                      style={{ width: 280 }}
-                    >
-                      {(() => {
-                        const entries = Array.isArray(this.state.pcapFiles) ? this.state.pcapFiles : [];
-                        const byName = new Map();
-                        for (const item of entries) {
-                          const f = typeof item === 'string' ? { name: item, type: 'sample', path: 'samples' } : item;
-                          const existing = byName.get(f.name);
-                          if (!existing || (existing.type !== 'user' && f.type === 'user')) {
-                            byName.set(f.name, f);
-                          }
-                        }
-                        const users = [];
-                        const samples = [];
-                        for (const f of byName.values()) {
-                          if (f.type === 'user') users.push(f); else samples.push(f);
-                        }
-                        users.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-                        samples.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-                        const renderOption = (f) => (
-                          <Select.Option key={f.name} value={f.name}>
-                            <span>
-                              {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: colors.primary }} />}
-                              {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: colors.success }} />}
-                              {f.name}
-                            </span>
-                          </Select.Option>
-                        );
-                        return [
-                          ...users.map(renderOption),
-                          ...samples.map(renderOption),
-                        ];
-                      })()}
-                    </Select>
-                  )}
-                  {this.props.isSignedIn && (
-                    <Tooltip title={`Upload your own PCAP file (max ${MAX_PCAP_SIZE_MB} MB)`} placement="top">
-                      <Upload
-                        beforeUpload={this.beforeUploadPcap}
-                        action={`${SERVER_URL}/api/pcaps`}
-                        onChange={(info) => this.handleUploadPcap(info)}
-                        customRequest={this.processUploadPcap}
-                        showUploadList={false}
-                        disabled={isRunning}
-                      >
-                        <Button icon={<UploadOutlined />} disabled={!!this.state.testingPcapFile || isRunning} style={{ width: 212 }}>
-                          Upload PCAP
-                        </Button>
-                      </Upload>
-                    </Tooltip>
-                  )}
-                  {!this.props.isSignedIn && (
-                    <Tooltip title="Sign in required">
-                      <Button icon={<LockOutlined />} disabled style={{ width: 212 }}>
-                        Upload PCAP
-                      </Button>
-                    </Tooltip>
-                  )}
+                      }
+                      this.setState({ ...EMPTY_PREDICTION, testingPcapFile: value });
+                    }}
+                    onClear={() => this.setState({ ...EMPTY_PREDICTION, testingPcapFile: null })}
+                    onUploaded={(name) => {
+                      this.setState({ testingPcapFile: name, wasUploaded: true });
+                      this.fetchPcapFiles();
+                    }}
+                  />
                 </div>
               </Col>
             </Row>
