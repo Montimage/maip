@@ -1,16 +1,18 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
 import LayoutPage from './LayoutPage';
-import { Spin, Table, Col, Row, Divider, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Modal, Card, notification } from 'antd';
+import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Card, Alert } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { QuestionOutlined, CameraOutlined, InfoCircleOutlined, WarningOutlined } from "@ant-design/icons";
-import { Bar } from '@ant-design/plots';
+import { InfoCircleOutlined, WarningOutlined } from "@ant-design/icons";
+import { Bar } from '../components/charts';
+import { SectionTitle, ModelSelect } from '../components/ui';
+import notify from '../utils/notify';
+import { colors } from '../theme';
 import { useUserRole } from '../hooks/useUserRole';
 import {
   requestAllModels,
   requestRunShap,
-  requestXAIStatus,
 } from "../actions";
 import { requestAssistantExplainXAI } from "../api";
 import { getFlowParams, runFlowAndPoll } from "../utils/xaiFlowHelpers";
@@ -20,22 +22,17 @@ import {
   getLastPath,
   getFilteredFeaturesOptions,
   getNumberFeatures,
-  getLabelsList,
-  getLabelsListApp,
   getLabelsListXAI,
   getLabelsListAppXAI,
   getFilteredFeaturesModel,
 } from "../utils";
 import {
-  FORM_LAYOUT, BOX_STYLE,
+  FORM_LAYOUT,
   SHAP_URL, COLUMNS_TOP_FEATURES, XAI_SLIDER_MARKS,
-  AD_OUTPUT_LABELS,
 } from "../constants";
 
 const { Option } = Select;
-let barShap;
 let isModelIdPresent = getLastPath() !== "shap";
-const downloadShapImage = () => { barShap?.downloadImage(); };
 
 class XAIShapPage extends Component {
   constructor(props) {
@@ -82,11 +79,7 @@ class XAIShapPage extends Component {
     } catch (e) {
       console.error(e);
       this.setState({ assistantText: `Error: ${e.message}`, assistantLoading: false });
-      notification.error({
-        message: 'AI Assistant Error',
-        description: e.message,
-        placement: 'topRight',
-      });
+      notify.error(e, 'AI Assistant Error');
     }
   }
 
@@ -123,7 +116,7 @@ class XAIShapPage extends Component {
   };
 
   async componentDidUpdate(prevProps, prevState) {
-    const { modelId, label, shapValues, isRunning, maxDisplay } = this.state;
+    const { modelId, label, shapValues, maxDisplay } = this.state;
     const { xaiStatus } = this.props;
 
     if (prevState.label !== label && prevState.modelId === modelId) {
@@ -131,17 +124,13 @@ class XAIShapPage extends Component {
     }
 
     if (prevProps.xaiStatus.isRunning === true && xaiStatus.isRunning === false) {
-      console.log('[SHAP componentDidUpdate] isRunning changed from true to false');
-      console.log('[SHAP componentDidUpdate] modelId:', modelId, 'label:', label);
       // Clear any old polling interval if it exists
       if (this.intervalId) {
         clearInterval(this.intervalId);
         this.intervalId = null;
       }
       this.setState({ isRunning: false, isLabelEnabled: true });
-      console.log('[SHAP componentDidUpdate] About to call fetchNewValues');
       await this.fetchNewValues(modelId, label);
-      console.log('[SHAP componentDidUpdate] fetchNewValues completed');
     }
 
     // Check if shapValues state is updated and clear the interval if it is
@@ -195,15 +184,12 @@ class XAIShapPage extends Component {
       isLabelEnabled: false
     });
     
-    console.log(`Building SHAP values of the model ${modelId}`);
-    
     // Use Redux action which handles queue-based processing
     // The saga will handle polling and updating status
     this.props.fetchRunShap(modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay);
   }
 
   async fetchNewValues(modelId, label) {
-    console.log('[SHAP fetchNewValues] Called with modelId:', modelId, 'label:', label);
     const labelsList = getLabelsListXAI(this.state.modelId);
     const labelIndex = labelsList.indexOf(label);
 
@@ -213,17 +199,12 @@ class XAIShapPage extends Component {
     }
 
     const shapValuesUrl = `${SHAP_URL}/explanations/${modelId}/${labelIndex}`;
-    console.log('[SHAP fetchNewValues] Fetching from:', shapValuesUrl);
     
     try {
       const shapValues = await fetch(shapValuesUrl).then(res => res.json());
-      console.log(`[SHAP fetchNewValues] Got SHAP values:`, shapValues);
 
       if (JSON.stringify(shapValues) !== JSON.stringify(this.state.shapValues)) {
-        console.log('[SHAP fetchNewValues] Setting new SHAP values in state');
         this.setState({ shapValues });
-      } else {
-        console.log('[SHAP fetchNewValues] SHAP values unchanged, skipping setState');
       }
     } catch (error) {
       console.error('[SHAP fetchNewValues] Error fetching SHAP values:', error);
@@ -269,7 +250,6 @@ class XAIShapPage extends Component {
 
     const filteredMaskedShap = filteredValuesShap.filter(obj =>
       !maskedFeatures.some(feature => obj.feature.includes(feature)));
-    //console.log(filteredMaskedShap);
     const toDisplayShap = filteredMaskedShap.slice(0, maxDisplay);
 
     const shapValuesBarConfig = {
@@ -283,7 +263,6 @@ class XAIShapPage extends Component {
         return d.importance_value > 0 ? "#0693e3" : "#EB144C";
       },
       barStyle: (d) => {
-        //console.log(d)
         return {
           /* https://casesandberg.github.io/react-color/ */
           //color: d.importance_value > 0 ? "#0693e3" : "#EB144C",
@@ -313,15 +292,13 @@ class XAIShapPage extends Component {
     }));
 
     const subTitle = isModelIdPresent ?
-      `SHAP explanations of the model ${modelId}` :
-      'SHAP explanations of models';
+      `SHapley Additive exPlanations (SHAP) of the model ${modelId}` :
+      "SHapley Additive exPlanations (SHAP) of the models' predictions";
 
     return (
-      <LayoutPage pageTitle="Explainable AI with SHapley Additive exPlanations (SHAP)" pageSubTitle={subTitle}>
+      <LayoutPage pageTitle="SHAP Explanations" pageSubTitle={subTitle}>
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-        </Divider>
+        <SectionTitle>Configuration</SectionTitle>
         
         <Row gutter={24} style={{ marginBottom: 24 }}>
           <Col xs={24} lg={24}>
@@ -332,13 +309,12 @@ class XAIShapPage extends Component {
               <Row gutter={24}>
                 <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
                   <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560, width: '100%', margin: '0 auto' }}>
-          <Form.Item name="model" label={<strong><span style={{ color: 'red' }}>* </span>Model</strong>}
+          <Form.Item name="model" label={<strong><span style={{ color: colors.error }}>* </span>Model</strong>}
               style={{ flex: 'none', marginBottom: 10 }}
             >
               <Tooltip title="Select a model to perform SHAP method.">
-                <Select placeholder="Select a model ..."
-                  style={{ width: '100%' }}
-                  allowClear showSearch
+                <ModelSelect models={modelsOptions}
+                  placeholder="Select a model ..."
                   value={this.state.modelId}
                   disabled={isModelIdPresent}
                   onChange={(value) => {
@@ -354,9 +330,7 @@ class XAIShapPage extends Component {
                       assistantText: '',
                       assistantLoading: false
                     });
-                    console.log(`Select model ${value}`);
                   }}
-                  options={modelsOptions}
                 />
               </Tooltip>
             </Form.Item>
@@ -459,37 +433,40 @@ class XAIShapPage extends Component {
                   </Form>
                 </Col>
                 <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
-                  <div style={{ background: '#f0f5ff', border: '1px solid #adc6ff', borderRadius: 8, padding: 16, maxWidth: 560, width: '100%', margin: '0 auto' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                      <InfoCircleOutlined style={{ color: '#1677ff', fontSize: 18 }} />
-                      <Typography.Text strong style={{ color: '#1677ff', fontSize: 15 }}>SHAP Method Overview</Typography.Text>
-                    </div>
-                    <Typography.Paragraph style={{ color: '#0958d9', marginBottom: 8, lineHeight: 1.6 }}>
-                      <strong>SHapley Additive exPlanations (SHAP)</strong> uses Shapley values from cooperative game theory to quantify each feature's contribution to a prediction. It computes the average marginal contribution of each feature across all possible feature combinations, providing a theoretically sound and model-agnostic explanation.
-                    </Typography.Paragraph>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 12px', background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 6 }}>
-                      <WarningOutlined style={{ color: '#d48806', fontSize: 16, marginTop: 2 }} />
-                      <Typography.Text style={{ color: '#ad6800', fontSize: 13, lineHeight: 1.6 }}>
-                        <strong>Performance Warning:</strong> Running SHAP with a large number of background or explaining samples can be very slow and may take hours to complete. Start with small sample sizes (10-30) for testing.
-                      </Typography.Text>
-                    </div>
-                  </div>
+                  <Alert
+                    type="info"
+                    showIcon
+                    icon={<InfoCircleOutlined />}
+                    style={{ maxWidth: 560, width: '100%', margin: '0 auto', alignSelf: 'flex-start' }}
+                    message={<Typography.Text strong style={{ fontSize: 15 }}>SHAP Method Overview</Typography.Text>}
+                    description={
+                      <>
+                        <Typography.Paragraph style={{ marginBottom: 8, lineHeight: 1.6 }}>
+                          <strong>SHapley Additive exPlanations (SHAP)</strong> uses Shapley values from cooperative game theory to quantify each feature's contribution to a prediction. It computes the average marginal contribution of each feature across all possible feature combinations, providing a theoretically sound and model-agnostic explanation.
+                        </Typography.Paragraph>
+                        <Alert
+                          type="warning"
+                          showIcon
+                          icon={<WarningOutlined />}
+                          message={<span style={{ fontSize: 13, lineHeight: 1.6 }}><strong>Performance Warning:</strong> Running SHAP with a large number of background or explaining samples can be very slow and may take hours to complete. Start with small sample sizes (10-30) for testing.</span>}
+                        />
+                      </>
+                    }
+                  />
                 </Col>
               </Row>
             </Card>
           </Col>
         </Row>
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>SHAP Explanations</h2>
-        </Divider>
+        <SectionTitle>Results</SectionTitle>
         
         <Row gutter={16}>
           <Col span={12}>
             <Card style={{ marginBottom: 16 }}>
               <div style={{ marginBottom: 16 }}>
                 <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Feature Importances{isFlowBased && sampleIdParam ? ` - Flow sample ID ${sampleIdParam}` : ''}</h3>
-                <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                   Shows the average impact of each feature on model predictions across the complete dataset
                 </span>
               </div>
@@ -517,7 +494,7 @@ class XAIShapPage extends Component {
               </Typography.Title>
               <center>(Total number of features: {numberFeatures})</center>
               {shapValuesBarConfig && (
-                <Bar {...shapValuesBarConfig} onReady={(bar) => (barShap = bar)}/>
+                <Bar {...shapValuesBarConfig}/>
               )}
               <Typography.Title level={4} style={{ textAlign: 'center', fontSize: '16px', marginTop: '10px' }}>
                 Mean absolute SHAP value
@@ -529,7 +506,7 @@ class XAIShapPage extends Component {
             <Card style={{ marginBottom: 16 }}>
               <div style={{ marginBottom: 16 }}>
                 <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>{`Top ${maxDisplay} most important features`}</h3>
-                <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                   Details of the most influential features with their technical descriptions
                 </span>
               </div>
@@ -543,7 +520,7 @@ class XAIShapPage extends Component {
               <Card>
                 <div style={{ marginBottom: 16 }}>
                   <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>AI Assistant Explanation</h3>
-                  <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                     AI-generated explanation of the SHAP results to help interpret feature importance
                   </span>
                 </div>

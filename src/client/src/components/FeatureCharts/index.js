@@ -1,6 +1,7 @@
 import React from 'react';
 import { Divider, Tooltip, Select, Row, Col, Table, Card } from 'antd';
-import { Bar, Box, Histogram, Heatmap } from '@ant-design/plots';
+import { Bar, Box, Histogram, Heatmap } from '../charts';
+import { colors } from '../../theme';
 import { getConfigHistogram, getConfigBarPlot, getTableDatasetsStats } from '../../utils';
 
 const { BIN_CHOICES, DATASET_TABLE_STATS } = require('../../constants');
@@ -196,7 +197,7 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
         <Col span={12}>
           <Card style={{ marginBottom: 16 }} id="histogram_plot">
             <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Histogram Plot</h3>
-            <div style={{ marginBottom: 12, fontSize: '13px', color: '#8c8c8c' }}>
+            <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
               Distribution of values for a single feature across all flows
             </div>
             <div style={{ marginBottom: 16 }}>
@@ -239,7 +240,7 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
         <Col span={12}>
           <Card style={{ marginBottom: 16 }} id="box_plot">
             <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Box Plot Comparison</h3>
-            <div style={{ marginBottom: 12, fontSize: '13px', color: '#8c8c8c' }}>
+            <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
               Compare statistical distributions (quartiles, median, outliers) across multiple features
             </div>
             <div style={{ marginBottom: 16 }}>
@@ -271,8 +272,8 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
                 xField="x"
                 yField={['low', 'q1', 'median', 'q3', 'high']}
                 boxStyle={{
-                  stroke: '#545454',
-                  fill: '#1890ff',
+                  stroke: 'rgba(128, 128, 128, 0.85)',
+                  fill: colors.primary,
                   fillOpacity: 0.3,
                 }}
                 animation={false}
@@ -303,7 +304,7 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
           </Card>
           <Card style={{ marginBottom: 16 }} id="bar_plot">
             <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Bar Plot (Categorical)</h3>
-            <div style={{ marginBottom: 12, fontSize: '13px', color: '#8c8c8c' }}>
+            <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
               Frequency distribution of categorical feature values
             </div>
             <div style={{ marginBottom: 16 }}>
@@ -326,7 +327,7 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
             </div>
             {configBar && <Bar {...configBar} />}
             {!configBar && barNames.length === 0 && (
-              <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
+              <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--maip-text-secondary)' }}>
                 No categorical features available
               </div>
             )}
@@ -337,7 +338,7 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
       {/* Correlation Heatmap */}
       <Card style={{ marginBottom: 16 }} id="correlation_heatmap">
         <h3 style={{ fontSize: '16px', marginBottom: 16, fontWeight: 600 }}>Feature Correlation Heatmap</h3>
-        <div style={{ fontSize: 12, color: '#666', marginBottom: 12 }}>
+        <div style={{ fontSize: 12, color: 'var(--maip-text-secondary)', marginBottom: 12 }}>
           Shows Pearson correlation coefficients between features (top 15 numeric features)
         </div>
         {correlationData.length > 0 && (

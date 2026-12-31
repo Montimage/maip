@@ -1,8 +1,10 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
 import LayoutPage from './LayoutPage';
-import { Select, Slider, Table, Col, Row, Card, Divider, Statistic, Alert, Spin } from 'antd';
-import { Heatmap, Column } from '@ant-design/plots';
+import { Slider, Table, Col, Row, Card, Statistic, Spin } from 'antd';
+import { Heatmap, Column } from '../components/charts';
+import { SectionTitle, ModelSelect, EmptyState, ErrorAlert } from '../components/ui';
+import { colors } from '../theme';
 import {
   requestAllModels,
   requestModel,
@@ -21,7 +23,6 @@ import {
   getConfigClassification,
   computeCutoff,
   getDataPrecision,
-  getConfigPrecisionPlot,
 } from "../utils";
 import {
   requestBuildConfigModel,
@@ -68,8 +69,7 @@ class AccountabilityMetricsPage extends Component {
           this.props.fetchModel(modelId);
           await this.loadPredictions(modelId);
           this.props.fetchMetricCurrentness(modelId);
-          const buildConfig = await requestBuildConfigModel(modelId);
-          console.log(buildConfig);
+          await requestBuildConfigModel(modelId);
           this.setState({ loading: false });
         } catch (error) {
           console.error('Error loading model data:', error);
@@ -95,7 +95,6 @@ class AccountabilityMetricsPage extends Component {
 
   async loadPredictions(modelId) {
     const predictionsValues = await requestPredictionsModel(modelId);
-    //console.log(predictionsValues);
     const predictions = predictionsValues.split('\n').map((d) => ({
       prediction: parseFloat(d.split(',')[0]),
       trueLabel: parseInt(d.split(',')[1]),
@@ -122,7 +121,6 @@ class AccountabilityMetricsPage extends Component {
   updatePrecisionPlot() {
     const { predictions } = this.state;
     const dataPrecision = getDataPrecision(predictions);
-    console.log(dataPrecision);
     this.setState({ dataPrecision });
   }
 
@@ -147,7 +145,6 @@ class AccountabilityMetricsPage extends Component {
       confusionMatrix,
       stats,
       classificationData,
-      dataPrecision,
       loading,
       error
     } = this.state;
@@ -157,7 +154,6 @@ class AccountabilityMetricsPage extends Component {
     const configCM = getConfigConfusionMatrix(modelId, confusionMatrix);
     const configClassification = getConfigClassification(classificationData);
     const cmStyle = "cmAD";
-    const configPrecision = getConfigPrecisionPlot(dataPrecision);
 
     const dataCurrentnessMetric = metrics.map((item) => {
       const [method, score] = item.split(': ');
@@ -166,13 +162,7 @@ class AccountabilityMetricsPage extends Component {
 
     if (error) {
       return (
-        <Alert
-          message="Error Loading Data"
-          description={error}
-          type="error"
-          showIcon
-          style={{ marginBottom: 24 }}
-        />
+        <ErrorAlert title="Error Loading Data" error={error} style={{ marginBottom: 24 }} />
       );
     }
 
@@ -183,7 +173,7 @@ class AccountabilityMetricsPage extends Component {
             <Card style={{ marginBottom: 16, height: '100%' }}>
               <div style={{ marginBottom: 16 }}>
                 <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model Performance</h3>
-                <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                   Performance metrics per class for the selected model
                 </span>
               </div>
@@ -195,6 +185,7 @@ class AccountabilityMetricsPage extends Component {
                   size="small"
                 />
               )}
+              {!modelId && <EmptyState description="Select a model to see its metrics" />}
             </Card>
           </Col>
 
@@ -202,7 +193,7 @@ class AccountabilityMetricsPage extends Component {
             <Card style={{ marginBottom: 16, height: '100%' }}>
               <div style={{ marginBottom: 16 }}>
                 <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Confusion Matrix</h3>
-                <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                   True/False Positives/Negatives for the current threshold
                 </span>
               </div>
@@ -213,6 +204,7 @@ class AccountabilityMetricsPage extends Component {
                   </div>
                 </div>
               )}
+              {!modelId && <EmptyState description="Select a model to see its metrics" />}
             </Card>
           </Col>
 
@@ -220,7 +212,7 @@ class AccountabilityMetricsPage extends Component {
             <Card style={{ marginBottom: 16, height: '100%' }}>
               <div style={{ marginBottom: 16 }}>
                 <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Classification Distribution</h3>
-                <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                   Fraction of each class above and below the current cutoff
                 </span>
               </div>
@@ -229,6 +221,7 @@ class AccountabilityMetricsPage extends Component {
                   <Column {...configClassification} />
                 </div>
               )}
+              {!modelId && <EmptyState description="Select a model to see its metrics" />}
             </Card>
           </Col>
 
@@ -236,7 +229,7 @@ class AccountabilityMetricsPage extends Component {
             <Card style={{ marginBottom: 16, height: '100%' }}>
               <div style={{ marginBottom: 16 }}>
                 <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Currentness Metrics</h3>
-                <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                   XAI method execution time compared to base model inference
                 </span>
               </div>
@@ -248,6 +241,7 @@ class AccountabilityMetricsPage extends Component {
                   size="small"
                 />
               )}
+              {!modelId && <EmptyState description="Select a model to see its metrics" />}
             </Card>
           </Col>
         </Row>
@@ -267,29 +261,23 @@ class AccountabilityMetricsPage extends Component {
         pageTitle="Accountability Metrics" 
         pageSubTitle={subTitle}
       >
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-        </Divider>
+        <SectionTitle>Configuration</SectionTitle>
 
         <Card style={{ marginBottom: 16 }}>
           <Row gutter={16} align="middle" justify="center">
             <Col flex="none">
-              <strong style={{ marginRight: 4 }}><span style={{ color: 'red' }}>* </span>Model:</strong>
+              <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>Model:</strong>
             </Col>
             <Col>
-              <Select
-                placeholder="Select a model ..."
+              <ModelSelect
+                models={getFilteredModelsOptions(this.props.models)}
                 style={{ width: 400 }}
-                allowClear
-                showSearch
                 loading={this.state.loading}
                 value={modelId}
                 disabled={isModelIdPresent}
                 onChange={(value) => {
                   this.setState({ modelId: value });
-                  console.log(`Select model ${value}`);
                 }}
-                options={getFilteredModelsOptions(this.props.models)}
               />
             </Col>
           </Row>
@@ -297,23 +285,23 @@ class AccountabilityMetricsPage extends Component {
           <div style={{ marginTop: 24 }}>
             <Row gutter={24} style={{ marginBottom: 20 }}>
               <Col span={12}>
-                <Card size="small" style={{ textAlign: 'center', backgroundColor: '#f8f9fa' }}>
+                <Card size="small" style={{ textAlign: 'center', background: 'var(--maip-bg-subtle)' }}>
                   <Statistic
                     title="Probability Threshold"
                     value={this.state.cutoffProb}
                     precision={2}
-                    valueStyle={{ color: '#1890ff', fontSize: '20px' }}
+                    valueStyle={{ color: colors.primary, fontSize: '20px' }}
                   />
                 </Card>
               </Col>
               <Col span={12}>
-                <Card size="small" style={{ textAlign: 'center', backgroundColor: '#f8f9fa' }}>
+                <Card size="small" style={{ textAlign: 'center', background: 'var(--maip-bg-subtle)' }}>
                   <Statistic
                     title="Percentile Threshold"
                     value={this.state.cutoffPercentile * 100}
                     precision={1}
                     suffix="%"
-                    valueStyle={{ color: '#52c41a', fontSize: '20px' }}
+                    valueStyle={{ color: colors.success, fontSize: '20px' }}
                   />
                 </Card>
               </Col>
@@ -366,9 +354,7 @@ class AccountabilityMetricsPage extends Component {
           </div>
         </Card>
 
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Accountability Metrics</h2>
-        </Divider>
+        <SectionTitle>Accountability Metrics</SectionTitle>
         
         {this.renderMetricsCards()}
       </LayoutPage>

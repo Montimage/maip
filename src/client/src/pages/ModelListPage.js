@@ -1,7 +1,10 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
-import { Modal, Tooltip, Typography, Table, Space, Button, Select, notification, Tag, Card, Input } from "antd";
+import { Modal, Tooltip, Table, Space, Button, Select, Tag, Card, Input } from "antd";
 import LayoutPage from "./LayoutPage";
+import notify from "../utils/notify";
+import { EmptyState } from "../components/ui";
+import { colors } from "../theme";
 import { useUserRole } from '../hooks/useUserRole';
 import {
   FolderViewOutlined, DownloadOutlined, DeleteOutlined,
@@ -56,9 +59,6 @@ class ModelListPage extends Component {
       onOk: () => {
         this.props.deleteAllModels();
       },
-      onCancel: () => {
-        console.log('Cancelled');
-      },
     });
   };
 
@@ -73,7 +73,6 @@ class ModelListPage extends Component {
     const {
       selectedOption,
     } = this.state;
-    //console.log(models);
 
     if (!models) {
       console.error("No models")
@@ -93,12 +92,7 @@ class ModelListPage extends Component {
                     [];
     const handleCopyModelId = (modelId) => {
       navigator.clipboard.writeText(modelId);
-      notification.success({
-        message: 'Copied to clipboard',
-        description: `Model ID: ${modelId}`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.success('Copied to clipboard', `Model ID: ${modelId}`, { duration: 2 });
     };
 
     const handleEditStart = (modelId) => {
@@ -119,20 +113,12 @@ class ModelListPage extends Component {
       const newModelId = this.state.editingValue.trim();
       
       if (!newModelId) {
-        notification.error({
-          message: 'Invalid model name',
-          description: 'Model name cannot be empty',
-          placement: 'topRight',
-        });
+        notify.error('Model name cannot be empty', 'Invalid model name');
         return;
       }
 
       updateModel(oldModelId, newModelId);
-      notification.success({
-        message: 'Model name updated',
-        description: `${oldModelId} → ${newModelId}`,
-        placement: 'topRight',
-      });
+      notify.success('Model name updated', `${oldModelId} → ${newModelId}`);
       
       this.setState({ 
         editingModelId: null, 
@@ -183,7 +169,7 @@ class ModelListPage extends Component {
                   <div style={{ 
                     fontSize: '13px', 
                     fontWeight: 500,
-                    color: '#262626',
+                    color: 'var(--maip-text)',
                     wordBreak: 'break-word',
                     lineHeight: '1.4'
                   }}>
@@ -283,7 +269,7 @@ class ModelListPage extends Component {
                 <span>
                   Retrain
                   {!this.props.isAdmin && (
-                    <LockOutlined style={{ fontSize: '11px', color: '#faad14', marginLeft: '6px' }} />
+                    <LockOutlined style={{ fontSize: '11px', color: colors.warning, marginLeft: '6px' }} />
                   )}
                 </span>
               ),
@@ -362,7 +348,7 @@ class ModelListPage extends Component {
                 <span>
                   Delete
                   {!this.props.isAdmin && (
-                    <LockOutlined style={{ fontSize: '11px', color: '#faad14', marginLeft: '6px' }} />
+                    <LockOutlined style={{ fontSize: '11px', color: colors.warning, marginLeft: '6px' }} />
                   )}
                 </span>
               ),
@@ -371,11 +357,7 @@ class ModelListPage extends Component {
               tooltip: !this.props.isAdmin ? "Admin access required" : "Permanently delete this model from the database",
               onClick: () => {
                 deleteModel(model.modelId);
-                notification.success({
-                  type: 'success',
-                  message: `Model ${model.modelId} has been deleted`,
-                  placement: 'topRight',
-                });
+                notify.success(`Model ${model.modelId} has been deleted`);
               }
             }
           ];
@@ -500,44 +482,40 @@ class ModelListPage extends Component {
                   }
                   bordered={false}
                   size="small"
-                  style={{ 
-                    background: 'linear-gradient(to bottom, #fafafa, #f5f5f5)',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
-                  }}
+                  style={{ background: 'var(--maip-bg-subtle)' }}
                 >
                   <div style={{
-                    background: '#ffffff',
-                    border: '1px solid #e8e8e8',
+                    background: 'var(--maip-bg-container)',
+                    border: '1px solid var(--maip-border)',
                     borderRadius: '6px',
                     padding: '16px',
                     overflow: 'auto',
                     maxHeight: '600px',
-                    boxShadow: '0 1px 4px rgba(0,0,0,0.08)'
                   }}>
                     <pre 
                       style={{ 
                         margin: 0,
                         fontSize: '13px',
                         lineHeight: '1.6',
-                        color: '#2c3e50',
+                        color: 'var(--maip-text)',
                         fontFamily: "'Fira Code', 'Consolas', 'Monaco', monospace"
                       }}
                       dangerouslySetInnerHTML={{ __html: highlightJson(formattedJson) }}
                     />
                   </div>
                   <style>{`
-                    .json-key { color: #c7254e; font-weight: 600; }
-                    .json-string { color: #0d8050; }
-                    .json-number { color: #ff6b35; }
-                    .json-boolean { color: #0066cc; font-weight: 600; }
-                    .json-null { color: #9b59b6; font-style: italic; }
+                    .json-key { color: ${colors.magenta}; font-weight: 600; }
+                    .json-string { color: ${colors.success}; }
+                    .json-number { color: ${colors.orange}; }
+                    .json-boolean { color: ${colors.primary}; font-weight: 600; }
+                    .json-null { color: ${colors.purple}; font-style: italic; }
                   `}</style>
                 </Card>
               );
             },
           }}
           locale={{
-            emptyText: <h3>No models found! Let's build a new one!</h3>,
+            emptyText: <EmptyState description="No models found! Let's build a new one!" />,
           }}
         />
       </LayoutPage>

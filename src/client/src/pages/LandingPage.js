@@ -1,25 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Layout, Button, Row, Col, Card, Typography, Space, Divider } from 'antd';
-import { 
-  SafetyOutlined, 
-  EyeOutlined, 
-  ApiOutlined,
-  RobotOutlined,
-  LineChartOutlined,
-  AuditOutlined,
-  AlertOutlined,
-  ExperimentOutlined,
-  FileSearchOutlined,
-  InteractionOutlined,
-  RadarChartOutlined,
-  BulbOutlined,
-  FileTextOutlined,
-  PlayCircleOutlined,
-  LoginOutlined,
-  BlockOutlined
+import { Layout, Button, Row, Col, Card, Typography, Space } from 'antd';
+import {
+  ApiOutlined, LineChartOutlined, FileTextOutlined, PlayCircleOutlined, LoginOutlined, BlockOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import './LandingPage.css';
+import { colors } from '../theme';
+
+// Hero buttons: white on the purple banner in both modes
+const HERO_BUTTON = {
+  height: 38, padding: '0 20px', fontSize: 15, background: '#fff', color: colors.primary,
+  border: `1px solid ${colors.primary}`, display: 'flex', alignItems: 'center', justifyContent: 'center',
+};
 
 const { Content } = Layout;
 const { Title, Paragraph, Text } = Typography;
@@ -86,49 +78,41 @@ const LandingPage = () => {
 
   const features = [
     {
-      icon: <ApiOutlined style={{ fontSize: 40, color: '#1890ff' }} />,
       title: 'Deep Packet Inspection (DPI)',
       description: 'Analyze encrypted network traffic without decryption using advanced DPI techniques and protocol analysis.'
     },
     {
-      icon: <SafetyOutlined style={{ fontSize: 40, color: '#52c41a' }} />,
       title: 'Real-Time Detection',
       description: 'Advanced ML models detect network anomalies and security threats in real-time with high accuracy and minimal false positives.'
     },
     {
-      icon: <ExperimentOutlined style={{ fontSize: 40, color: '#eb2f96' }} />,
       title: 'Rule-Based Detection',
       description: 'Flexible rule engine for custom detection logic, threshold-based alerts, and compliance monitoring.'
     },
     {
-      icon: <FileSearchOutlined style={{ fontSize: 40, color: '#722ed1' }} />,
       title: 'Root Cause Analysis',
       description: 'SHAP and LIME explanations provide comprehensive root cause analysis and feature importance for every detection.'
     },
     {
-      icon: <InteractionOutlined style={{ fontSize: 40, color: '#13c2c2' }} />,
       title: 'Automated Response with SOAR',
       description: 'Integrate with SOAR platforms for automated incident response, threat mitigation, and orchestrated security workflows.'
     },
     {
-      icon: <BulbOutlined style={{ fontSize: 40, color: '#fa8c16' }} />,
       title: 'LLM-Powered Insights',
       description: 'Leverage Large Language Models for intelligent threat analysis, natural language queries, and automated report generation.'
     },
     {
-      icon: <LineChartOutlined style={{ fontSize: 40, color: '#9254de' }} />,
       title: 'Model Monitoring',
       description: 'Track model performance with accountability and resilience metrics, drift detection, and production monitoring.'
     },
     {
-      icon: <EyeOutlined style={{ fontSize: 40, color: '#722ed1' }} />,
       title: 'Explainable AI (XAI)',
       description: 'Transparent AI decisions with SHAP, LIME, and feature attribution for compliance and trust.'
     }
   ];
 
   return (
-    <Layout style={{ backgroundColor: '#fff' }}>
+    <Layout>
       <Content>
         {/* Hero Section */}
         <div className="hero-section">
@@ -136,66 +120,64 @@ const LandingPage = () => {
             <Title level={1} className="hero-title">
               Montimage AI Platform (MAIP)
             </Title>
-            <Title level={3} className="hero-subtitle" style={{ fontWeight: 400, color: '#595959' }}>
+            <Title level={4} className="hero-subtitle" style={{ fontWeight: 400 }}>
               AI-Powered Network Anomaly Detection with Explainable Intelligence
             </Title>
-            <Paragraph className="hero-description" style={{ fontSize: 18, marginTop: 24, maxWidth: 900, margin: '24px auto' }}>
+            <Paragraph className="hero-description" style={{ fontSize: 15, maxWidth: 860, margin: '0 auto 24px' }}>
               MAIP provides AI-based analysis of network events captured by the Montimage Monitoring Tools (MMT). 
               Protect your network infrastructure with advanced machine learning models that detect and respond to 
               network threats and anomalies in real-time. Get early warnings, understand root causes, and automate responses.
             </Paragraph>
-            <Space size="large" style={{ marginTop: 32, display: 'flex', justifyContent: 'center' }} wrap>
+            <Space size="middle" style={{ display: 'flex', justifyContent: 'center' }} wrap>
               <Button 
-                size="large" 
+                size="middle" 
                 icon={<ApiOutlined />}
                 onClick={() => navigate('/dpi')}
-                style={{ height: 48, padding: '0 32px', fontSize: 16, background: '#fff', color: '#1890ff', border: '1px solid #1890ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                style={HERO_BUTTON}
               >
                 Try Traffic Analysis
               </Button>
               <Button 
-                size="large" 
+                size="middle" 
                 icon={<BlockOutlined />}
                 onClick={() => navigate('/models/all')}
-                style={{ height: 48, padding: '0 32px', fontSize: 16, background: '#fff', color: '#1890ff', border: '1px solid #1890ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                style={HERO_BUTTON}
               >
                 Explore Models
               </Button>
               <Button 
-                size="large" 
+                size="middle" 
                 icon={<LineChartOutlined />}
                 onClick={() => navigate('/predict')}
-                style={{ height: 48, padding: '0 32px', fontSize: 16, background: '#fff', color: '#1890ff', border: '1px solid #1890ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                style={HERO_BUTTON}
               >
                 Try Prediction
               </Button>
               <Button 
-                size="large" 
+                size="middle" 
                 icon={<LoginOutlined />}
                 onClick={() => navigate('/sign-in')}
-                style={{ height: 48, padding: '0 32px', fontSize: 16, background: '#fff', color: '#1890ff', border: '1px solid #1890ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                style={HERO_BUTTON}
               >
                 Login
               </Button>
-            </Space>
-            <Space size="large" style={{ marginTop: 16, display: 'flex', justifyContent: 'center' }} wrap>
               <Button 
-                size="large" 
+                size="middle" 
                 icon={<FileTextOutlined />}
                 href="https://strongcourage.notion.site/Hands-On-ACAS-Tool-Testing-2991f0954df88047a537e2a585e857f8"
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ height: 48, padding: '0 32px', fontSize: 16, background: '#fff', color: '#1890ff', border: '1px solid #1890ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                style={HERO_BUTTON}
               >
                 Documentation
               </Button>
               <Button 
-                size="large" 
+                size="middle" 
                 icon={<PlayCircleOutlined />}
                 href="https://drive.google.com/file/d/1BG1DVjE6xJM97UyN5vWRvpKUH_d9lrSa/view"
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ height: 48, padding: '0 32px', fontSize: 16, background: '#fff', color: '#1890ff', border: '1px solid #1890ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                style={HERO_BUTTON}
               >
                 Video Demo
               </Button>
@@ -206,25 +188,22 @@ const LandingPage = () => {
         {/* Features Section */}
         <div className="features-section">
           <div className="section-container">
-            <Title level={2} style={{ textAlign: 'center', marginBottom: 16 }}>
+            <Title level={3} style={{ textAlign: 'center', marginBottom: 8 }}>
               Key Features
             </Title>
-            <Paragraph style={{ textAlign: 'center', fontSize: 16, color: '#8c8c8c', marginBottom: 48 }}>
+            <Paragraph type="secondary" style={{ textAlign: 'center', fontSize: 15, marginBottom: 24 }}>
               Comprehensive network security powered by cutting-edge AI technology
             </Paragraph>
-            <Row gutter={[32, 32]}>
+            <Row gutter={[16, 16]}>
               {features.map((feature, index) => (
-                <Col xs={24} sm={12} lg={8} key={index}>
+                <Col xs={24} sm={12} lg={6} key={index}>
                   <Card 
                     hoverable 
                     className="feature-card"
-                    style={{ height: '100%', textAlign: 'center' }}
+                    style={{ height: '100%' }}
                   >
-                    <div style={{ marginBottom: 16 }}>
-                      {feature.icon}
-                    </div>
-                    <Title level={4}>{feature.title}</Title>
-                    <Paragraph style={{ color: '#595959' }}>
+                    <Title level={5} style={{ marginTop: 0 }}>{feature.title}</Title>
+                    <Paragraph type="secondary" style={{ marginBottom: 0 }}>
                       {feature.description}
                     </Paragraph>
                   </Card>
@@ -237,10 +216,10 @@ const LandingPage = () => {
         {/* About This Project - Projects Carousel */}
         <div className="projects-section">
           <div className="section-container">
-            <Title level={2} style={{ textAlign: 'center', marginBottom: 16 }}>
+            <Title level={3} style={{ textAlign: 'center', marginBottom: 8 }}>
               About This Project
             </Title>
-            <Paragraph style={{ textAlign: 'center', fontSize: 16, color: '#8c8c8c', marginBottom: 48, maxWidth: 800, margin: '0 auto 48px' }}>
+            <Paragraph type="secondary" style={{ textAlign: 'center', fontSize: 15, maxWidth: 800, margin: '0 auto 24px' }}>
               MAIP provides anomaly detection and response capabilities for encrypted network
               traffic. This work has been funded by the European Union's Horizon 
               Programme through multiple research projects.
@@ -279,7 +258,7 @@ const LandingPage = () => {
                               )
                             ) : (
                               <div className="project-placeholder-logo">
-                                <Title level={3} style={{ color: '#1890ff', margin: 0 }}>
+                                <Title level={3} style={{ color: colors.primary, margin: 0 }}>
                                   {project.name}
                                 </Title>
                               </div>

@@ -1,18 +1,17 @@
 import React from "react";
-import { Layout } from 'antd';
+import { Alert, Layout } from 'antd';
 import "antd/dist/reset.css";
+import { layout } from "./theme";
+import { ThemeModeProvider } from "./components/ThemeMode";
 import {
   BrowserRouter as Router,
   Routes,
   Route,
-  Navigate,
 } from "react-router-dom";
 
-import ErrorBoundary from "antd/lib/alert/ErrorBoundary";
 import MAIPHeader from "./components/MAIPHeader";
 import MAIPSidebar from "./components/MAIPSidebar";
 import MAIPFooter from "./components/MAIPFooter";
-import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import ModelListPage from "./pages/ModelListPage";
 import ModelsComparisonPage from "./pages/ModelsComparisonPage";
@@ -34,16 +33,19 @@ import SignInPage from "./pages/SignInPage";
 import SignUpPage from "./pages/SignUpPage";
 import EdgesPage from "./pages/EdgesPage";
 
+const { ErrorBoundary } = Alert;
+
 function App() {
   return (
+    <ThemeModeProvider>
     <Router>
       <ErrorBoundary>
-        <Layout className="layout" style={{ minHeight: "100vh" }}>
+        <Layout style={{ minHeight: "100vh" }}>
           <MAIPHeader />
-          <Layout style={{ paddingTop: 64 }}>
+          <Layout style={{ paddingTop: layout.headerHeight }}>
             <MAIPSidebar />
-            <Layout style={{ marginLeft: 270, background: '#fff' }}>
-              <Layout.Content style={{ padding: '24px', minHeight: 'calc(100vh - 64px - 46px)', background: '#fff' }}>
+            <Layout style={{ marginLeft: layout.siderWidth }}>
+              <Layout.Content style={{ padding: 24, minHeight: `calc(100vh - ${layout.headerHeight + 46}px)` }}>
                 <Routes>
             {/* Public routes */}
             <Route path="/" element={<LandingPage />} />
@@ -139,6 +141,7 @@ function App() {
         </Layout>
       </ErrorBoundary>
     </Router>
+    </ThemeModeProvider>
   );
 }
 

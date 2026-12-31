@@ -9,11 +9,10 @@ const MAIPFooter = () => (
   <Footer
     style={{
       textAlign: "center",
-      background: "#fff",
-      color: "#8c8c8c",
+      color: "var(--maip-text-secondary)",
       fontSize: 13,
       padding: "12px 24px",
-      borderTop: "1px solid #f0f0f0",
+      borderTop: "1px solid var(--maip-border)",
     }}
   >
     MAIP © {new Date().getFullYear()} · Developed by{" "}

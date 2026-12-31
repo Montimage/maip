@@ -1,34 +1,11 @@
-.content {
-    max-width: 1200px;
-    margin: 20px auto;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+/* Page frame (LayoutPage) */
+.maip-page {
+  margin: 0 auto;
+  padding: 8px 24px 32px;
 }
 
-.content>div {
-    width: 100%;
-}
-
-.ant-message-notice-content {
-    font-size: 20px;
-}
-
-.ant-message {
-    top: 100px;
-}
-
-.same-value {
-    background-color: green;
-}
-
-.different-value {
-    background-color: red;
-}
-
-.cmAD {
-    position: relative;
-    height: 330px;
-    width: 100%;
-    max-width: 400px;
+@media (max-width: 768px) {
+  .maip-page {
+    padding: 0 0 24px;
+  }
 }

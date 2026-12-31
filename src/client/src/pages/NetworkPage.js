@@ -1,10 +1,14 @@
 import React, { Component, useEffect, useRef } from 'react';
 import LayoutPage from './LayoutPage';
-import { Button, Card, Select, Alert, Spin, Row, Col, Divider, Space, Tag, Table, Statistic, notification, Tooltip, Empty, Upload, message } from 'antd';
-import { PlayCircleOutlined, StopOutlined, GlobalOutlined, ApartmentOutlined, UserOutlined, SwapOutlined, ReloadOutlined, EnvironmentOutlined, UploadOutlined, DatabaseOutlined, LockOutlined, FolderOpenOutlined, ApiOutlined } from '@ant-design/icons';
-import { Pie, Column } from '@ant-design/plots';
+import { Button, Card, Select, Alert, Spin, Row, Col, Tag, Table, Tooltip, Upload, message, Typography } from 'antd';
+import { GlobalOutlined, ApartmentOutlined, UserOutlined, SwapOutlined, EnvironmentOutlined, UploadOutlined, DatabaseOutlined, LockOutlined, ApiOutlined } from '@ant-design/icons';
+import { Pie } from '../components/charts';
 import { SERVER_URL, MAX_PCAP_SIZE_BYTES, MAX_PCAP_SIZE_MB } from '../constants';
 import { useUserRole } from '../hooks/useUserRole';
+import { SectionTitle, EmptyState } from '../components/ui';
+import { useThemeMode } from '../components/ThemeMode';
+import notify from '../utils/notify';
+import { colors } from '../theme';
 
 const { Option } = Select;
 
@@ -12,6 +16,8 @@ const { Option } = Select;
 const NetworkTopologyGraph = ({ nodes, edges }) => {
   const containerRef = useRef(null);
   const networkRef = useRef(null);
+  // vis-network draws on a canvas: node labels need a real color, not a CSS variable
+  const { isDark } = useThemeMode();
 
   useEffect(() => {
     if (!containerRef.current || !nodes || nodes.length === 0) return;
@@ -30,7 +36,7 @@ const NetworkTopologyGraph = ({ nodes, edges }) => {
           value: node.value || 1,
           shape: 'dot',
           color: {
-            background: '#1890ff',
+            background: colors.primary,
             border: '#0050b3',
             highlight: {
               background: '#40a9ff',
@@ -51,7 +57,7 @@ const NetworkTopologyGraph = ({ nodes, edges }) => {
           arrows: 'to',
           color: {
             color: '#d9d9d9',
-            highlight: '#1890ff',
+            highlight: colors.primary,
           },
         }))
       );
@@ -76,6 +82,7 @@ const NetworkTopologyGraph = ({ nodes, edges }) => {
           font: {
             size: 12,
             face: 'Arial',
+            color: isDark ? 'rgba(255, 255, 255, 0.85)' : 'rgba(0, 0, 0, 0.85)',
           },
         },
         edges: {
@@ -116,13 +123,6 @@ const NetworkTopologyGraph = ({ nodes, edges }) => {
       // Create network
       networkRef.current = new Network(containerRef.current, data, options);
 
-      // Add event listeners
-      networkRef.current.on('click', (params) => {
-        if (params.nodes.length > 0) {
-          const nodeId = params.nodes[0];
-          console.log('Clicked node:', nodeId);
-        }
-      });
     }).catch((error) => {
       console.error('Error loading vis-network:', error);
     });
@@ -134,16 +134,16 @@ const NetworkTopologyGraph = ({ nodes, edges }) => {
         networkRef.current = null;
       }
     };
-  }, [nodes, edges]);
+  }, [nodes, edges, isDark]);
 
   return (
     <div 
       ref={containerRef} 
       style={{ 
         height: '500px', 
-        border: '1px solid #d9d9d9',
+        border: '1px solid var(--maip-border)',
         borderRadius: '4px',
-        background: '#fafafa',
+        background: 'var(--maip-bg-subtle)',
       }} 
     />
   );
@@ -228,7 +228,6 @@ class NetworkPage extends Component {
       const response = await fetch(`${SERVER_URL}/api/pcaps`);
       if (response.ok) {
         const data = await response.json();
-        console.log('[Network] Loaded PCAP files:', data);
         // data contains: { pcaps: [{name, type, path}], samples: [...], userUploads: [...] }
         this.setState({
           pcapFiles: data.pcaps || [],
@@ -252,7 +251,6 @@ class NetworkPage extends Component {
       
       if (response.ok) {
         const data = await response.json();
-        console.log('[Network] DPI analysis started:', data.sessionId);
         
         // Save PCAP-to-sessionId mapping for later use in DPI page
         if (pcapFile && data.sessionId) {
@@ -260,7 +258,6 @@ class NetworkPage extends Component {
             const mapping = JSON.parse(localStorage.getItem('dpiPcapSessions') || '{}');
             mapping[pcapFile] = data.sessionId;
             localStorage.setItem('dpiPcapSessions', JSON.stringify(mapping));
-            console.log('[Network] Saved DPI session mapping:', pcapFile, '→', data.sessionId);
           } catch (e) {
             console.error('[Network] Failed to save DPI session mapping:', e);
           }
@@ -292,7 +289,6 @@ class NetworkPage extends Component {
           const data = await response.json();
           if (!data.isRunning) {
             // DPI analysis completed
-            console.log('[Network] DPI analysis completed');
             return;
           }
         }
@@ -325,12 +321,6 @@ class NetworkPage extends Component {
 
       if (response.ok) {
         const data = await response.json();
-        console.log('[Network] Data loaded:', {
-          topUsers: data.topUsers?.length,
-          geoLocations: data.geoLocations?.length,
-          topologyNodes: data.topology?.nodes?.length,
-          topLinks: data.topLinks?.length,
-        });
         this.setState({
           topUsers: data.topUsers || [],
           geoLocations: data.geoLocations || [],
@@ -343,11 +333,7 @@ class NetworkPage extends Component {
         
         // Show notification if coming from DPI page
         if (this.state.fromDPI) {
-          notification.success({
-            message: 'Network Analysis Loaded',
-            description: `Showing network analysis for "${selectedPcap}"`,
-            placement: 'topRight',
-          });
+          notify.success('Network Analysis Loaded', `Showing network analysis for "${selectedPcap}"`);
           this.setState({ fromDPI: false }); // Reset flag
         }
       } else {
@@ -358,12 +344,7 @@ class NetworkPage extends Component {
           if (!this.state.isDPIRunning) {
             this.setState({ isDPIRunning: true });
             
-            notification.info({
-              message: 'Running DPI Analysis',
-              description: 'DPI analysis is being performed in the background. Network data will be available shortly.',
-              placement: 'topRight',
-              duration: 3,
-            });
+            notify.info('Running DPI Analysis', 'DPI analysis is being performed in the background. Network data will be available shortly.');
             
             try {
               // Trigger DPI analysis
@@ -387,19 +368,12 @@ class NetworkPage extends Component {
                 
                 retryCount++;
                 if (retryCount < maxRetries) {
-                  console.log(`[Network] Retry ${retryCount}/${maxRetries} - waiting for CSV file...`);
                   await new Promise(resolve => setTimeout(resolve, 2000));
                 }
               }
               
               if (retryResponse && retryResponse.ok) {
                 const data = await retryResponse.json();
-                console.log('[Network] Data loaded after DPI:', {
-                  topUsers: data.topUsers?.length,
-                  geoLocations: data.geoLocations?.length,
-                  topologyNodes: data.topology?.nodes?.length,
-                  topLinks: data.topLinks?.length,
-                });
                 this.setState({
                   topUsers: data.topUsers || [],
                   geoLocations: data.geoLocations || [],
@@ -411,12 +385,7 @@ class NetworkPage extends Component {
                   isDPIRunning: false,
                 });
                 
-                notification.success({
-                  message: 'Network Data Loaded',
-                  description: 'Network analysis completed successfully.',
-                  placement: 'topRight',
-                  duration: 2,
-                });
+                notify.success('Network Data Loaded', 'Network analysis completed successfully.');
               } else {
                 const errorData = await retryResponse.json();
                 throw new Error(errorData.error || 'Failed to load network data after DPI analysis');
@@ -480,19 +449,11 @@ class NetworkPage extends Component {
         this.setState({ loadingDPI: true });
         localStorage.setItem('pendingDPIPcap', selectedPcap);
         localStorage.setItem('pendingDPIFromNetwork', 'true'); // Flag to indicate coming from Network page
-        notification.success({
-          message: 'Navigating to DPI Analysis',
-          description: `PCAP file "${selectedPcap}" will be loaded for DPI analysis.`,
-          placement: 'topRight',
-        });
+        notify.success('Navigating to DPI Analysis', `PCAP file "${selectedPcap}" will be loaded for DPI analysis.`);
         window.location.href = '/dpi';
       } catch (e) {
         this.setState({ loadingDPI: false });
-        notification.error({
-          message: 'Navigation failed',
-          description: e.message || String(e),
-          placement: 'topRight',
-        });
+        notify.error(e, 'Navigation failed');
       }
     } else {
       message.warning('Please select a PCAP file first');
@@ -503,23 +464,13 @@ class NetworkPage extends Component {
     // Check file extension
     const hasValidExtension = file.name.endsWith('.pcap') || file.name.endsWith('.pcapng') || file.name.endsWith('.cap');
     if (!hasValidExtension) {
-      notification.error({
-        message: 'Invalid File Type',
-        description: `"${file.name}" is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(`"${file.name}" is not a valid PCAP file. Only .pcap, .pcapng, and .cap files are allowed.`, 'Invalid File Type');
       return Upload.LIST_IGNORE;
     }
     
     // Check file size
     if (file.size > MAX_PCAP_SIZE_BYTES) {
-      notification.error({
-        message: 'File Too Large',
-        description: `"${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`,
-        placement: 'topRight',
-        duration: 2,
-      });
+      notify.error(`"${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum allowed size of ${MAX_PCAP_SIZE_MB} MB. Please use a smaller file.`, 'File Too Large');
       return Upload.LIST_IGNORE;
     }
     
@@ -556,7 +507,7 @@ class NetworkPage extends Component {
   };
 
   handleUploadChange = (info) => {
-    const { status, response, name, error } = info.file;
+    const { status, response, error } = info.file;
     if (status === 'uploading') {
       // no-op
     } else if (status === 'done') {
@@ -567,21 +518,16 @@ class NetworkPage extends Component {
         selectedPcap: uploaded,
       });
       const isDuplicate = data.alreadyExisted || false;
-      notification.success({
-        message: isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded',
-        description: isDuplicate 
+      notify.success(
+        isDuplicate ? 'PCAP Already Exists' : 'PCAP Uploaded',
+        isDuplicate
           ? `File "${uploaded}" already exists. Using existing file for network analysis.`
           : `File "${uploaded}" uploaded successfully and ready for network analysis.`,
-        placement: 'topRight',
-      });
+      );
       // Reload the PCAP list to include the newly uploaded file
       this.loadPcapFiles();
     } else if (status === 'error') {
-      notification.error({
-        message: 'Upload Failed',
-        description: error?.message || 'Failed to upload PCAP file',
-        placement: 'topRight',
-      });
+      notify.error(error?.message || 'Failed to upload PCAP file', 'Upload Failed');
     }
   };
 
@@ -602,7 +548,7 @@ class NetworkPage extends Component {
   };
 
   renderTopUsersTable = () => {
-    const { topUsers, loading, metricType } = this.state;
+    const { topUsers, loading } = this.state;
 
     if (loading) {
       return (
@@ -616,10 +562,7 @@ class NetworkPage extends Component {
 
     if (!topUsers || topUsers.length === 0) {
       return (
-        <Empty 
-          description="No user data available. Please select a PCAP file."
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-        />
+        <EmptyState description="No user data available. Please select a PCAP file." />
       );
     }
 
@@ -651,11 +594,11 @@ class NetworkPage extends Component {
         ellipsis: true,
         render: (location) => location ? (
           <span>
-            <EnvironmentOutlined style={{ marginRight: 4, color: '#52c41a' }} />
+            <EnvironmentOutlined style={{ marginRight: 4, color: colors.success }} />
             {location.country || 'Unknown'}
             {location.city && ` (${location.city})`}
           </span>
-        ) : <span style={{ color: '#999' }}>Unknown</span>,
+        ) : <Typography.Text type="secondary">Unknown</Typography.Text>,
       },
       {
         title: 'Sent',
@@ -773,10 +716,7 @@ class NetworkPage extends Component {
 
     if (!geoLocations || geoLocations.length === 0) {
       return (
-        <Empty 
-          description="No geographic data available. Please select a PCAP file."
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-        />
+        <EmptyState description="No geographic data available. Please select a PCAP file." />
       );
     }
 
@@ -836,7 +776,7 @@ class NetworkPage extends Component {
         width: 150,
         render: (country) => (
           <span>
-            <GlobalOutlined style={{ marginRight: 8, color: '#1890ff' }} />
+            <GlobalOutlined style={{ marginRight: 8, color: colors.primary }} />
             {country || 'Unknown'}
           </span>
         ),
@@ -937,17 +877,14 @@ class NetworkPage extends Component {
 
     if (!topologyData || !topologyData.nodes || topologyData.nodes.length === 0) {
       return (
-        <Empty 
-          description="No topology data available. Please select a PCAP file with network traffic."
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-        />
+        <EmptyState description="No topology data available. Please select a PCAP file with network traffic." />
       );
     }
 
     // Render network topology graph using vis-network
     return (
       <div>
-        <div style={{ marginBottom: 12, fontSize: '12px', color: '#666' }}>
+        <div style={{ marginBottom: 12, fontSize: '12px', color: 'var(--maip-text-secondary)' }}>
           <strong>{topologyData.nodes.length}</strong> nodes | 
           <strong> {topologyData.edges.length}</strong> connections
         </div>
@@ -974,10 +911,7 @@ class NetworkPage extends Component {
 
     if (!topLinks || topLinks.length === 0) {
       return (
-        <Empty 
-          description="No link data available. Please select a PCAP file."
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-        />
+        <EmptyState description="No link data available. Please select a PCAP file." />
       );
     }
 
@@ -1006,7 +940,7 @@ class NetworkPage extends Component {
         key: 'arrow',
         width: 40,
         align: 'center',
-        render: () => <SwapOutlined style={{ color: '#1890ff' }} />,
+        render: () => <SwapOutlined style={{ color: colors.primary }} />,
       },
       {
         title: 'Destination IP',
@@ -1123,9 +1057,7 @@ class NetworkPage extends Component {
   };
 
   render() {
-    const { pcapFiles, selectedPcap, uploadedPcapName, loading, error, lastUpdate, topUsers, geoLocations, topologyData, topLinks, fromDPI } = this.state;
-
-    const hasData = topUsers.length > 0 || geoLocations.length > 0 || topLinks.length > 0;
+    const { pcapFiles, selectedPcap, uploadedPcapName, loading, error } = this.state;
 
     return (
       <LayoutPage 
@@ -1133,14 +1065,12 @@ class NetworkPage extends Component {
         pageSubTitle="Analyze network topology, geographic distribution, and communication patterns from DPI results"
       >
           
-          <Divider orientation="left">
-            <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-          </Divider>
+          <SectionTitle>Configuration</SectionTitle>
           
           <Card style={{ marginBottom: 16 }}>
             <Row gutter={16} align="middle">
               <Col flex="none">
-                <strong><span style={{ color: 'red' }}>* </span>PCAP File:</strong>
+                <strong><span style={{ color: colors.error }}>* </span>PCAP File:</strong>
               </Col>
               <Col flex="auto">
                 {uploadedPcapName ? (
@@ -1215,8 +1145,8 @@ class NetworkPage extends Component {
                         samples.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
                         const renderOption = (f) => (
                           <Option key={f.name} value={f.name}>
-                            {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: '#1890ff' }} />}
-                            {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: '#52c41a' }} />}
+                            {f.type === 'user' && <UserOutlined style={{ marginRight: 8, color: colors.primary }} />}
+                            {f.type === 'sample' && <DatabaseOutlined style={{ marginRight: 8, color: colors.success }} />}
                             {f.name}
                           </Option>
                         );
@@ -1287,9 +1217,7 @@ class NetworkPage extends Component {
           )}
 
           {/* Results Section - Always visible */}
-          <Divider orientation="left">
-            <h2 style={{ fontSize: '20px' }}>Network Analysis Results</h2>
-          </Divider>
+          <SectionTitle>Network Analysis Results</SectionTitle>
 
           <Row gutter={[16, 16]}>
             {/* Top Users Card */}
@@ -1300,9 +1228,9 @@ class NetworkPage extends Component {
                     <UserOutlined style={{ marginRight: 8 }} />
                     Top Users
                   </h3>
-                  <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                     Most active IP addresses by data volume and packet count
-                  </span>
+                  </Typography.Text>
                 </div>
                 {this.renderTopUsersTable()}
               </Card>
@@ -1316,9 +1244,9 @@ class NetworkPage extends Component {
                     <GlobalOutlined style={{ marginRight: 8 }} />
                     Geographic Distribution
                   </h3>
-                  <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                     Traffic distribution across countries and cities
-                  </span>
+                  </Typography.Text>
                 </div>
                 {this.renderGeoLocationMap()}
               </Card>
@@ -1332,9 +1260,9 @@ class NetworkPage extends Component {
                     <ApartmentOutlined style={{ marginRight: 8 }} />
                     Network Topology
                   </h3>
-                  <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                     Interactive visualization of network connections and nodes
-                  </span>
+                  </Typography.Text>
                 </div>
                 {this.renderNetworkTopology()}
               </Card>
@@ -1348,9 +1276,9 @@ class NetworkPage extends Component {
                     <SwapOutlined style={{ marginRight: 8 }} />
                     Top Communication Links
                   </h3>
-                  <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                     Most active communication pairs with protocol and traffic details
-                  </span>
+                  </Typography.Text>
                 </div>
                 {this.renderTopLinksTable()}
               </Card>

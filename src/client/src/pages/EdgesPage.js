@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Table, Tag,
-  Tooltip, Typography, notification,
+  Tooltip, Typography,
 } from 'antd';
 import {
-  CloudServerOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SyncOutlined,
+  CloudServerOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import LayoutPage from './LayoutPage';
 import { SERVER_URL } from '../constants';
+import { StatusTag } from '../components/ui';
+import notify from '../utils/notify';
 
 const { Text, Paragraph } = Typography;
 const API = `${SERVER_URL}/api/edges`;
@@ -23,7 +25,7 @@ async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
-const fail = (title) => (e) => notification.error({ message: title, description: e.message, duration: 8 });
+const fail = (title) => (e) => notify.error(e, title);
 const when = (ms) => (ms ? new Date(ms).toLocaleString() : '-');
 
 function AddEdgeModal({ open, onClose, onAdded }) {
@@ -102,7 +104,7 @@ function CredentialsModal({ target, onClose, onDone }) {
           ),
         });
       } else {
-        notification.success({ message: `Agent removed from ${edge.name}` });
+        notify.success(`Agent removed from ${edge.name}`);
       }
     } catch (e) {
       fail(action === 'provision' ? 'Setup failed' : 'Uninstall failed')(e);
@@ -225,7 +227,7 @@ function EdgeDetail({ edge, onChanged, onAlerts }) {
     }
   };
   const stop = (s) => api(`/${edge.id}/sessions/${s.sessionId}`, { method: 'DELETE' })
-    .then((r) => { notification.success({ message: 'Capture stopped', description: `Files are in report ${r.reportId}.` }); onChanged(); })
+    .then((r) => { notify.success('Capture stopped', `Files are in report ${r.reportId}.`); onChanged(); })
     .catch(fail('Could not stop the capture'));
 
   if (!edge.agentPinned) return <Text type="secondary">Set up the agent to capture on this edge.</Text>;
@@ -237,8 +239,8 @@ function EdgeDetail({ edge, onChanged, onAlerts }) {
       title: 'Status',
       width: 230,
       render: (_, s) => (s.stoppedAt
-        ? <Tag>Stopped {when(s.stoppedAt)}</Tag>
-        : <Space><Tag color="processing" icon={<SyncOutlined spin />}>Capturing</Tag>{s.files || 0} files pulled{s.lastError && <Tooltip title={s.lastError}><Tag color="error">pull error</Tag></Tooltip>}</Space>),
+        ? <StatusTag status="stopped">Stopped {when(s.stoppedAt)}</StatusTag>
+        : <Space><StatusTag status="capturing" />{s.files || 0} files pulled{s.lastError && <Tooltip title={s.lastError}><StatusTag status="error">pull error</StatusTag></Tooltip>}</Space>),
     },
     {
       title: 'Report',
@@ -310,14 +312,14 @@ export default function EdgesPage() {
   }, [capturing, load]);
 
   const sync = (edge) => api(`/${edge.id}/sync`, { method: 'POST' })
-    .then((r) => notification.success({ message: `Rules sent to ${edge.name}`, description: `${r.rules.compiled} compiled, ${r.rules.failed} failed.` }))
+    .then((r) => notify.success(`Rules sent to ${edge.name}`, `${r.rules.compiled} compiled, ${r.rules.failed} failed.`))
     .catch(fail('Could not sync the rules'));
   const remove = (edge) => api(`/${edge.id}`, { method: 'DELETE' }).then(load).catch(fail('Could not remove the edge'));
 
   const columns = [
     { title: 'Name', dataIndex: 'name', render: (n) => <Space><CloudServerOutlined />{n}</Space> },
     { title: 'SSH', render: (_, e) => <Text code style={{ whiteSpace: 'nowrap' }}>{`${e.sshUser}@${e.host}:${e.sshPort}`}</Text> },
-    { title: 'Agent', render: (_, e) => (e.agentPinned ? <Tag color="success">Ready (port {e.agentPort})</Tag> : <Tag>Not set up</Tag>) },
+    { title: 'Agent', render: (_, e) => (e.agentPinned ? <StatusTag status="ready">Ready (port {e.agentPort})</StatusTag> : <Tag>Not set up</Tag>) },
     {
       title: 'SSH host key',
       dataIndex: 'hostKey',

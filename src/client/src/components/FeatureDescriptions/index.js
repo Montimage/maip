@@ -45,7 +45,7 @@ export default function FeatureDescriptions({ data = [], modelId, app, title = '
       width: 250,
       sorter: (a, b) => a.name.localeCompare(b.name),
       render: (text) => (
-        <code style={{ backgroundColor: '#f5f5f5', padding: '2px 6px', borderRadius: 3, fontSize: 12 }}>
+        <code style={{ backgroundColor: 'var(--maip-bg-subtle)', padding: '2px 6px', borderRadius: 3, fontSize: 12 }}>
           {text}
         </code>
       ),

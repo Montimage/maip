@@ -8,6 +8,7 @@ import {
   AD_OUTPUT_LABELS_XAI,
   AD_CLASS_MAPPING
 } from "../constants";
+import { colors } from '../theme';
 
 G2.registerInteraction('element-link', {
   start: [
@@ -168,7 +169,7 @@ export const getConfigScatterPlot = (modelId, csvData, xScatterFeature, yScatter
       grid: {
         line: {
           style: {
-            stroke: '#eee',
+            stroke: 'rgba(128, 128, 128, 0.2)',
           },
         },
       },
@@ -467,7 +468,7 @@ export const getConfigClassification = (classificationData) => {
         },
       },
     },
-    color: ['#1890ff', '#52c41a', '#faad14', '#f5222d'],
+    color: [colors.primary, colors.success, colors.warning, colors.error],
     columnStyle: {
       radius: [2, 2, 0, 0],
     },
@@ -552,7 +553,7 @@ export const getConfigPrecisionPlot = (dataPrecision) => {
         shape: 'circle',
         style: {
           fill: '#ffffff',
-          stroke: '#1890ff',
+          stroke: colors.primary,
           lineWidth: 2,
         },
       },
@@ -793,7 +794,7 @@ export const getConfigLabelsColumn = (dataLabelsColumn) => {
                        classLower.includes('ddos') ||
                        classLower.includes('malicious') ||
                        className === '1';
-      return isMalware ? '#ff4d4f' : '#1890ff';
+      return isMalware ? colors.error : colors.primary;
     },
     xAxis: {
       title: {

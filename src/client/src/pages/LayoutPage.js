@@ -1,49 +1,36 @@
-import React, { Component } from "react";
+import React, { useEffect } from "react";
 import { connect } from "react-redux";
-import { notification, Spin, Layout, Typography } from "antd";
+import { Spin } from "antd";
 import { resetNotification } from "../actions";
+import { PageHeader } from "../components/ui";
+import notify from "../utils/notify";
+import { layout } from "../theme";
 import "./styles.css";
-const { Title, Text } = Typography;
 
-const { Content } = Layout;
+/** Page frame shared by all pages: title, subtitle, loading state and Redux notifications. */
+function LayoutPage({ requesting, notification, resetNotification, pageTitle, pageSubTitle, pageExtra, children }) {
+  // Notifications sent through Redux (sagas): show each once, not on every render
+  useEffect(() => {
+    if (!notification) return;
+    const { type, message } = notification;
+    const title = type.charAt(0).toUpperCase() + type.slice(1);
+    if (type === "error") notify.error(message, title);
+    else (notify[type] || notify.info)(title, typeof message === "object" ? JSON.stringify(message) : message);
+    resetNotification();
+  }, [notification, resetNotification]);
 
-class LayoutPage extends Component {
-
-  render() {
-    const {
-      requesting,
-      notify,
-      resetNotification,
-      pageTitle,
-      pageSubTitle,
-    } = this.props;
-    return (
-      <Layout style={{backgroundColor: 'white'}}>
-        {notify &&
-          notification[notify.type]({
-            message: notify.type.toUpperCase(),
-            description:
-              typeof notify.message === "object"
-                ? JSON.stringify(notify.message)
-                : notify.message,
-            onClose: () => resetNotification(),
-          })}
-        <Layout style={{ padding: "0px 48px 48px", margin: "30px 50px 50px" }}>
-          <Content>
-            {pageTitle && <Title level={2} style={{ marginTop: '30px' }}>{pageTitle}</Title>}
-            {pageSubTitle && <Text /* type="secondary" */ italic>{pageSubTitle}</Text>}
-            <div style={{ paddingTop: "30px" }} className="site-layout-content">
-              {requesting ? <div style={{textAlign: "center", marginTop: 30}}><Spin tip="Loading..." /></div> : this.props.children}
-            </div>
-          </Content>
-        </Layout>
-      </Layout>
-    );
-  }
+  return (
+    <div className="maip-page" style={{ maxWidth: layout.contentMaxWidth }}>
+      <PageHeader title={pageTitle} subtitle={pageSubTitle} extra={pageExtra} />
+      <div>
+        {requesting ? <div style={{ textAlign: "center", padding: 48 }}><Spin tip="Loading..."><div /></Spin></div> : children}
+      </div>
+    </div>
+  );
 }
 
 const mapPropsToStates = ({ requesting, notify }) => ({
-  notify,
+  notification: notify,
   requesting,
 });
 

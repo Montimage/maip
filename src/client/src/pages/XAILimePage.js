@@ -1,16 +1,18 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
 import LayoutPage from './LayoutPage';
-import { Spin, Table, Col, Row, Divider, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Modal, Card, notification } from 'antd';
+import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Card, Alert } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { QuestionOutlined, CameraOutlined, InfoCircleOutlined } from '@ant-design/icons';
-import { Bar, Pie } from '@ant-design/plots';
+import { InfoCircleOutlined } from '@ant-design/icons';
+import { Bar, Pie } from '../components/charts';
+import { SectionTitle, ModelSelect } from '../components/ui';
+import notify from '../utils/notify';
+import { colors } from '../theme';
 import { useUserRole } from '../hooks/useUserRole';
 import {
   requestAllModels,
   requestRunLime,
-  requestXAIStatus,
 } from "../actions";
 import { requestPredictionsModel, requestAssistantExplainXAI } from "../api";
 import {
@@ -23,16 +25,13 @@ import {
 } from "../utils";
 import { getFlowParams, fetchInstanceProbs } from "../utils/xaiFlowHelpers";
 import {
-  FORM_LAYOUT, BOX_STYLE,
+  FORM_LAYOUT,
   AD_OUTPUT_LABELS,
   SERVER_URL,
   LIME_URL, XAI_SLIDER_MARKS, COLUMNS_TABLE_PROBS,
 } from "../constants";
 
-const { Option } = Select;
-let barLime;
 let isModelIdPresent = getLastPath() !== "lime";
-const downloadLimeImage = () => { barLime?.downloadImage(); };
 
 class XAILimePage extends Component {
   constructor(props) {
@@ -82,11 +81,7 @@ class XAILimePage extends Component {
     } catch (e) {
       console.error(e);
       this.setState({ assistantText: `Error: ${e.message}`, assistantLoading: false });
-      notification.error({
-        message: 'AI Assistant Error',
-        description: e.message,
-        placement: 'topRight',
-      });
+      notify.error(e, 'AI Assistant Error');
     }
   }
 
@@ -127,17 +122,13 @@ class XAILimePage extends Component {
     }
 
     if (prevProps.xaiStatus.isRunning === true && xaiStatus.isRunning === false) {
-      console.log('[LIME componentDidUpdate] isRunning changed from true to false');
-      console.log('[LIME componentDidUpdate] modelId:', modelId, 'label:', label);
       // Clear any old polling interval if it exists
       if (this.intervalId) {
         clearInterval(this.intervalId);
         this.intervalId = null;
       }
       this.setState({ isRunning: false, isLabelEnabled: true });
-      console.log('[LIME componentDidUpdate] About to call fetchNewValues');
       await this.fetchNewValues(modelId, label);
-      console.log('[LIME componentDidUpdate] fetchNewValues completed');
       // If flow-based (predictionId present), fetch instance probabilities for pie chart
       const { predictionId: predictionIdParam } = getFlowParams();
       if (predictionIdParam && (!this.state.dataTableProbs || this.state.dataTableProbs.length === 0)) {
@@ -214,8 +205,6 @@ class XAILimePage extends Component {
       predictions
     });
 
-    console.log(`Building LIME values of the model ${modelId}`);
-    
     // Use Redux action which handles queue-based processing
     // The saga will handle polling and updating status
     this.props.fetchRunLime(modelId, sampleId, maxDisplay);
@@ -265,7 +254,6 @@ class XAILimePage extends Component {
   }
 
   async fetchNewValues(modelId, label) {
-    console.log('[LIME fetchNewValues] Called with modelId:', modelId, 'label:', label);
     const labelsList = getLabelsListXAI(this.state.modelId);
     const labelIndex = labelsList.indexOf(label);
 
@@ -275,17 +263,12 @@ class XAILimePage extends Component {
     }
 
     const limeValuesUrl = `${LIME_URL}/explanations/${modelId}/${labelIndex}`;
-    console.log('[LIME fetchNewValues] Fetching from:', limeValuesUrl);
     
     try {
       const limeValues = await fetch(limeValuesUrl).then(res => res.json());
-      console.log(`[LIME fetchNewValues] Got LIME values:`, limeValues);
 
       if (JSON.stringify(limeValues) !== JSON.stringify(this.state.limeValues)) {
-        console.log('[LIME fetchNewValues] Setting new LIME values in state');
         this.setState({ limeValues });
-      } else {
-        console.log('[LIME fetchNewValues] LIME values unchanged, skipping setState');
       }
     } catch (error) {
       console.error('[LIME fetchNewValues] Error fetching LIME values:', error);
@@ -310,14 +293,6 @@ class XAILimePage extends Component {
 
     const modelsOptions = getFilteredModelsOptions(models);
     const selectFeaturesOptions = getFilteredFeaturesOptions();
-    const labelsList = isModelIdPresent ?
-                        getLabelsListXAI(modelId) : getLabelsListAppXAI();
-    const labelsOptions = labelsList
-      .filter(label => label.trim() !== "")  // filter out empty or whitespace-only labels
-      .map(label => ({
-        value: label,
-        label: label,
-      }));
 
     // Check if this is from prediction context (either has predictionId or fromPrediction flag)
     const urlParams = new URLSearchParams(window.location.search);
@@ -341,9 +316,7 @@ class XAILimePage extends Component {
                          typeLower.includes('ddos') ||
                          typeLower.includes('malicious') ||
                          type === '1';
-        const color = isMalware ? '#ff4d4f' : '#1890ff';
-        console.log('[Pie Color]', { type, typeLower, isMalware, color });
-        return color;
+        return isMalware ? colors.error : colors.primary;
       },
       radius: 1,
       label: {
@@ -370,7 +343,6 @@ class XAILimePage extends Component {
 
     const filteredMaskedValuesLime = filteredValuesLime.filter(obj =>
       !maskedFeatures.some(feature => obj.feature.includes(feature)));
-    //console.log(filteredMaskedValuesLime);
 
     const limeValuesBarConfig = {
       data: filteredMaskedValuesLime.slice(0, maxDisplay),
@@ -383,7 +355,6 @@ class XAILimePage extends Component {
         return d.value > 0 ? "#0693e3" : "#EB144C";
       },
       barStyle: (d) => {
-        //console.log(d)
         return {
           /* https://casesandberg.github.io/react-color/ */
           //color: d.value > 0 ? "#0693e3" : "#EB144C",
@@ -407,16 +378,13 @@ class XAILimePage extends Component {
     };
 
     const subTitle = isModelIdPresent ?
-      `LIME explanations of the model ${modelId}` :
-      'LIME explanations of models';
+      `Local Interpretable Model-Agnostic Explanations (LIME) of the model ${modelId}` :
+      "Local Interpretable Model-Agnostic Explanations (LIME) of the models' predictions";
 
     return (
-      <LayoutPage pageTitle="Explainable AI with Local Interpretable Model-Agnostic Explanations (LIME)"
-        pageSubTitle={subTitle}>
+      <LayoutPage pageTitle="LIME Explanations" pageSubTitle={subTitle}>
         
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>Configuration</h2>
-        </Divider>
+        <SectionTitle>Configuration</SectionTitle>
         
         <Row gutter={24} style={{ marginBottom: 24 }}>
           <Col xs={24} lg={24}>
@@ -427,13 +395,12 @@ class XAILimePage extends Component {
               <Row gutter={24}>
                 <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
                   <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560, width: '100%', margin: '0 auto' }}>
-          <Form.Item name="model" label={<strong><span style={{ color: 'red' }}>* </span>Model</strong>}
+          <Form.Item name="model" label={<strong><span style={{ color: colors.error }}>* </span>Model</strong>}
             style={{ flex: 'none', marginBottom: 10 }}
           >
             <Tooltip title="Select a model to perform LIME method.">
-              <Select placeholder="Select a model ..."
-                style={{ width: '100%' }}
-                allowClear showSearch
+              <ModelSelect models={modelsOptions}
+                placeholder="Select a model ..."
                 value={this.state.modelId}
                 disabled={isModelIdPresent}
                 onChange={(value) => {
@@ -452,9 +419,7 @@ class XAILimePage extends Component {
                     assistantText: '',
                     assistantLoading: false
                   });
-                  console.log(`Select model ${value}`);
                 }}
-                options={modelsOptions}
               />
             </Tooltip>
           </Form.Item>
@@ -535,36 +500,37 @@ class XAILimePage extends Component {
                   </Form>
                 </Col>
                 <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
-                  <div style={{ background: '#f0f5ff', border: '1px solid #adc6ff', borderRadius: 8, padding: '10px 12px 8px 12px', maxWidth: 560, width: '100%', margin: '0 auto' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                      <InfoCircleOutlined style={{ color: '#1677ff', fontSize: 16 }} />
-                      <Typography.Text strong style={{ color: '#1677ff', fontSize: 14 }}>LIME Method Overview</Typography.Text>
-                    </div>
-                    <Typography.Paragraph style={{ color: '#0958d9', marginBottom: 0, lineHeight: 1.4, fontSize: 13 }}>
-                      <strong>Local Interpretable Model-Agnostic Explanations (LIME)</strong> trains a simple local surrogate model around a specific prediction to approximate the model's behavior. It perturbs the input data and observes how predictions change, then fits an interpretable model (like linear regression) to explain that single prediction.
-                    </Typography.Paragraph>
-                  </div>
+                  <Alert
+                    type="info"
+                    showIcon
+                    icon={<InfoCircleOutlined />}
+                    style={{ maxWidth: 560, width: '100%', margin: '0 auto', alignSelf: 'flex-start' }}
+                    message={<Typography.Text strong style={{ fontSize: 14 }}>LIME Method Overview</Typography.Text>}
+                    description={
+                      <Typography.Paragraph style={{ marginBottom: 0, lineHeight: 1.4, fontSize: 13 }}>
+                        <strong>Local Interpretable Model-Agnostic Explanations (LIME)</strong> trains a simple local surrogate model around a specific prediction to approximate the model's behavior. It perturbs the input data and observes how predictions change, then fits an interpretable model (like linear regression) to explain that single prediction.
+                      </Typography.Paragraph>
+                    }
+                  />
                 </Col>
               </Row>
             </Card>
           </Col>
         </Row>
 
-        <Divider orientation="left">
-          <h2 style={{ fontSize: '20px' }}>LIME Explanations</h2>
-        </Divider>
+        <SectionTitle>Results</SectionTitle>
         
         <Row gutter={16}>
           <Col span={12}>
             <Card style={{ marginBottom: 16 }}>
               <div style={{ marginBottom: 16 }}>
                 <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>LIME Explanation</h3>
-                <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                   Local model explanation showing feature contributions to the prediction
                 </span>
               </div>
               {limeValuesBarConfig && (
-                <Bar {...limeValuesBarConfig} onReady={(bar) => (barLime = bar)} />
+                <Bar {...limeValuesBarConfig} />
               )}
             </Card>
           </Col>
@@ -573,21 +539,22 @@ class XAILimePage extends Component {
             <Card style={{ marginBottom: 16, height: 'fit-content' }}>
               <div style={{ marginBottom: 8 }}>
                 <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Prediction - Sample ID {sampleId}</h3>
-                <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                   Model's predicted probabilities for normal and malicious traffic classes
                 </span>
               </div>
               {!isFlowBased && sampleTrueLabel && (() => {
                 const isMalware = sampleTrueLabel.toLowerCase().includes('malware') || sampleTrueLabel === '1';
-                const bgColor = isMalware ? '#fff1f0' : '#f0f5ff';
-                const borderColor = isMalware ? '#ffccc7' : '#d6e4ff';
-                const textColor = isMalware ? '#ff4d4f' : '#1890ff';
                 return (
-                  <div style={{ marginBottom: 12, padding: '8px 12px', backgroundColor: bgColor, borderRadius: '4px', border: `1px solid ${borderColor}` }}>
-                    <Typography.Text style={{ fontSize: '13px', color: textColor }}>
-                      <strong>Ground Truth:</strong> {sampleTrueLabel}
-                    </Typography.Text>
-                  </div>
+                  <Alert
+                    type={isMalware ? 'error' : 'info'}
+                    style={{ marginBottom: 12, padding: '8px 12px' }}
+                    message={
+                      <Typography.Text style={{ fontSize: '13px', color: isMalware ? colors.error : colors.primary }}>
+                        <strong>Ground Truth:</strong> {sampleTrueLabel}
+                      </Typography.Text>
+                    }
+                  />
                 );
               })()}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -614,7 +581,7 @@ class XAILimePage extends Component {
               <Card>
                 <div style={{ marginBottom: 16 }}>
                   <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>AI Assistant Explanation</h3>
-                  <span style={{ fontSize: '13px', color: '#8c8c8c' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
                     AI-generated explanation of the LIME results to help interpret the model's decision
                   </span>
                 </div>
