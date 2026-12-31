@@ -41,3 +41,9 @@ a:focus-visible,
 .ant-layout-content .ant-form-item-label > label {
   font-weight: 600;
 }
+
+/* Confusion matrices have a fixed square size: on phones they scroll inside their panel */
+.cmAD {
+  max-width: 100%;
+  overflow-x: auto;
+}

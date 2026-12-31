@@ -237,9 +237,16 @@ export const getConfigConfusionMatrix = (modelId, confusionMatrix) => {
     }));
   });
 
+  // Fixed size with fixed padding so the plot area, and so each of the 4 cells, is a square:
+  // plot = (width - left - right) x (height - top - bottom) = 280 x 280
+  const CM_PADDING = [16, 16, 64, 140]; // top, right, bottom (class names + "Predicted"), left (class names + "Observed")
+  const CM_PLOT = 280;
   const configCM = {
     data: data,
-    forceFit: true,
+    autoFit: false,
+    width: CM_PLOT + CM_PADDING[1] + CM_PADDING[3],
+    height: CM_PLOT + CM_PADDING[0] + CM_PADDING[2],
+    padding: CM_PADDING,
     xField: 'predicted',
     yField: 'actual',
     colorField: 'count',
