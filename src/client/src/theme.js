@@ -43,15 +43,19 @@ const palette = {
     menuSelectedBg: '#e6f4ff',
     menuSelected: colors.primary,
     tableHeaderBg: '#fafafa',
+    border: '#d9d9d9',
+    containerBg: '#ffffff',
   },
   dark: {
     headerBg: '#0b0f17',
     siderBg: '#141414',
-    pageBg: '#0f0f10',
+    pageBg: '#0c0c0d',
     menuItem: 'rgba(255, 255, 255, 0.72)',
     menuSelectedBg: 'rgba(22, 119, 255, 0.22)',
     menuSelected: '#69b1ff',
-    tableHeaderBg: '#1d1d1d',
+    tableHeaderBg: '#1f1f22',
+    border: '#3a3a3d',
+    containerBg: '#18181b',
   },
 };
 
@@ -66,6 +70,9 @@ export function getTheme(mode = 'light') {
       colorError: colors.error,
       colorInfo: colors.info,
       colorBgLayout: p.pageBg,
+      colorBgContainer: p.containerBg,
+      // Box outlines (cards, tables, dividers): visible against the page in both modes
+      colorBorderSecondary: p.border,
       borderRadius: 6,
       fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif",
     },
