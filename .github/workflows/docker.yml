@@ -36,6 +36,8 @@ jobs:
           cp env.example .env
           docker compose build
 
+    env:
+      COMPOSE_PROFILES: caddy
       - name: Image sizes
         run: docker images --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep maip
 

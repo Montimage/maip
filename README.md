@@ -21,6 +21,7 @@ docker compose up -d
 ```
 The client is on http://localhost:3000, the API on http://localhost:31057 and the API docs (Swagger) on http://localhost:31057/api-docs.
 
+For HTTPS on a public server, either set `COMPOSE_PROFILES=caddy` and `MAIP_DOMAIN` (Caddy gets the certificate), or put your own reverse proxy in front of the client and API ports.
 ### Local development
 Requirements: Node.js 24, Redis, Python 3.10 and the MMT packages in `src/server/mmt-packages` (mmt-dpi, mmt-probe, mmt-security), plus `tcpreplay` (for `tcprewrite`) and `tcpdump`.
 ```bash
