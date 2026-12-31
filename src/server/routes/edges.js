@@ -59,6 +59,20 @@ async function syncAssets(edge) {
   return { rules };
 }
 
+/** End the edge's running captures: last pull, then mark them stopped (stopAgent: also stop the tools first). */
+async function closeSessions(edge, { stopAgent }) {
+  for (const s of edge.sessions || []) {
+    if (s.stoppedAt) continue;
+    if (stopAgent) await agent.stop(edge, s.sessionId).catch(() => {});
+    await puller.stop(edge.id, s);
+    if (stopAgent) await agent.stop(edge, s.sessionId, true).catch(() => {});
+    registry.update(edge.id, (e) => {
+      const x = (e.sessions || []).find((y) => y.sessionId === s.sessionId);
+      if (x) x.stoppedAt = Date.now();
+    });
+  }
+}
+
 const withPullStatus = (edge) => ({
   ...edge,
   sessions: (edge.sessions || []).map((s) => ({ ...s, ...puller.status(s.sessionId) })),
@@ -76,11 +90,7 @@ router.post('/', wrap(async (req, res) => {
 router.delete('/:id', wrap(async (req, res) => {
   const edge = edgeOr404(req, res);
   if (!edge) return;
-  for (const s of edge.sessions || []) {
-    if (s.stoppedAt) continue;
-    await puller.stop(edge.id, s);
-    await agent.stop(edge, s.sessionId, true).catch(() => {});
-  }
+  await closeSessions(edge, { stopAgent: true });
   registry.remove(edge.id);
   res.json({ ok: true });
 }));
@@ -109,11 +119,16 @@ router.post('/:id/provision', wrap(async (req, res) => {
     result.reachable = false;
     result.warning = `The agent runs, but MAIP cannot reach it on ${edge.host}:${edge.agentPort} (${e.message}). Open this port to the MAIP server.`;
   }
+  // Replacing the container ended the captures that were running: pull what they wrote
+  await closeSessions(registry.get(edge.id), { stopAgent: false });
   res.json({ ok: true, ...result, edge: registry.publicView(registry.get(edge.id)) });
 }));
 
 router.post('/:id/uninstall', wrap(async (req, res) => {
-  if (!edgeOr404(req, res)) return;
+  const edge = edgeOr404(req, res);
+  if (!edge) return;
+  provisioner.checkCredentials(req.body || {}); // before ending captures, not after
+  await closeSessions(edge, { stopAgent: true });
   const result = await provisioner.uninstall(req.params.id, req.body || {});
   res.json({ ok: true, ...result, edge: registry.publicView(registry.get(req.params.id)) });
 }));

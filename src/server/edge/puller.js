@@ -20,16 +20,23 @@ async function pollOnce(edgeId, session, state) {
   const edge = registry.get(edgeId);
   if (!edge) return;
   const { files = [], cursor } = await agent.listFiles(edge, session.sessionId, state.cursor);
+  let error = null;
   for (const f of files) {
     if (!SAFE_CSV.test(f.name) || !['probe', 'security'].includes(f.kind)) continue;
     const dir = f.kind === 'security' ? path.join(reportDir(session.reportId), 'security') : reportDir(session.reportId);
     fs.mkdirSync(dir, { recursive: true });
-    await agent.download(edge, session.sessionId, f.kind, f.name, path.join(dir, f.name));
-    state.pulled.add(`${f.kind}/${f.name}`);
+    try {
+      await agent.download(edge, session.sessionId, f.kind, f.name, path.join(dir, f.name));
+      state.pulled.add(`${f.kind}/${f.name}`);
+    } catch (e) {
+      // The tools rotate and delete old files: one that vanished since the listing is not an error
+      if (e.status !== 404) error = e;
+    }
   }
-  // Files still being written keep their mtime >= cursor and are pulled again next time
-  if (Number.isFinite(cursor)) state.cursor = cursor;
-  state.lastError = null;
+  // Files still being written keep their mtime >= cursor and are pulled again next time;
+  // after a failed download keep the old cursor so the file is retried
+  if (!error && Number.isFinite(cursor)) state.cursor = cursor;
+  state.lastError = error ? error.message : null;
 }
 
 function tick(edgeId, session, state) {

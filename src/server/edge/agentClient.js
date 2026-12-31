@@ -64,7 +64,7 @@ function download(edge, path, dest) {
     const req = https.request(options(edge, 'GET', path, { timeoutMs: 120000 }), (res) => {
       if (res.statusCode !== 200) {
         res.resume();
-        return reject(new Error(`edge agent: HTTP ${res.statusCode}`));
+        return reject(Object.assign(new Error(`edge agent: HTTP ${res.statusCode}`), { status: res.statusCode }));
       }
       if (Number(res.headers['content-length']) > MAX_FILE_BYTES) {
         req.destroy();
@@ -78,6 +78,7 @@ function download(edge, path, dest) {
         if (size > MAX_FILE_BYTES) req.destroy(new Error('edge file too large'));
       });
       res.pipe(out);
+      out.on('error', (e) => { req.destroy(); fs.rm(tmp, { force: true }, () => reject(e)); });
       out.on('finish', () => fs.rename(tmp, dest, (e) => (e ? reject(e) : resolve(size))));
       res.on('error', (e) => { out.destroy(); fs.rm(tmp, { force: true }, () => reject(e)); });
     });

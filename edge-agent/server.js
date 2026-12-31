@@ -108,7 +108,8 @@ async function handle(req, res) {
     const p = sessions.filePath(parts[1], parts[3], parts[4]);
     const { size } = fs.statSync(p);
     res.writeHead(200, { 'Content-Type': 'text/csv', 'Content-Length': size });
-    return fs.createReadStream(p).pipe(res);
+    // The tools rotate files: one deleted after the stat must not crash the agent
+    return fs.createReadStream(p).on('error', () => res.destroy()).pipe(res);
   }
   return send(res, 404, { error: 'not found' });
 }
