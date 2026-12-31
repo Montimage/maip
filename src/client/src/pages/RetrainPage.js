@@ -60,10 +60,10 @@ class RetrainPage extends Component {
       const modelId = getLastPath();
       this.setState({ modelId });
       try {
-        const modelDatasets = await requestModelDatasets(modelId);
+        const modelDatasets = (await requestModelDatasets(modelId)) || [];
         this.setState({ modelDatasets });
   
-        const attacksDatasets = await requestAttacksDatasets(modelId);
+        const attacksDatasets = (await requestAttacksDatasets(modelId)) || [];
         this.setState({ attacksDatasets });
       } catch (error) {
         console.error("Error fetching datasets:", error);
@@ -249,8 +249,8 @@ class RetrainPage extends Component {
                   this.setState({ modelId: value }, async () => {
                     try {
                       if (value) {
-                        const modelDatasets = await requestModelDatasets(value);
-                        const attacksDatasets = await requestAttacksDatasets(value);
+                        const modelDatasets = (await requestModelDatasets(value)) || [];
+                        const attacksDatasets = (await requestAttacksDatasets(value)) || [];
                         this.setState({ modelDatasets, attacksDatasets });
                       } 
                     } catch (error) {

@@ -1,4 +1,3 @@
-import { G2 } from '@ant-design/plots';
 import {
   AD_FEATURES_DESCRIPTIONS,
   AD_OUTPUT_LABELS,
@@ -9,21 +8,6 @@ import {
   AD_CLASS_MAPPING
 } from "../constants";
 import { colors } from '../theme';
-
-G2.registerInteraction('element-link', {
-  start: [
-    {
-      trigger: 'interval:mouseenter',
-      action: 'element-link-by-color:link',
-    },
-  ],
-  end: [
-    {
-      trigger: 'interval:mouseleave',
-      action: 'element-link-by-color:unlink',
-    },
-  ],
-});
 
 /**
  * Add new element into array

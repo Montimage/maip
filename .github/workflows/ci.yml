@@ -72,6 +72,8 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - name: Lint
         run: npx eslint src --ext .js,.jsx --quiet
+      - name: Every route renders
+        run: npm test
       - name: Build
         run: npm run build
         env:

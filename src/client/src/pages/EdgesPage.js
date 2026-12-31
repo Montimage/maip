@@ -301,10 +301,10 @@ export default function EdgesPage() {
   const [credentials, setCredentials] = useState(null);
   const [alerts, setAlerts] = useState(null);
 
-  const load = useCallback(() => api('').then((r) => setEdges(r.edges)).catch(fail('Could not load the edges')).finally(() => setLoading(false)), []);
+  const load = useCallback(() => api('').then((r) => setEdges(r.edges || [])).catch(fail('Could not load the edges')).finally(() => setLoading(false)), []);
   useEffect(() => { load(); }, [load]);
   // Follow running captures
-  const capturing = edges.some((e) => e.sessions.some((s) => !s.stoppedAt));
+  const capturing = edges.some((e) => (e.sessions || []).some((s) => !s.stoppedAt));
   useEffect(() => {
     if (!capturing) return undefined;
     const t = setInterval(load, 5000);

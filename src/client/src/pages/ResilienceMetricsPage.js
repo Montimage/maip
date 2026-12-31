@@ -141,7 +141,7 @@ class ResilienceMetricsPage extends Component {
 
   async loadAttacksPredictions(modelId) {
     const predictionsValues = await requestPredictionsModel(modelId);
-    const predictions = predictionsValues.split('\n').map((d) => ({
+    const predictions = (predictionsValues || '').split('\n').map((d) => ({
       prediction: parseFloat(d.split(',')[0]),
       trueLabel: parseInt(d.split(',')[1]),
     }));
@@ -163,7 +163,7 @@ class ResilienceMetricsPage extends Component {
         throw new Error('No prediction data received');
       }
       
-      const predictions = predictionsValues.split('\n')
+      const predictions = (predictionsValues || '').split('\n')
         .filter(line => line.trim() !== '')
         .map((d) => ({
           prediction: parseFloat(d.split(',')[0]),
@@ -193,7 +193,7 @@ class ResilienceMetricsPage extends Component {
 
     if (modelId) {
       const predictionsValues = await requestPredictionsModel(modelId);
-      const predictions = predictionsValues.split('\n').map((d) => ({
+      const predictions = (predictionsValues || '').split('\n').map((d) => ({
         prediction: parseFloat(d.split(',')[0]),
         trueLabel: parseInt(d.split(',')[1]),
       }));
