@@ -40,8 +40,8 @@ const NAV = [
       { key: "/predict", label: "Anomaly Prediction" },
     ],
   },
-  { key: "/attacks", label: "Attacks", icon: <BugOutlined /> },
   { key: "/edges", label: "Edge Monitoring", icon: <CloudServerOutlined />, admin: true },
+  { key: "/attacks", label: "Attacks", icon: <BugOutlined /> },
   {
     key: "xai", label: "XAI", icon: <SolutionOutlined />, paths: ["/xai"],
     children: [

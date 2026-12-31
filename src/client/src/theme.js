@@ -29,7 +29,7 @@ export const classColors = {
 };
 
 export const layout = {
-  headerHeight: 64,
+  headerHeight: 52,
   siderWidth: 260,
   contentMaxWidth: 1440,
 };

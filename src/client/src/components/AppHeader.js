@@ -6,6 +6,7 @@ import { LoginOutlined, MenuOutlined } from "@ant-design/icons";
 import "./AppHeader.css";
 import { useUserRole } from '../hooks/useUserRole';
 import { ThemeToggle } from './ThemeMode';
+import { layout } from '../theme';
 
 // Determine if Clerk is configured at build time
 const HAS_CLERK_KEY = !!(process.env.REACT_APP_CLERK_PUBLISHABLE_KEY);
@@ -31,7 +32,7 @@ class AppHeader extends Component {
   render() {
 
     return (
-      <Header className="maip-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 64 }}>
+      <Header className="maip-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: layout.headerHeight }}>
         <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
           {this.props.onMenuClick && (
             <Button
@@ -47,7 +48,7 @@ class AppHeader extends Component {
               src={'/img/logo-montimage.png'}
               className="logo"
               alt="Montimage"
-              style={{ width: "100px", height: '64px' }}
+              style={{ width: 80, height: layout.headerHeight, objectFit: 'contain' }}
             />
           </a>
           <Link to="/" className="maip-header-title">
