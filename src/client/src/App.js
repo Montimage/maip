@@ -1,5 +1,5 @@
-import React from "react";
-import { Alert, Layout } from 'antd';
+import React, { lazy, Suspense } from "react";
+import { Alert, Layout, Spin } from 'antd';
 import "antd/dist/reset.css";
 import { layout } from "./theme";
 import { ThemeModeProvider } from "./components/ThemeMode";
@@ -13,25 +13,27 @@ import MAIPHeader from "./components/MAIPHeader";
 import MAIPSidebar from "./components/MAIPSidebar";
 import MAIPFooter from "./components/MAIPFooter";
 import AdminRoute from "./components/AdminRoute";
-import ModelListPage from "./pages/ModelListPage";
-import ModelsComparisonPage from "./pages/ModelsComparisonPage";
-import DatasetPage from "./pages/DatasetPage";
-import BuildADPage from "./pages/BuildADPage";
-import RetrainPage from "./pages/RetrainPage";
-import AttacksPage from "./pages/AttacksPage";
-import PredictRuleBasedPage from "./pages/PredictRuleBasedPage";
-import PredictPage from "./pages/PredictPage";
-import XAILimePage from "./pages/XAILimePage";
-import XAIShapPage from "./pages/XAIShapPage";
-import AccountabilityMetricsPage from "./pages/AccountabilityMetricsPage";
-import ResilienceMetricsPage from "./pages/ResilienceMetricsPage";
 import LandingPage from "./pages/LandingPage";
-import FeatureExtractionPage from "./pages/FeatureExtractionPage";
-import DPIPage from "./pages/DPIPage";
-import NetworkPage from "./pages/NetworkPage";
-import SignInPage from "./pages/SignInPage";
-import SignUpPage from "./pages/SignUpPage";
-import EdgesPage from "./pages/EdgesPage";
+
+// Pages load on demand: the first visit only downloads the shell and the landing page
+const ModelListPage = lazy(() => import("./pages/ModelListPage"));
+const ModelsComparisonPage = lazy(() => import("./pages/ModelsComparisonPage"));
+const DatasetPage = lazy(() => import("./pages/DatasetPage"));
+const BuildADPage = lazy(() => import("./pages/BuildADPage"));
+const RetrainPage = lazy(() => import("./pages/RetrainPage"));
+const AttacksPage = lazy(() => import("./pages/AttacksPage"));
+const PredictRuleBasedPage = lazy(() => import("./pages/PredictRuleBasedPage"));
+const PredictPage = lazy(() => import("./pages/PredictPage"));
+const XAILimePage = lazy(() => import("./pages/XAILimePage"));
+const XAIShapPage = lazy(() => import("./pages/XAIShapPage"));
+const AccountabilityMetricsPage = lazy(() => import("./pages/AccountabilityMetricsPage"));
+const ResilienceMetricsPage = lazy(() => import("./pages/ResilienceMetricsPage"));
+const FeatureExtractionPage = lazy(() => import("./pages/FeatureExtractionPage"));
+const DPIPage = lazy(() => import("./pages/DPIPage"));
+const NetworkPage = lazy(() => import("./pages/NetworkPage"));
+const SignInPage = lazy(() => import("./pages/SignInPage"));
+const SignUpPage = lazy(() => import("./pages/SignUpPage"));
+const EdgesPage = lazy(() => import("./pages/EdgesPage"));
 
 const { ErrorBoundary } = Alert;
 
@@ -46,6 +48,7 @@ function App() {
             <MAIPSidebar />
             <Layout style={{ marginLeft: layout.siderWidth }}>
               <Layout.Content style={{ padding: 24, minHeight: `calc(100vh - ${layout.headerHeight + 46}px)` }}>
+                <Suspense fallback={<div style={{ textAlign: "center", padding: 64 }}><Spin size="large" /></div>}>
                 <Routes>
             {/* Public routes */}
             <Route path="/" element={<LandingPage />} />
@@ -134,6 +137,7 @@ function App() {
             <Route path="/predict/:modelId" element={<PredictPage />} />
             
                 </Routes>
+                </Suspense>
               </Layout.Content>
               <MAIPFooter />
             </Layout>

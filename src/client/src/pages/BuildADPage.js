@@ -47,6 +47,11 @@ class BuildADPage extends Component {
     this.props.fetchAllReports();
   }
 
+  componentWillUnmount() {
+    // Stop polling the build status when leaving the page
+    if (this.intervalId) clearInterval(this.intervalId);
+  }
+
   async requestMMTStatus() {
     const url = `${SERVER_URL}/api/mmt`;
     const response = await fetch(url);

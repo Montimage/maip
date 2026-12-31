@@ -10,7 +10,6 @@ export const resetNotification = createAction('RESET_NOTIFICATION');
 
 // Build & Retrain models
 export const requestBuildModel = createAction('REQUEST_BUILD_MODEL');
-export const setBuildModel = createAction('SET_BUILD_MODEL');
 export const requestBuildStatus = createAction('REQUEST_BUILD_STATUS');
 export const setBuildStatus = createAction('SET_BUILD_STATUS');
 export const requestRetrainModel = createAction('REQUEST_RETRAIN_MODEL');
@@ -36,7 +35,6 @@ export const setModel = createAction('SET_MODEL');
 
 // Datasets
 export const requestDownloadDatasets = createAction('REQUEST_DOWNLOAD_DATASETS');
-export const setDataset = createAction('SET_DATASET');
 
 // XAI's status
 export const requestXAIStatus = createAction('REQUEST_XAI_STATUS');

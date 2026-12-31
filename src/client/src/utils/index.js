@@ -122,7 +122,7 @@ export const getNumberFeatures = () => Object.keys(AD_FEATURES_DESCRIPTIONS).len
 
 export const getNumberFeaturesModel = (modelId) => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
 
-export const getLabelScatterPlot = (modelId, data) => {
+const getLabelScatterPlot = (modelId, data) => {
   return LABEL_MAPPING_AD[data.malware];
 };
 
@@ -190,19 +190,17 @@ export const getConfigScatterPlot = (modelId, csvData, xScatterFeature, yScatter
 
 export const getLabelsList = (modelId) => AD_OUTPUT_LABELS;
 
-export const getLabelsListApp = () => AD_OUTPUT_LABELS;
-
 export const getLabelsListXAI = (modelId) => AD_OUTPUT_LABELS_XAI;
 
 export const getLabelsListAppXAI = () => AD_OUTPUT_LABELS_XAI;
 
-export const computeAccuracy = (confusionMatrix) => {
+const computeAccuracy = (confusionMatrix) => {
   const correctPredictions = confusionMatrix.reduce((sum, row, i) => sum + row[i], 0);
   const totalPredictions = confusionMatrix.reduce((sum, row) => sum + row.reduce((a, b) => a + b, 0), 0);
   return (correctPredictions / totalPredictions).toFixed(6);
 }
 
-export const calculateMetrics = (TP, FP, FN) => {
+const calculateMetrics = (TP, FP, FN) => {
   const precision = Number((TP / (TP + FP)).toFixed(6));
   const recall = Number((TP / (TP + FN)).toFixed(6));
   const f1Score = Number((2 * precision * recall / (precision + recall)).toFixed(6));
@@ -536,31 +534,6 @@ export const getDataPrecision = (predictions) => {
   }));
 
   return dataPrecision;
-}
-
-export const getConfigPrecisionPlot = (dataPrecision) => {
-  const configPrecision = dataPrecision ?
-    {
-      data: dataPrecision,
-      xField: 'label',
-      yField: 'precision',
-      smooth: true,
-      lineStyle: {
-        lineWidth: 2,
-      },
-      point: {
-        size: 3,
-        shape: 'circle',
-        style: {
-          fill: '#ffffff',
-          stroke: colors.primary,
-          lineWidth: 2,
-        },
-      },
-    }
-  : null;
-
-  return configPrecision;
 }
 
 export const getConfigBarPlot = (csvData, barFeature) => {

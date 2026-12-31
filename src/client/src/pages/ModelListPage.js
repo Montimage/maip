@@ -23,7 +23,7 @@ import {
   getFilteredModels,
   convertBuildConfigStrToJson
 } from "../utils";
-import moment from "moment";
+import dayjs from "dayjs";
 const { Option, OptGroup } = Select;
 
 class ModelListPage extends Component {
@@ -220,7 +220,7 @@ class ModelListPage extends Component {
         sorter: (a, b) => a.lastBuildAt - b.lastBuildAt,
         defaultSortOrder: 'descend',
         render: (model) => {
-          return moment(model.lastBuildAt).format('YYYY-MM-DD HH:mm:ss');
+          return dayjs(model.lastBuildAt).format('YYYY-MM-DD HH:mm:ss');
         },
         width: '12%',
       },
