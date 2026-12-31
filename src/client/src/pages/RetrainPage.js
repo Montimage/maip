@@ -1,10 +1,10 @@
 import React, { Component } from 'react';
 import PageLayout from '../components/PageLayout';
 import { connect } from "react-redux";
-import { Row, Col, Card, Divider, Tooltip, Button, InputNumber, Form, Select, Statistic } from 'antd';
+import { Row, Col, Tooltip, Button, InputNumber, Form, Select, Typography } from 'antd';
 import { LockOutlined, RocketOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
-import { SectionTitle, ModelSelect } from '../components/ui';
+import { Panel, SectionTitle, ModelSelect, StatTiles, StatusTag } from '../components/ui';
 import { colors } from '../theme';
 import notify from '../utils/notify';
 import {
@@ -213,10 +213,8 @@ class RetrainPage extends Component {
         {!isAdmin && (
           <div style={overlayMessageStyle}>
             <LockOutlined style={{ fontSize: '48px', color: colors.error, marginBottom: '16px' }} />
-            <h3 style={{ fontSize: '20px', marginBottom: '8px', fontWeight: 600 }}>Administrator Access Required</h3>
-            <p style={{ fontSize: '14px', color: 'var(--maip-text-secondary)', marginBottom: 0 }}>
-              Only administrators can retrain AI models
-            </p>
+            <Typography.Title level={4} style={{ marginTop: 0 }}>Administrator Access Required</Typography.Title>
+            <Typography.Text type="secondary">Only administrators can retrain AI models</Typography.Text>
           </div>
         )}
         
@@ -226,16 +224,9 @@ class RetrainPage extends Component {
         
         <Row gutter={16}>
         <Col span={12}>
-        <Card style={{ marginBottom: 16 }}>
-          <div style={{ marginBottom: 16 }}>
-            <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model & Dataset Selection</h3>
-            <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-              Select the model to retrain and choose training/testing datasets
-            </span>
-          </div>
+        <Panel title="Model & Dataset Selection" description="Select the model to retrain and choose training/testing datasets">
         <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 700 }} className="bold-labels">
-          <Form.Item name="model" label={<strong><span style={{ color: colors.error }}>* </span>Model</strong>}
-          > 
+          <Form.Item name="model" label={<strong>Model</strong>} required> 
             <Tooltip title="Select a model to retrain.">
               <ModelSelect
                 models={modelsOptions}
@@ -262,7 +253,7 @@ class RetrainPage extends Component {
             </Tooltip>
           </Form.Item>
           <Form.Item
-            label={<strong><span style={{ color: colors.error }}>* </span>Training Dataset</strong>} name="trainingDataset"
+            label={<strong>Training Dataset</strong>} required name="trainingDataset"
           >
             <Tooltip title="Select a training dataset.">
               <Select
@@ -276,7 +267,7 @@ class RetrainPage extends Component {
             </Tooltip>
           </Form.Item>
           <Form.Item
-            label={<strong><span style={{ color: colors.error }}>* </span>Testing Dataset</strong>} name="testingDataset"
+            label={<strong>Testing Dataset</strong>} required name="testingDataset"
           >
             <Tooltip title="Select a testing dataset.">
               <Select
@@ -290,17 +281,11 @@ class RetrainPage extends Component {
             </Tooltip>
           </Form.Item>
         </Form>
-        </Card>
+        </Panel>
         </Col>
         
         <Col span={12}>
-        <Card style={{ marginBottom: 16 }}>
-          <div style={{ marginBottom: 16 }}>
-            <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Training Configuration</h3>
-            <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-              Configure feature selection and training parameters
-            </span>
-          </div>
+        <Panel title="Training Configuration" description="Configure feature selection and training parameters">
         <Form {...FORM_LAYOUT} name="control-hooks-2" style={{ maxWidth: 700 }} className="bold-labels">
           <Form.Item label={<strong>Feature List</strong>} name="featureList">
             <Tooltip title="Select feature lists used to build models.">
@@ -313,11 +298,11 @@ class RetrainPage extends Component {
             </Tooltip>
           </Form.Item>
           
-          <Divider style={{ margin: '20px 0 16px 0' }}>Training Parameters</Divider>
+          <Typography.Text strong style={{ display: 'block', margin: '8px 0 16px' }}>Training Parameters</Typography.Text>
           
           <Row gutter={24}>
             <Col span={12}>
-              <Form.Item label={<strong>Epochs (CNN)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_cnn" style={{ marginBottom: '16px' }}>
+              <Form.Item label={<strong>Epochs (CNN)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_cnn">
                 <Tooltip title="In convolutional neural networks (CNN), the number of epochs determines how many times the model will iterate over the training data during the training process.">
                   <InputNumber
                     name="nb_epoch_cnn"
@@ -335,7 +320,7 @@ class RetrainPage extends Component {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_cnn" style={{ marginBottom: '16px' }}>
+              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_cnn">
                 <Tooltip title="Batch size in CNN refers to the number of samples that are processed together in a single forward and backward pass during each epoch of training.">
                   <InputNumber
                     name="batch_size_cnn"
@@ -356,7 +341,7 @@ class RetrainPage extends Component {
           
           <Row gutter={24}>
             <Col span={12}>
-              <Form.Item label={<strong>Epochs (SAE)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_sae" style={{ marginBottom: '8px' }}>
+              <Form.Item label={<strong>Epochs (SAE)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_sae">
                 <Tooltip title="In Stacked Autoencoder (SAE), the number of epochs determines how many times this encoding-decoding process is repeated during training.">
                   <InputNumber
                     name="nb_epoch_sae"
@@ -374,7 +359,7 @@ class RetrainPage extends Component {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_sae" style={{ marginBottom: '8px' }}>
+              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_sae">
                 <Tooltip title="Batch size in a SAE determines the number of samples processed together in each training iteration.">
                   <InputNumber
                     name="batch_size_sae"
@@ -393,7 +378,7 @@ class RetrainPage extends Component {
             </Col>
           </Row>
           
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '16px', marginTop: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
             <Button
               type="primary"
               icon={<RocketOutlined />}
@@ -404,7 +389,6 @@ class RetrainPage extends Component {
               Retrain Model
             </Button>
             <Button
-              type="primary"
               disabled={!this.state.retrainId}
               onClick={() => {
                 const originalModelId = this.state.modelId;
@@ -416,71 +400,17 @@ class RetrainPage extends Component {
             </Button>
           </div>
         </Form>
-        </Card>
+        </Panel>
         </Col>
         </Row>
         
         <SectionTitle>Retraining Results</SectionTitle>
         
-        <Card style={{ marginBottom: 24 }}>
-          <div style={{ textAlign: 'center', marginBottom: 12 }}>
-            <strong style={{ fontSize: 16 }}>Retraining Summary</strong>
-          </div>
-          <Row gutter={12}>
-            <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                <Statistic
-                  title="Status"
-                  value={
-                    isRunningNow ? 'Retraining' : 
-                    this.state.retrainId ? 'Completed' :
-                    isReady ? 'Ready' : 'Waiting'
-                  }
-                  valueStyle={{ 
-                    fontSize: 14,
-                    fontWeight: 'bold',
-                    color: isRunningNow ? colors.primary :
-                           this.state.retrainId ? colors.success :
-                           isReady ? colors.success : colors.warning
-                  }}
-                />
-              </Card>
-            </Col>
-            <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                <Statistic
-                  title="Model Type"
-                  value="Anomaly Detection"
-                  valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.purple }}
-                />
-              </Card>
-            </Col>
-            <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                <Statistic
-                  title="Original Model"
-                  value={this.state.modelId || 'Not Selected'}
-                  valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.primary }}
-                />
-              </Card>
-            </Col>
-            <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                <Statistic
-                  title="Retrain ID"
-                  value={this.state.retrainId || 'N/A'}
-                  valueStyle={{ 
-                    fontSize: 13, 
-                    fontWeight: 'bold',
-                    color: this.state.retrainId ? colors.success : 'var(--maip-text-secondary)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis'
-                  }}
-                />
-              </Card>
-            </Col>
-          </Row>
-        </Card>
+        <StatTiles items={[
+          { label: 'Status', value: <StatusTag status={isRunningNow ? 'running' : this.state.retrainId ? 'completed' : isReady ? 'ready' : 'waiting'}>{isRunningNow ? 'Retraining' : undefined}</StatusTag> },
+          { label: 'Original Model', value: this.state.modelId || 'Not selected' },
+          { label: 'Retrain ID', value: this.state.retrainId || 'N/A' },
+        ]} />
         </div>
       </PageLayout>
     );

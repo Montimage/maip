@@ -1,9 +1,9 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
 import PageLayout from '../components/PageLayout';
-import { Select, Col, Row, Button, Card, Statistic } from 'antd';
+import { Select, Col, Row, Button, Flex } from 'antd';
 import { Heatmap } from '../components/charts';
-import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
+import { SectionTitle, ModelSelect, EmptyState, Panel, Field, StatTiles } from '../components/ui';
 import { colors } from '../theme';
 import notify from '../utils/notify';
 import {
@@ -329,15 +329,12 @@ class ResiliencePage extends Component {
       <PageLayout pageTitle="Resilience Metrics" pageSubTitle={subTitle}>
         <SectionTitle>Configuration</SectionTitle>
 
-        <Card style={{ marginBottom: 16 }}>
-          <Row gutter={16} align="middle" justify="center">
-            <Col flex="none">
-              <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>Model:</strong>
-            </Col>
-            <Col>
+        <Panel>
+          <Flex gap={24} align="center" wrap="wrap">
+            <Field label="Model" required>
               <ModelSelect
                 models={modelsOptions}
-                style={{ width: 300 }}
+                style={{ width: 300, maxWidth: '100%' }}
                 value={this.state.modelId}
                 disabled={isModelIdPresent()}
                 onChange={(value) => {
@@ -358,14 +355,11 @@ class ResiliencePage extends Component {
                                 attacksDatasets: null
                               })}
               />
-            </Col>
+            </Field>
 
-            <Col flex="none" style={{ marginLeft: 24 }}>
-              <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>Attack:</strong>
-            </Col>
-            <Col>
+            <Field label="Attack" required>
               <Select
-                style={{ width: 280 }}
+                style={{ width: 280, maxWidth: '100%' }}
                 value={this.state.selectedAttack}
                 allowClear
                 showSearch
@@ -380,10 +374,9 @@ class ResiliencePage extends Component {
                 onClear={() => this.setState({ selectedAttack: null, attacksConfusionMatrix: null })}
                 options={attacksDatasetsOptions}
               />
-            </Col>
+            </Field>
 
-            <Col style={{ marginLeft: 24 }}>
-              <Button
+            <Button
                 type="primary"
                 loading={isRunning}
                 disabled={!this.state.modelId || !this.state.selectedAttack}
@@ -391,87 +384,25 @@ class ResiliencePage extends Component {
               >
                 Compute Impact
               </Button>
-            </Col>
-          </Row>
-        </Card>
+          </Flex>
+        </Panel>
 
         <SectionTitle>Impact Metrics</SectionTitle>
 
-        <Row gutter={[24, 24]}>
+        <Row gutter={16}>
           {attacksConfusionMatrix && (
             <Col span={24}>
-              <Card style={{ marginBottom: 16 }}>
-                <div style={{ textAlign: 'center', marginBottom: 16 }}>
-                  <strong style={{ fontSize: 16 }}>Impact Metrics Summary</strong>
-                </div>
-                <Row gutter={16}>
-                  <Col span={6}>
-                    <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                      <Statistic 
-                        title="Accuracy Drop" 
-                        value={impact} 
-                        precision={2} 
-                        suffix="%" 
-                        valueStyle={{ 
-                          fontSize: 20,
-                          fontWeight: 'bold',
-                          color: impactColor
-                        }}
-                      />
-                    </Card>
-                  </Col>
-                  <Col span={6}>
-                    <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                      <Statistic 
-                        title="Resilience Level" 
-                        value={impact > 10 ? 'Low' : impact > 5 ? 'Medium' : 'High'}
-                        valueStyle={{ 
-                          fontSize: 20,
-                          fontWeight: 'bold',
-                          color: impactColor
-                        }}
-                      />
-                    </Card>
-                  </Col>
-                  <Col span={6}>
-                    <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                      <Statistic 
-                        title="Impact Category" 
-                        value={impact > 10 ? 'Critical' : impact > 5 ? 'Moderate' : 'Minor'}
-                        valueStyle={{ 
-                          fontSize: 20,
-                          fontWeight: 'bold',
-                          color: impactColor
-                        }}
-                      />
-                    </Card>
-                  </Col>
-                  <Col span={6}>
-                    <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                      <Statistic 
-                        title="Risk Assessment" 
-                        value={impact > 10 ? 'High Risk' : impact > 5 ? 'Medium Risk' : 'Low Risk'}
-                        valueStyle={{ 
-                          fontSize: 20,
-                          fontWeight: 'bold',
-                          color: impactColor
-                        }}
-                      />
-                    </Card>
-                  </Col>
-                </Row>
-              </Card>
+              <StatTiles items={[
+                { label: 'Accuracy Drop', value: Number(impact).toFixed(2), suffix: '%', color: impactColor },
+                { label: 'Resilience Level', value: impact > 10 ? 'Low' : impact > 5 ? 'Medium' : 'High', color: impactColor },
+                { label: 'Impact Category', value: impact > 10 ? 'Critical' : impact > 5 ? 'Moderate' : 'Minor', color: impactColor },
+                { label: 'Risk Assessment', value: impact > 10 ? 'High Risk' : impact > 5 ? 'Medium Risk' : 'Low Risk', color: impactColor },
+              ]} />
             </Col>
           )}
 
-          <Col span={12}>
-            <Card style={{ marginBottom: 16, height: '100%' }}>
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model Before Attack</h3>
-                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                  Original model confusion matrix on test data
-                </span>
-              </div>
+          <Col xs={24} lg={12}>
+            <Panel title="Model Before Attack" description="Original model confusion matrix on test data" style={{ height: 'calc(100% - 16px)' }}>
               {attacksConfusionMatrix && (
                 <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
                   <div className={cmStyle}>
@@ -482,17 +413,11 @@ class ResiliencePage extends Component {
               {!attacksConfusionMatrix && (
                 <EmptyState description="Select a model and an attack, then compute the impact" />
               )}
-            </Card>
+            </Panel>
           </Col>
 
-          <Col span={12}>
-            <Card style={{ marginBottom: 16, height: '100%' }}>
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model After Attack</h3>
-                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                  Compromised model confusion matrix after poisoning
-                </span>
-              </div>
+          <Col xs={24} lg={12}>
+            <Panel title="Model After Attack" description="Compromised model confusion matrix after poisoning" style={{ height: 'calc(100% - 16px)' }}>
               {attacksConfusionMatrix && (
                 <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
                   <div className={cmStyle}>
@@ -503,7 +428,7 @@ class ResiliencePage extends Component {
               {!attacksConfusionMatrix && (
                 <EmptyState description="Select a model and an attack, then compute the impact" />
               )}
-            </Card>
+            </Panel>
           </Col>
         </Row>
       </PageLayout>

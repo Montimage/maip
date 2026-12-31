@@ -10,12 +10,11 @@ import {
 import {
   requestViewModelDatasets,
 } from "../api";
-import { Col, Row, Table, Card, Statistic, Typography } from 'antd';
-import { ClockCircleOutlined, DatabaseOutlined, FileTextOutlined, AppstoreOutlined } from '@ant-design/icons';
+import { Table } from 'antd';
+import { Panel, SectionTitle, StatTiles } from '../components/ui';
 import Papa from "papaparse";
 import FeatureCharts from '../components/FeatureCharts';
 import FeatureDescriptions from '../components/FeatureDescriptions';
-import { colors } from '../theme';
 
 let featuresDescriptions = {};
 
@@ -88,86 +87,36 @@ class DatasetPage extends Component {
       <PageLayout pageTitle="Dataset" 
         pageSubTitle={`${datasetType.charAt(0).toUpperCase() + datasetType.slice(1)}ing dataset of the model ${modelId}`}>
 
-        {/* Dataset Summary */}
-        <Card style={{ marginBottom: 24 }}>
-          <div style={{ textAlign: 'center', marginBottom: 12 }}>
-            <strong style={{ fontSize: 16 }}>Dataset Summary</strong>
-          </div>
-          <Row gutter={16}>
-            <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center', minHeight: '92px' }}>
-                <Statistic
-                  title="Type"
-                  value={`${datasetType.charAt(0).toUpperCase() + datasetType.slice(1)} Dataset`}
-                  prefix={<FileTextOutlined />}
-                  valueStyle={{ fontSize: 18, fontWeight: 'bold', color: colors.purple }}
-                />
-              </Card>
-            </Col>
-            <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center', minHeight: '92px' }}>
-                <Statistic
-                  title="Model ID"
-                  value={modelId}
-                  prefix={<AppstoreOutlined />}
-                  valueStyle={{ fontSize: modelId.length > 15 ? 14 : 18, fontWeight: 'bold', color: colors.orange, wordBreak: 'break-word', whiteSpace: 'normal', lineHeight: '1.3', display: 'block', maxWidth: '100%' }}
-                />
-              </Card>
-            </Col>
-            <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center', minHeight: '92px' }}>
-                <Statistic
-                  title="Total Samples"
-                  value={csvData.length.toLocaleString()}
-                  prefix={<ClockCircleOutlined />}
-                  valueStyle={{ fontSize: 18, fontWeight: 'bold', color: colors.primary }}
-                />
-              </Card>
-            </Col>
-            <Col span={6}>
-              <Card hoverable size="small" style={{ textAlign: 'center', minHeight: '92px' }}>
-                <Statistic
-                  title="Total Features"
-                  value={numberFeatures}
-                  prefix={<DatabaseOutlined />}
-                  valueStyle={{ fontSize: 18, fontWeight: 'bold', color: colors.success }}
-                />
-              </Card>
-            </Col>
-          </Row>
-        </Card>
+        <SectionTitle>Summary</SectionTitle>
+        <StatTiles items={[
+          { label: 'Type', value: `${datasetType.charAt(0).toUpperCase() + datasetType.slice(1)} Dataset` },
+          { label: 'Model ID', value: modelId },
+          { label: 'Total Samples', value: csvData.length.toLocaleString() },
+          { label: 'Total Features', value: numberFeatures },
+        ]} />
 
-        {/* Dataset Table */}    
-        <Card style={{ marginBottom: 16 }} id="data">
-          <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Dataset</h3>
-          <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12, fontSize: '13px' }}>
-            Complete dataset with all features and samples
-          </Typography.Text>
-          <div style={{ overflow: 'auto' }}>
-            <Table 
-              columns={columns} 
-              dataSource={csvData} 
-              size="small" 
-              scroll={{ x: 'max-content' }}
-              pagination={{ 
-                pageSize: 10, 
-                showTotal: (total) => `Total ${total} records`,
-                showSizeChanger: true,
-                pageSizeOptions: ['10', '20', '50', '100']
-              }}
-            />
-          </div>
-        </Card>
+        <SectionTitle>Data</SectionTitle>
+        {/* The table scrolls sideways inside its panel; the panel never widens the page */}
+        <Panel id="data" title="Dataset" description="Complete dataset with all features and samples" style={{ overflow: 'hidden' }}>
+          <Table 
+            columns={columns} 
+            dataSource={csvData} 
+            size="small" 
+            scroll={{ x: 'max-content' }}
+            pagination={{ 
+              pageSize: 10, 
+              showTotal: (total) => `Total ${total} records`,
+              showSizeChanger: true,
+              pageSizeOptions: ['10', '20', '50', '100']
+            }}
+          />
+        </Panel>
 
-        {/* Feature Descriptions */}
-        <Card style={{ marginBottom: 16 }} id="feature_descriptions">
-          <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Feature Descriptions</h3>
-          <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12, fontSize: '13px' }}>
-            Detailed metadata and explanations for each extracted feature
-          </Typography.Text>
+        <Panel id="feature_descriptions" title="Feature Descriptions" description="Detailed metadata and explanations for each extracted feature">
           <FeatureDescriptions data={csvData} showTitle={false} />
-        </Card>
+        </Panel>
 
+        {csvData.length > 0 && <SectionTitle>Feature Analysis</SectionTitle>}
         {/* Feature Charts */}
         <FeatureCharts 
           data={csvData} 

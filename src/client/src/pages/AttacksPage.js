@@ -21,11 +21,9 @@ import {
 } from "../api";
 import Papa from "papaparse";
 import { Column } from '../components/charts';
-import { Col, Row, Slider, Form, Button, Checkbox, Select, Tooltip, Card, Statistic, Space, Alert } from 'antd';
-import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
-import { colors } from '../theme';
+import { Col, Row, Slider, Form, Button, Checkbox, Select, Tooltip, Flex, Alert } from 'antd';
+import { SectionTitle, ModelSelect, EmptyState, Panel, StatTiles } from '../components/ui';
 import notify from '../utils/notify';
-import { WarningOutlined, ExperimentOutlined, PercentageOutlined } from "@ant-design/icons";
 import {
   FORM_LAYOUT,
   ATTACK_OPTIONS, ATTACKS_SLIDER_MARKS, 
@@ -312,20 +310,14 @@ class AttacksPage extends Component {
         
         <SectionTitle>Configuration</SectionTitle>
         
-        <Row gutter={24} style={{ marginBottom: 24 }}>
-          {/* Left: Attack Configuration (single card with overview) */}
-          <Col xs={24} lg={24}>
-            <Card
-              bordered={false}
-              style={{ height: '100%' }}
-            >
-              <Row gutter={24}>
-                <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
-                  <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560, width: '100%', margin: '0 auto' }}>
+        <Panel>
+              <Row gutter={[24, 16]}>
+                <Col xs={24} lg={12}>
+                  <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560, width: '100%' }}>
             <Form.Item 
               name="model" 
-              label={<strong><span style={{ color: colors.error }}>* </span>Model</strong>}
-              style={{ marginBottom: 16 }}
+              label={<strong>Model</strong>}
+              required
             > 
               <Tooltip title="Select a model to perform attacks.">
                 <ModelSelect
@@ -343,7 +335,6 @@ class AttacksPage extends Component {
             <Form.Item 
               name="slider" 
               label={<strong>Poisoning Rate</strong>}
-              style={{ marginBottom: 16 }}
             >
               <Slider
                 marks={ATTACKS_SLIDER_MARKS}
@@ -357,8 +348,8 @@ class AttacksPage extends Component {
 
             <Form.Item 
               name="attack" 
-              label={<strong><span style={{ color: colors.error }}>* </span>Attack Type</strong>}
-              style={{ marginBottom: 16 }}
+              label={<strong>Attack Type</strong>}
+              required
             >
               <Tooltip title="Select an adversarial attack to be performed against the model.">
                 <Select
@@ -377,7 +368,6 @@ class AttacksPage extends Component {
               name="checkbox" 
               label={<strong>Target Class</strong>}
               valuePropName="checked"
-              style={{ marginBottom: 24 }}
             >
               <Checkbox.Group 
                 options={targetOptions}
@@ -387,7 +377,7 @@ class AttacksPage extends Component {
               />
             </Form.Item>
             
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '16px', marginTop: 24 }}>
+            <Flex justify="flex-end" gap={8}>
               <Button 
                 type="primary"
                 loading={isRunning}
@@ -401,7 +391,6 @@ class AttacksPage extends Component {
               </Button>
               
               <Button
-                type="primary"
                 onClick={() => {
                   goTo(`/metrics/resilience/${modelId}?attack_type=${selectedAttack}`);
                 }}
@@ -409,109 +398,47 @@ class AttacksPage extends Component {
               >
                 Compute Impact
               </Button>
-            </div>
+            </Flex>
                   </Form>
                 </Col>
-                <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
+                <Col xs={24} lg={12}>
                   <Alert
                     type="info"
                     showIcon
-                    style={{ maxWidth: 560, width: '100%', margin: '0 auto', alignSelf: 'flex-start' }}
-                    message={<strong>Adversarial Attacks Overview</strong>}
+                    message="Adversarial Attacks Overview"
                     description={
-                      <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.4, listStylePosition: 'outside' }}>
-                        <li style={{ marginBottom: 4, wordBreak: 'break-word', fontSize: 13 }}><strong>GAN-driven data poisoning:</strong> Generates synthetic adversarial samples to shift the training distribution and quietly degrade model reliability.</li>
-                        <li style={{ marginBottom: 4, wordBreak: 'break-word', fontSize: 13 }}><strong>Random swapping labels:</strong> Randomly exchanges labels between samples to inject noise and weaken the model's learning signal.</li>
-                        <li style={{ marginBottom: 0, wordBreak: 'break-word', fontSize: 13 }}><strong>Target labels flipping:</strong> Flips labels from/to a chosen class to bias predictions toward an attacker-defined outcome.</li>
+                      <ul style={{ margin: 0, paddingLeft: 18 }}>
+                        <li><strong>GAN-driven data poisoning:</strong> Generates synthetic adversarial samples to shift the training distribution and quietly degrade model reliability.</li>
+                        <li><strong>Random swapping labels:</strong> Randomly exchanges labels between samples to inject noise and weaken the model's learning signal.</li>
+                        <li><strong>Target labels flipping:</strong> Flips labels from/to a chosen class to bias predictions toward an attacker-defined outcome.</li>
                       </ul>
                     }
                   />
                 </Col>
               </Row>
-            </Card>
-          </Col>
-        </Row>
+        </Panel>
 
         {/* Results Section */}
         <SectionTitle>Results</SectionTitle>
         {(!csvDataPoisoned || csvDataPoisoned.length === 0) && (
-          <EmptyState description="Run an attack to see the poisoned dataset compared with the original" />
+          <Panel>
+            <EmptyState description="Run an attack to see the poisoned dataset compared with the original" />
+          </Panel>
         )}
         {csvDataPoisoned && csvDataPoisoned.length > 0 && (
           <>
-            {/* Attack Summary Statistics */}
-            <Card style={{ marginBottom: 24 }}>
-              <div style={{ textAlign: 'center', marginBottom: 12 }}>
-                <strong style={{ fontSize: 16 }}>Attack Summary</strong>
-              </div>
-              <Row gutter={16}>
-              <Col xs={24} sm={24} md={8}>
-                <Card hoverable style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Attack Type"
-                    value={ATTACK_OPTIONS.find(a => a.value === selectedAttack)?.label || selectedAttack}
-                    prefix={<WarningOutlined style={{ color: colors.error }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold' }}
-                  />
-                </Card>
-              </Col>
-              <Col xs={24} sm={24} md={8}>
-                <Card hoverable style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Poisoning Rate"
-                    value={poisoningRate.toFixed(1)}
-                    prefix={<PercentageOutlined />}
-                    valueStyle={{ 
-                      fontSize: 16, 
-                      fontWeight: 'bold',
-                      color: poisoningRate > 50 ? colors.error : poisoningRate > 30 ? colors.warning : colors.success,
-                    }}
-                  />
-                </Card>
-              </Col>
-              <Col xs={24} sm={24} md={8}>
-                <Card hoverable style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Poisoned Samples"
-                    value={Math.round(csvDataOriginal.length * (poisoningRate / 100))}
-                    suffix={`/ ${csvDataOriginal.length}`}
-                    prefix={<ExperimentOutlined style={{ color: colors.primary }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold' }}
-                  />
-                </Card>
-              </Col>
-              </Row>
-            </Card>
+            <Panel title="Attack Summary">
+              <StatTiles style={{ marginBottom: 0 }} items={[
+                { label: 'Attack Type', value: ATTACK_OPTIONS.find(a => a.value === selectedAttack)?.label || selectedAttack },
+                { label: 'Poisoning Rate', value: poisoningRate.toFixed(1), suffix: '%' },
+                { label: 'Poisoned Samples', value: Math.round(csvDataOriginal.length * (poisoningRate / 100)), suffix: `/ ${csvDataOriginal.length}` },
+                { label: 'Poisoned Dataset', value: csvDataPoisoned.length, suffix: 'samples' },
+              ]} />
+            </Panel>
 
-            {/* Dataset Comparison */}
-            <Card style={{ marginBottom: 24 }}>
-              <div style={{ textAlign: 'center', marginBottom: 12 }}>
-                <strong style={{ fontSize: 16 }}>Dataset Comparison</strong>
-              </div>
-              <Row gutter={24}>
-                <Col xs={24} lg={16}>
-                  <div style={{ padding: '20px' }}>
-                    <Column {...configLabelsColumn} />
-                  </div>
-                </Col>
-                <Col xs={24} lg={8}>
-                  <Space direction="vertical" size="large" style={{ width: '100%' }}>
-                    <Alert
-                      message="Dataset Statistics"
-                      description={
-                        <div>
-                          <p><strong>Original Dataset:</strong> {csvDataOriginal.length} samples</p>
-                          <p><strong>Poisoned Dataset:</strong> {csvDataPoisoned.length} samples</p>
-                          <p><strong>Modified Samples:</strong> {Math.round(csvDataOriginal.length * (poisoningRate / 100))} samples</p>
-                        </div>
-                      }
-                      type="info"
-                      showIcon
-                    />
-                  </Space>
-                </Col>
-              </Row>
-            </Card>
+            <Panel title="Dataset Comparison" description="Label distribution of the original and the poisoned training datasets">
+              <Column {...configLabelsColumn} />
+            </Panel>
           </>
         )}
       </PageLayout>

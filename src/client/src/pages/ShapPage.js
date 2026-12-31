@@ -1,14 +1,12 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
 import PageLayout from '../components/PageLayout';
-import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Card, Alert } from 'antd';
+import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Alert } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { InfoCircleOutlined, WarningOutlined } from "@ant-design/icons";
 import { Bar } from '../components/charts';
-import { SectionTitle, ModelSelect } from '../components/ui';
+import { SectionTitle, ModelSelect, Panel, EmptyState } from '../components/ui';
 import notify from '../utils/notify';
-import { colors } from '../theme';
 import { useUserRole } from '../hooks/useUserRole';
 import {
   requestAllModels,
@@ -300,16 +298,11 @@ class ShapPage extends Component {
         
         <SectionTitle>Configuration</SectionTitle>
         
-        <Row gutter={24} style={{ marginBottom: 24 }}>
-          <Col xs={24} lg={24}>
-            <Card
-              bordered={false}
-              style={{ height: '100%' }}
-            >
-              <Row gutter={24}>
-                <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
-                  <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560, width: '100%', margin: '0 auto' }}>
-          <Form.Item name="model" label={<strong><span style={{ color: colors.error }}>* </span>Model</strong>}
+        <Panel>
+              <Row gutter={[24, 16]}>
+                <Col xs={24} lg={12}>
+                  <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560 }}>
+          <Form.Item name="model" label="Model" required
               style={{ flex: 'none', marginBottom: 10 }}
             >
               <Tooltip title="Select a model to perform SHAP method.">
@@ -336,7 +329,7 @@ class ShapPage extends Component {
             </Form.Item>
           {!isFlowBased && (
             <>
-              <Form.Item label={<strong>Background samples</strong>} style={{ marginBottom: 10 }} >
+              <Form.Item label="Background samples" style={{ marginBottom: 10 }} >
                 <div style={{ display: 'inline-flex' }}>
                   <Form.Item label="bg" name="bg" noStyle>
                     <Tooltip title="Select number of samples used for producing explanations (maximum is the length of the training dataset).">
@@ -352,7 +345,7 @@ class ShapPage extends Component {
                   </Form.Item>
                 </div>
               </Form.Item>
-              <Form.Item label={<strong>Explained samples</strong>} style={{ marginBottom: 10 }} >
+              <Form.Item label="Explained samples" style={{ marginBottom: 10 }} >
                 <div style={{ display: 'inline-flex' }}>
                   <Form.Item label="ex" name="ex" noStyle>
                     <Tooltip title="Select number of samples to be explained (maximum is the length of the testing dataset).">
@@ -370,7 +363,7 @@ class ShapPage extends Component {
               </Form.Item>
             </>
           )}
-          <Form.Item name="slider" label={<strong>Features to display</strong>}
+          <Form.Item name="slider" label="Features to display"
             style={{ marginBottom: -5 }}
           >
             <Slider
@@ -380,7 +373,7 @@ class ShapPage extends Component {
               onChange={v => this.setState({ maxDisplay: v })}
             />
           </Form.Item>
-          <Form.Item name="checkbox" label={<strong>Contributions to display</strong>}
+          <Form.Item name="checkbox" label="Contributions to display"
             valuePropName="checked"
             style={{ flex: 'none', marginBottom: 10 }}
           >
@@ -391,7 +384,7 @@ class ShapPage extends Component {
               onChange={this.handleContributionsChange}
             />
           </Form.Item>
-          <Form.Item name="select" label={<strong>Feature(s) to mask</strong>}
+          <Form.Item name="select" label="Feature(s) to mask"
             style={{ flex: 'none', marginBottom: 10 }}
           >
             <Select
@@ -419,8 +412,7 @@ class ShapPage extends Component {
                            "Get AI explanation of SHAP results"}>
               <Button 
                 style={{ marginLeft: 8 }} 
-                htmlType="button" 
-                type="primary"
+                htmlType="button"
                 onClick={() => this.handleAskAssistantShap()}
                 disabled={!this.state.modelId || this.state.shapValues.length === 0 || 
                          !this.props.userRole?.isAdmin}
@@ -432,45 +424,32 @@ class ShapPage extends Component {
           </div>
                   </Form>
                 </Col>
-                <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
+                <Col xs={24} lg={12}>
                   <Alert
                     type="info"
                     showIcon
-                    icon={<InfoCircleOutlined />}
-                    style={{ maxWidth: 560, width: '100%', margin: '0 auto', alignSelf: 'flex-start' }}
-                    message={<Typography.Text strong style={{ fontSize: 15 }}>SHAP Method Overview</Typography.Text>}
-                    description={
-                      <>
-                        <Typography.Paragraph style={{ marginBottom: 8, lineHeight: 1.6 }}>
-                          <strong>SHapley Additive exPlanations (SHAP)</strong> uses Shapley values from cooperative game theory to quantify each feature's contribution to a prediction. It computes the average marginal contribution of each feature across all possible feature combinations, providing a theoretically sound and model-agnostic explanation.
-                        </Typography.Paragraph>
-                        <Alert
-                          type="warning"
-                          showIcon
-                          icon={<WarningOutlined />}
-                          message={<span style={{ fontSize: 13, lineHeight: 1.6 }}><strong>Performance Warning:</strong> Running SHAP with a large number of background or explaining samples can be very slow and may take hours to complete. Start with small sample sizes (10-30) for testing.</span>}
-                        />
-                      </>
-                    }
+                    message="SHAP method overview"
+                    description={<><strong>SHapley Additive exPlanations (SHAP)</strong> uses Shapley values from cooperative game theory to quantify each feature's contribution to a prediction. It computes the average marginal contribution of each feature across all possible feature combinations, providing a theoretically sound and model-agnostic explanation.</>}
+                  />
+                  <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginTop: 16 }}
+                    message="Performance"
+                    description="Running SHAP with many background or explained samples can be very slow and may take hours. Start with small sample sizes (10-30) for testing."
                   />
                 </Col>
               </Row>
-            </Card>
-          </Col>
-        </Row>
+        </Panel>
         
         <SectionTitle>Results</SectionTitle>
         
         <Row gutter={16}>
-          <Col span={12}>
-            <Card style={{ marginBottom: 16 }}>
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Feature Importances{isFlowBased && sampleIdParam ? ` - Flow sample ID ${sampleIdParam}` : ''}</h3>
-                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                  Shows the average impact of each feature on model predictions across the complete dataset
-                </span>
-              </div>
-              &nbsp;&nbsp;&nbsp;
+          <Col xs={24} lg={12}>
+            <Panel
+              title={`Feature Importances${isFlowBased && sampleIdParam ? ` - Flow sample ID ${sampleIdParam}` : ''}`}
+              description="Average impact of each feature on model predictions across the complete dataset"
+              extra={
               <Tooltip title="Select a label">
                 <Select
                   value={this.state.label}
@@ -478,7 +457,7 @@ class ShapPage extends Component {
                   onChange={v => this.setState({ label: v })}
                   disabled={!this.state.modelId || !this.state.isLabelEnabled}
                   filterOption={(input, option) => (option?.value ?? '').includes(input)}
-                  style={{ width: 200, marginTop: '10px', marginBottom: '10px' }}
+                  style={{ width: 200 }}
                   options={labelsOptions}
                 >
                   {labelsOptions.map((header) => (
@@ -488,42 +467,43 @@ class ShapPage extends Component {
                   ))}
                 </Select>
               </Tooltip>
-              &nbsp;&nbsp;&nbsp;
-              <Typography.Title level={4} style={{ textAlign: 'center', fontSize: '16px' }}>
-                {`Average impact on predicted the ${this.state.label} label`} <br />
-              </Typography.Title>
-              <center>(Total number of features: {numberFeatures})</center>
-              {shapValuesBarConfig && (
-                <Bar {...shapValuesBarConfig}/>
+              }
+            >
+              {toDisplayShap.length > 0 ? (
+                <>
+                  <Typography.Text strong style={{ display: 'block', textAlign: 'center' }}>
+                    {`Average impact on predicting the ${this.state.label} label`}
+                  </Typography.Text>
+                  <Typography.Text type="secondary" style={{ display: 'block', textAlign: 'center' }}>
+                    Total number of features: {numberFeatures}
+                  </Typography.Text>
+                  <Bar {...shapValuesBarConfig}/>
+                  <Typography.Text strong style={{ display: 'block', textAlign: 'center', marginTop: 8 }}>
+                    Mean absolute SHAP value
+                  </Typography.Text>
+                </>
+              ) : (
+                <EmptyState description="Run SHAP Explain to see the feature importances" />
               )}
-              <Typography.Title level={4} style={{ textAlign: 'center', fontSize: '16px', marginTop: '10px' }}>
-                Mean absolute SHAP value
-              </Typography.Title>
-            </Card>
+            </Panel>
           </Col>
           
-          <Col span={12}>
-            <Card style={{ marginBottom: 16 }}>
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>{`Top ${maxDisplay} most important features`}</h3>
-                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                  Details of the most influential features with their technical descriptions
-                </span>
-              </div>
+          <Col xs={24} lg={12}>
+            <Panel
+              title={`Top ${maxDisplay} most important features`}
+              description="Details of the most influential features with their technical descriptions"
+            >
               <Table dataSource={topFeatures} columns={COLUMNS_TOP_FEATURES}
                 size="small"
               />
-            </Card>
+            </Panel>
             
             {/* AI Assistant Explanation Card - Right Side */}
             {(this.state.assistantText || this.state.assistantLoading) && (
-              <Card>
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>AI Assistant Explanation</h3>
-                  <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                    AI-generated explanation of the SHAP results to help interpret feature importance
-                  </span>
-                </div>
+              <Panel
+                title="AI Assistant Explanation"
+                description="AI-generated explanation of the SHAP results to help interpret feature importance"
+              >
                 {this.state.assistantLoading ? (
                   <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
                     <Spin size="large" />
@@ -537,14 +517,9 @@ class ShapPage extends Component {
                     </div>
                   </>
                 )}
-              </Card>
+              </Panel>
             )}
           </Col>
-          {/* <Col span={12} style={{ marginTop: "24px" }}>
-            <div style={BOX_STYLE}>
-              <h2>&nbsp;&nbsp;&nbsp;Feature Dependence</h2>
-            </div>
-          </Col> */}
         </Row>
       </PageLayout>
     );

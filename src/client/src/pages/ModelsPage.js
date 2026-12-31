@@ -1,9 +1,9 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
-import { Modal, Tooltip, Table, Space, Button, Select, Tag, Card, Input } from "antd";
+import { Modal, Tooltip, Table, Space, Button, Select, Input, Typography } from "antd";
 import PageLayout from '../components/PageLayout';
 import notify from "../utils/notify";
-import { EmptyState } from "../components/ui";
+import { EmptyState, Panel, SectionTitle } from "../components/ui";
 import { colors } from "../theme";
 import { useUserRole } from '../hooks/useUserRole';
 import {
@@ -167,15 +167,7 @@ class ModelsPage extends Component {
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <div style={{ 
-                    fontSize: '13px', 
-                    fontWeight: 500,
-                    color: 'var(--maip-text)',
-                    wordBreak: 'break-word',
-                    lineHeight: '1.4'
-                  }}>
-                    {model.modelId}
-                  </div>
+                  <Typography.Text strong style={{ wordBreak: 'break-word' }}>{model.modelId}</Typography.Text>
                   <Space size="small" wrap>
                     <Tooltip title={!this.props.isAdmin ? "Admin access required" : "Edit model name"}>
                       <Button
@@ -291,9 +283,7 @@ class ModelsPage extends Component {
               }
             },
             {
-              label: (
-                <span style={{ fontSize: '16px' }}>XAI</span>
-              ),
+              label: 'XAI',
               options: [
                 {
                   label: 'SHAP',
@@ -322,9 +312,7 @@ class ModelsPage extends Component {
               }
             },
             {
-              label: (
-                <span style={{ fontSize: '16px' }}>Metrics</span>
-              ),
+              label: 'Metrics',
               options: [
                 {
                   label: 'Accountability',
@@ -417,24 +405,27 @@ class ModelsPage extends Component {
 
     return (
       <PageLayout pageTitle="All Models" pageSubTitle="All the machine learning models">
-        <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'flex-end' }}>
-          <Tooltip title={!this.props.isAdmin ? "Admin access required" : "Delete all models from the database"}>
-            <Button 
-              type="primary" 
-              danger 
-              icon={<DeleteOutlined />}
-              onClick={this.showDeleteAllModelsConfirm}
-              disabled={dataSource.length === 0 || !this.props.isAdmin}
-            >
-              Delete All Models
-            </Button>
-          </Tooltip>
-        </div>
+        <SectionTitle>Models</SectionTitle>
+        <Panel
+          title={`${dataSource.length} model${dataSource.length === 1 ? '' : 's'}`}
+          description="Expand a row to see how the model was built"
+          extra={
+            <Tooltip title={!this.props.isAdmin ? "Admin access required" : "Delete all models from the database"}>
+              <Button
+                danger
+                icon={<DeleteOutlined />}
+                onClick={this.showDeleteAllModelsConfirm}
+                disabled={dataSource.length === 0 || !this.props.isAdmin}
+              >
+                Delete All Models
+              </Button>
+            </Tooltip>
+          }
+        >
         <Table 
           columns={columns} 
           dataSource={dataSource}
-          pagination={{ pageSize: 10 }}
-          scroll={{ y: 'calc(100vh - 320px)' }}
+          pagination={{ pageSize: 10, hideOnSinglePage: true }}
           size="middle"
           expandable={{
             expandedRowRender: (model) => {
@@ -474,17 +465,8 @@ class ModelsPage extends Component {
               };
               
               return (
-                <Card 
-                  title={
-                    <span style={{ fontSize: '16px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      📋 Build Configuration
-                      <Tag color="blue" style={{ fontSize: '11px' }}>JSON</Tag>
-                    </span>
-                  }
-                  bordered={false}
-                  size="small"
-                  style={{ background: 'var(--maip-bg-subtle)' }}
-                >
+                <div>
+                  <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>Build Configuration</Typography.Text>
                   <div style={{
                     background: 'var(--maip-bg-container)',
                     border: '1px solid var(--maip-border)',
@@ -511,7 +493,7 @@ class ModelsPage extends Component {
                     .json-boolean { color: ${colors.primary}; font-weight: 600; }
                     .json-null { color: ${colors.purple}; font-style: italic; }
                   `}</style>
-                </Card>
+                </div>
               );
             },
           }}
@@ -519,6 +501,7 @@ class ModelsPage extends Component {
             emptyText: <EmptyState description="No models found! Let's build a new one!" />,
           }}
         />
+        </Panel>
       </PageLayout>
     );
   }

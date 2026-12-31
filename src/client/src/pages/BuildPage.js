@@ -2,10 +2,10 @@ import React, { Component } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PageLayout from '../components/PageLayout';
 import { connect } from "react-redux";
-import { Row, Col, Tooltip, Upload, Button, InputNumber, Form, Select, Card, Divider, Statistic } from 'antd';
+import { Row, Col, Tooltip, Upload, Button, InputNumber, Form, Select, Typography } from 'antd';
 import { UploadOutlined, RocketOutlined, LockOutlined } from "@ant-design/icons";
 import { useUserRole } from '../hooks/useUserRole';
-import { SectionTitle } from '../components/ui';
+import { Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
 import { colors } from '../theme';
 import notify from '../utils/notify';
 import { requestMMTStatus, requestBuildModel, requestBuildStatus, requestAllReports } from "../actions";
@@ -239,16 +239,16 @@ class BuildPage extends Component {
       maxWidth: '500px',
     };
 
+    const isReady = !!((this.state.attackDataset && this.state.normalDataset) || (this.state.attackPcapFile && this.state.normalPcapFile));
+
     return (
       <PageLayout pageTitle="Build Models" pageSubTitle="Build a new AI model for anomaly detection">
         {/* Overlay message for non-admin users */}
         {!isAdmin && (
           <div style={overlayMessageStyle}>
             <LockOutlined style={{ fontSize: '48px', color: colors.error, marginBottom: '16px' }} />
-            <h3 style={{ fontSize: '20px', marginBottom: '8px', fontWeight: 600 }}>Administrator Access Required</h3>
-            <p style={{ fontSize: '14px', color: 'var(--maip-text-secondary)', marginBottom: 0 }}>
-              Only administrators can build and train AI models
-            </p>
+            <Typography.Title level={4} style={{ marginTop: 0 }}>Administrator Access Required</Typography.Title>
+            <Typography.Text type="secondary">Only administrators can build and train AI models</Typography.Text>
           </div>
         )}
         
@@ -258,16 +258,11 @@ class BuildPage extends Component {
         
         <Row gutter={16}>
         <Col span={12}>
-        <Card style={{ marginBottom: 16 }}>
-          <div style={{ marginBottom: 16 }}>
-            <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Dataset Selection</h3>
-            <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-              Select datasets or upload PCAP files for malicious and normal traffic
-            </span>
-          </div>
+        <Panel title="Dataset Selection" description="Select datasets or upload PCAP files for malicious and normal traffic">
         <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 700 }} className="bold-labels">
           <Form.Item
-            label={<strong><span style={{ color: colors.error }}>* </span>Malicious Dataset</strong>}
+            label={<strong>Malicious Dataset</strong>}
+            required
             name="attackDataset"
           >
             <Tooltip title="Select MMT's analyzing reports of malicious traffic.">
@@ -294,7 +289,7 @@ class BuildPage extends Component {
             </Upload>
           </Form.Item>
 
-          <Form.Item label={<strong><span style={{ color: colors.error }}>* </span>Normal Dataset</strong>} name="normalDataset"
+          <Form.Item label={<strong>Normal Dataset</strong>} name="normalDataset" required
           >
             <Tooltip title="Select MMT's analyzing reports of normal traffic.">
               <Select
@@ -320,15 +315,9 @@ class BuildPage extends Component {
             </Upload>
           </Form.Item>
         </Form>
-        </Card>
+        </Panel>
         
-        <Card style={{ marginBottom: 16 }}>
-          <div style={{ marginBottom: 16 }}>
-            <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Training Configuration</h3>
-            <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-              Configure feature selection and training parameters
-            </span>
-          </div>
+        <Panel title="Training Configuration" description="Configure feature selection and training parameters">
         <Form {...FORM_LAYOUT} name="control-hooks-2" style={{ maxWidth: 700 }} className="bold-labels">
           <Form.Item label={<strong>Feature List</strong>} name="featureList">
             <Tooltip title="Select feature lists used to build models.">
@@ -350,11 +339,11 @@ class BuildPage extends Component {
             </Tooltip>
           </Form.Item>
           
-          <Divider style={{ margin: '20px 0 16px 0' }}>Training Parameters</Divider>
+          <Typography.Text strong style={{ display: 'block', margin: '8px 0 16px' }}>Training Parameters</Typography.Text>
           
           <Row gutter={24}>
             <Col span={12}>
-              <Form.Item label={<strong>Epochs (CNN)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_cnn" style={{ marginBottom: '16px' }}>
+              <Form.Item label={<strong>Epochs (CNN)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_cnn">
                 <Tooltip title="In convolutional neural networks (CNN), the number of epochs determines how many times the model will iterate over the training data during the training process.">
                   <InputNumber
                     name="nb_epoch_cnn"
@@ -371,7 +360,7 @@ class BuildPage extends Component {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_cnn" style={{ marginBottom: '16px' }}>
+              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_cnn">
                 <Tooltip title="Batch size in CNN refers to the number of samples that are processed together in a single forward and backward pass during each epoch of training. The training dataset is divided into smaller batches, and the model's parameters are updated based on the average gradients computed from each batch.">
                   <InputNumber
                     name="batch_size_cnn"
@@ -391,7 +380,7 @@ class BuildPage extends Component {
           
           <Row gutter={24}>
             <Col span={12}>
-              <Form.Item label={<strong>Epochs (SAE)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_sae" style={{ marginBottom: '8px' }}>
+              <Form.Item label={<strong>Epochs (SAE)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_sae">
                 <Tooltip title="In Stacked Autoencoder (SAE), the number of epochs determines how many times this encoding-decoding process is repeated during training.">
                   <InputNumber
                     name="nb_epoch_sae"
@@ -408,7 +397,7 @@ class BuildPage extends Component {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_sae" style={{ marginBottom: '8px' }}>
+              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_sae">
                 <Tooltip title="Batch size in a SAE determines the number of samples processed together in each training iteration.">
                   <InputNumber
                     name="batch_size_sae"
@@ -425,7 +414,7 @@ class BuildPage extends Component {
               </Form.Item>
             </Col>
           </Row>
-          <div style={{ textAlign: 'center', marginTop: '24px' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
             <Tooltip title={!this.props.isAdmin ? "Administrator privileges required to build models" : ""}>
               <Button
                 type="primary"
@@ -443,63 +432,28 @@ class BuildPage extends Component {
             </Tooltip>
           </div>
         </Form>
-        </Card>
+        </Panel>
         </Col>
         
         <Col span={12}>
-          <Card style={{ marginBottom: 16 }}>
-            {/* The diagram is black line art on a transparent background: keep it on white so it reads in dark mode */}
-            <div style={{ marginBottom: 16 }}>
-              <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model Training Architecture</h3>
-              <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                Dataset preparation, feature extraction, model training, and evaluation pipeline
-              </span>
-            </div>
+          {/* The diagram is black line art on a transparent background: keep it on white so it reads in dark mode */}
+<Panel title="Model Training Architecture" description="Dataset preparation, feature extraction, model training, and evaluation pipeline">
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
               <Tooltip title="CNN and SAE models process network traffic data through feature extraction and classification stages" placement="bottom">
                 <img src="../../img/architecture.png" style={{ width: '100%', maxWidth: '320px', cursor: 'help', background: '#fff', padding: 8, borderRadius: 8 }} alt="Model Architecture Diagram" />
               </Tooltip>
             </div>
-          </Card>
+          </Panel>
         </Col>
         </Row>
         
         <SectionTitle>Build Status</SectionTitle>
         
-        <Card style={{ marginBottom: 24 }}>
-          <Row gutter={16}>
-            <Col span={8}>
-              <Statistic
-                title="Status"
-                value={
-                  isRunning ? 'Building' : 
-                  ((this.state.attackDataset && this.state.normalDataset) || 
-                   (this.state.attackPcapFile && this.state.normalPcapFile)) ? 'Ready' : 'Waiting'
-                }
-                valueStyle={{ 
-                  color: isRunning ? colors.primary : 
-                         ((this.state.attackDataset && this.state.normalDataset) || 
-                          (this.state.attackPcapFile && this.state.normalPcapFile)) ? colors.success : colors.warning,
-                  fontSize: '20px' 
-                }}
-              />
-            </Col>
-            <Col span={8}>
-              <Statistic
-                title="Malicious Dataset"
-                value={this.state.attackDataset || this.state.attackPcapFile || 'Not selected'}
-                valueStyle={{ fontSize: '14px' }}
-              />
-            </Col>
-            <Col span={8}>
-              <Statistic
-                title="Normal Dataset"
-                value={this.state.normalDataset || this.state.normalPcapFile || 'Not selected'}
-                valueStyle={{ fontSize: '14px' }}
-              />
-            </Col>
-          </Row>
-        </Card>
+        <StatTiles items={[
+          { label: 'Status', value: <StatusTag status={isRunning ? 'running' : (isReady ? 'ready' : 'waiting')}>{isRunning ? 'Building' : undefined}</StatusTag> },
+          { label: 'Malicious Dataset', value: this.state.attackDataset || this.state.attackPcapFile || 'Not selected' },
+          { label: 'Normal Dataset', value: this.state.normalDataset || this.state.normalPcapFile || 'Not selected' },
+        ]} />
         </div>
       </PageLayout>
     );

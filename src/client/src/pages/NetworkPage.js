@@ -1,12 +1,11 @@
 import React, { Component } from 'react';
 import PageLayout from '../components/PageLayout';
-import { Button, Card, Alert, Row, Col, message, Typography } from 'antd';
-import { GlobalOutlined, ApartmentOutlined, UserOutlined, SwapOutlined, ApiOutlined } from '@ant-design/icons';
+import { Button, Alert, message } from 'antd';
+import { ApartmentOutlined, ApiOutlined } from '@ant-design/icons';
 import { SERVER_URL } from '../constants';
 import { useUserRole } from '../hooks/useUserRole';
-import { SectionTitle } from '../components/ui';
+import { EmptyState, Field, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
-import { colors } from '../theme';
 import { goTo } from "../utils/navigation";
 import PcapPicker from "../components/PcapPicker";
 import * as networkSections from "./network/sections";
@@ -340,7 +339,8 @@ class NetworkPage extends Component {
   };
 
   render() {
-    const { pcapFiles, selectedPcap, uploadedPcapName, loading, error } = this.state;
+    const { pcapFiles, selectedPcap, uploadedPcapName, loading, error, topUsers, geoLocations, topologyData, topLinks } = this.state;
+    const hasData = topUsers.length > 0 || geoLocations.length > 0 || topologyData.nodes.length > 0 || topLinks.length > 0;
 
     return (
       <PageLayout 
@@ -350,57 +350,51 @@ class NetworkPage extends Component {
           
           <SectionTitle>Configuration</SectionTitle>
           
-          <Card style={{ marginBottom: 16 }}>
-            <Row gutter={16} align="middle">
-              <Col flex="none">
-                <strong><span style={{ color: colors.error }}>* </span>PCAP File:</strong>
-              </Col>
-              <Col flex="auto">
-                <PcapPicker
-                  pcaps={pcapFiles}
-                  value={selectedPcap}
-                  uploaded={!!uploadedPcapName}
-                  canUpload={this.props.isSignedIn}
-                  disabled={loading}
-                  purpose="network analysis"
-                  selectStyle={{ width: 'auto', minWidth: 300, maxWidth: 500 }}
-                  onChange={this.handlePcapChange}
-                  onClear={() => this.setState({
-                    uploadedPcapName: null,
-                    selectedPcap: null,
-                    topUsers: [],
-                    geoLocations: [],
-                    topologyData: { nodes: [], edges: [] },
-                    topLinks: [],
-                    lastUpdate: null,
-                  })}
-                  onUploaded={(name) => {
-                    this.setState({ uploadedPcapName: name, selectedPcap: name });
-                    this.loadPcapFiles();
-                  }}
+          <Panel>
+            <Field label="PCAP file" required>
+              <PcapPicker
+                pcaps={pcapFiles}
+                value={selectedPcap}
+                uploaded={!!uploadedPcapName}
+                canUpload={this.props.isSignedIn}
+                disabled={loading}
+                purpose="network analysis"
+                selectStyle={{ width: 'auto', minWidth: 300, maxWidth: 500 }}
+                onChange={this.handlePcapChange}
+                onClear={() => this.setState({
+                  uploadedPcapName: null,
+                  selectedPcap: null,
+                  topUsers: [],
+                  geoLocations: [],
+                  topologyData: { nodes: [], edges: [] },
+                  topLinks: [],
+                  lastUpdate: null,
+                })}
+                onUploaded={(name) => {
+                  this.setState({ uploadedPcapName: name, selectedPcap: name });
+                  this.loadPcapFiles();
+                }}
+              >
+                <Button
+                  type="primary"
+                  icon={<ApiOutlined />}
+                  onClick={this.handleViewNetwork}
+                  loading={this.state.loadingNetwork}
+                  disabled={!selectedPcap || this.state.loadingDPI}
                 >
-                  <Button
-                    type="primary"
-                    icon={<ApiOutlined />}
-                    onClick={this.handleViewNetwork}
-                    loading={this.state.loadingNetwork}
-                    disabled={!selectedPcap || this.state.loadingDPI}
-                  >
-                    View Network
-                  </Button>
-                  <Button
-                    type="primary"
-                    icon={<ApartmentOutlined />}
-                    onClick={this.handleViewDPI}
-                    loading={this.state.loadingDPI}
-                    disabled={!selectedPcap || this.state.loadingNetwork}
-                  >
-                    View DPI
-                  </Button>
-                </PcapPicker>
-              </Col>
-            </Row>
-          </Card>
+                  View Network
+                </Button>
+                <Button
+                  icon={<ApartmentOutlined />}
+                  onClick={this.handleViewDPI}
+                  loading={this.state.loadingDPI}
+                  disabled={!selectedPcap || this.state.loadingNetwork}
+                >
+                  View DPI
+                </Button>
+              </PcapPicker>
+            </Field>
+          </Panel>
 
           {/* Error Alert */}
           {error && (
@@ -414,74 +408,28 @@ class NetworkPage extends Component {
             />
           )}
 
-          {/* Results Section - Always visible */}
           <SectionTitle>Network Analysis Results</SectionTitle>
 
-          <Row gutter={[16, 16]}>
-            {/* Top Users Card */}
-            <Col xs={24}>
-              <Card style={{ marginBottom: 16 }}>
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>
-                    <UserOutlined style={{ marginRight: 8 }} />
-                    Top Users
-                  </h3>
-                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                    Most active IP addresses by data volume and packet count
-                  </Typography.Text>
-                </div>
+          {!hasData && !loading ? (
+            <Panel>
+              <EmptyState description="Select a PCAP file and click View Network" />
+            </Panel>
+          ) : (
+            <>
+              <Panel title="Top Users" description="Most active IP addresses by data volume and packet count">
                 {this.renderTopUsersTable()}
-              </Card>
-            </Col>
-
-            {/* Geographic Distribution Card */}
-            <Col xs={24}>
-              <Card style={{ marginBottom: 16 }}>
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>
-                    <GlobalOutlined style={{ marginRight: 8 }} />
-                    Geographic Distribution
-                  </h3>
-                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                    Traffic distribution across countries and cities
-                  </Typography.Text>
-                </div>
+              </Panel>
+              <Panel title="Geographic Distribution" description="Traffic distribution across countries and cities">
                 {this.renderGeoLocationMap()}
-              </Card>
-            </Col>
-
-            {/* Network Topology Card */}
-            <Col xs={24}>
-              <Card style={{ marginBottom: 16 }}>
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>
-                    <ApartmentOutlined style={{ marginRight: 8 }} />
-                    Network Topology
-                  </h3>
-                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                    Interactive visualization of network connections and nodes
-                  </Typography.Text>
-                </div>
+              </Panel>
+              <Panel title="Network Topology" description="Interactive visualization of network connections and nodes">
                 {this.renderNetworkTopology()}
-              </Card>
-            </Col>
-
-            {/* Top Communication Links Card */}
-            <Col xs={24}>
-              <Card style={{ marginBottom: 16 }}>
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>
-                    <SwapOutlined style={{ marginRight: 8 }} />
-                    Top Communication Links
-                  </h3>
-                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                    Most active communication pairs with protocol and traffic details
-                  </Typography.Text>
-                </div>
+              </Panel>
+              <Panel title="Top Communication Links" description="Most active communication pairs with protocol and traffic details">
                 {this.renderTopLinksTable()}
-              </Card>
-            </Col>
-          </Row>
+              </Panel>
+            </>
+          )}
       </PageLayout>
     );
   }

@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import PageLayout from '../components/PageLayout';
-import { Button, Card, Row, Col, Space, message, Checkbox, Statistic, Tooltip, Table, Typography } from 'antd';
-import { DownloadOutlined, ApartmentOutlined, FolderOpenOutlined, FileTextOutlined, DatabaseOutlined, CheckCircleOutlined, SendOutlined } from '@ant-design/icons';
+import { Button, Flex, Space, message, Checkbox, Tooltip, Table, Typography } from 'antd';
+import { DownloadOutlined, ApartmentOutlined, FolderOpenOutlined, SendOutlined } from '@ant-design/icons';
 import Papa from 'papaparse';
 import { connect } from 'react-redux';
 import { useUserRole } from '../hooks/useUserRole';
@@ -10,9 +10,8 @@ import { requestExtractFeatures } from '../api';
 import { buildAttackTable } from '../utils/attacksTable';
 import FeatureCharts from '../components/FeatureCharts';
 import FeatureDescriptions from '../components/FeatureDescriptions';
-import { SectionTitle } from '../components/ui';
+import { EmptyState, Field, Panel, SectionTitle, StatTiles } from '../components/ui';
 import notify from '../utils/notify';
-import { colors } from '../theme';
 import { goTo } from "../utils/navigation";
 import PcapPicker from "../components/PcapPicker";
 
@@ -300,11 +299,9 @@ class FeaturesPage extends Component {
         
         <SectionTitle>Configuration</SectionTitle>
         
-        <Card style={{ marginBottom: 16 }}>
-          <Row gutter={8} align="middle" justify="space-between">
-            <Col flex="auto">
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap' }}>
-                <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>PCAP File:</strong>
+        <Panel>
+          <Flex gap={16} wrap="wrap" align="center">
+            <Field label="PCAP file" required>
                 <PcapPicker
                   pcaps={pcapFiles}
                   value={uploadedPcapName}
@@ -332,12 +329,8 @@ class FeaturesPage extends Component {
                     this.loadPcapFiles();
                   }}
                 />
-              </div>
-            </Col>
-            
-            <Col flex="auto" style={{ display: 'flex', justifyContent: 'center' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <strong style={{ marginRight: 4 }}>Label:</strong>
+            </Field>
+            <Field label="Label">
                 <Space size={6}>
                   <Checkbox
                     checked={this.state.labelChoice === 'normal'}
@@ -358,11 +351,8 @@ class FeaturesPage extends Component {
                     Malicious
                   </Checkbox>
                 </Space>
-              </div>
-            </Col>
-            
-            <Col flex="none">
-              <Space size="small">
+            </Field>
+            <Space size="small" wrap>
                 <Button 
                   type="primary" 
                   icon={<FolderOpenOutlined />}
@@ -373,7 +363,6 @@ class FeaturesPage extends Component {
                   Extract Features
                 </Button>
                 <Button
-                  type={uploadedPcapName ? 'primary' : 'default'}
                   icon={<ApartmentOutlined />}
                   onClick={this.handleViewDPI}
                   disabled={!uploadedPcapName || featuresLoading}
@@ -382,7 +371,6 @@ class FeaturesPage extends Component {
                   View DPI
                 </Button>
                 <Button
-                  type={featuresReady ? 'primary' : 'default'}
                   icon={<SendOutlined />}
                   disabled={!featuresReady || featuresLoading}
                   title={featuresLoading ? 'Please wait for feature extraction to complete' : ''}
@@ -400,87 +388,53 @@ class FeaturesPage extends Component {
                 >
                   Predict Offline
                 </Button>
-              </Space>
-            </Col>
-          </Row>
-        </Card>
-        
+            </Space>
+          </Flex>
+        </Panel>
+
         <SectionTitle>Extracted Features</SectionTitle>
 
         {featuresData && featuresData.length > 0 && (
-          <Card style={{ marginBottom: 16 }}>
-            <div style={{ textAlign: 'center', marginBottom: 12 }}>
-              <strong style={{ fontSize: 16 }}>Extraction Summary</strong>
-            </div>
-            <Row gutter={16}>
-              <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="PCAP File"
-                    value={uploadedPcapName || 'N/A'}
-                    prefix={<FileTextOutlined style={{ color: colors.purple }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: colors.purple }}
-                  />
-                </Card>
-              </Col>
-              <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Extracted Flows"
-                    value={featuresData.length}
-                    prefix={<DatabaseOutlined style={{ color: colors.primary }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: colors.primary }}
-                  />
-                </Card>
-              </Col>
-              <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Features"
-                    value={actualFeatureCount}
-                    prefix={<CheckCircleOutlined style={{ color: colors.success }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: colors.success }}
-                  />
-                </Card>
-              </Col>
-            </Row>
-          </Card>
-        )}
-        
-        <Card style={{ marginBottom: 16 }}>
-          <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Features Table</h3>
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 12, fontSize: 13 }}>
-            Tabular view of all extracted features for each network flow
-          </Typography.Paragraph>
-          <div style={{ marginBottom: 12 }}>
-            <Space size={8}>
-              <Tooltip title="Download extracted features CSV">
-                <Button icon={<DownloadOutlined />} disabled={!featuresCsvText} onClick={this.downloadExtractedCsv}>
-                  Download Features CSV
-                </Button>
-              </Tooltip>
-            </Space>
-          </div>
-          <Table
-            dataSource={(featuresData || []).map((r, idx) => ({ key: idx + 1, ...r }))}
-            columns={featureColumns}
-            size="small"
-            loading={featuresLoading}
-            scroll={{ x: 'max-content' }}
-            pagination={{ pageSize: 10, showTotal: (total) => `Total ${total} flows` }}
+          <StatTiles
+            items={[
+              { label: 'PCAP File', value: <Typography.Text ellipsis style={{ fontSize: 'inherit', maxWidth: '100%' }}>{uploadedPcapName || 'N/A'}</Typography.Text> },
+              { label: 'Extracted Flows', value: featuresData.length },
+              { label: 'Features', value: actualFeatureCount },
+            ]}
           />
-        </Card>
-        
+        )}
+
+        <Panel
+          title="Features Table"
+          description="Tabular view of all extracted features for each network flow"
+          extra={
+            <Tooltip title="Download extracted features CSV">
+              <Button icon={<DownloadOutlined />} disabled={!featuresCsvText} onClick={this.downloadExtractedCsv}>
+                Download Features CSV
+              </Button>
+            </Tooltip>
+          }
+        >
+          {!featuresLoading && !(featuresData && featuresData.length > 0) ? (
+            <EmptyState description="Select a PCAP file and click Extract Features" />
+          ) : (
+            <Table
+              dataSource={(featuresData || []).map((r, idx) => ({ key: idx + 1, ...r }))}
+              columns={featureColumns}
+              size="small"
+              loading={featuresLoading}
+              scroll={{ x: 'max-content' }}
+              pagination={{ pageSize: 10, showTotal: (total) => `Total ${total} flows` }}
+            />
+          )}
+        </Panel>
+
         {featuresData && featuresData.length > 0 && (
           <>
-            <Card style={{ marginBottom: 16 }}>
-              <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Feature Descriptions</h3>
-              <Typography.Paragraph type="secondary" style={{ marginBottom: 12, fontSize: 13 }}>
-                Detailed metadata and explanations for each extracted feature
-              </Typography.Paragraph>
+            <Panel title="Feature Descriptions" description="Detailed metadata and explanations for each extracted feature">
               <FeatureDescriptions data={featuresData} showTitle={false} />
-            </Card>
-            
+            </Panel>
+
             <FeatureCharts
               data={featuresData}
               barFeatureOptions={barCategoricalOptions}

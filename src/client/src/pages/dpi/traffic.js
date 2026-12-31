@@ -1,8 +1,8 @@
 import React from 'react';
 import { Area, Histogram, Line } from '../../components/charts';
 import { colors } from '../../theme';
-import { FileTextOutlined } from '@ant-design/icons';
-import { Card, Col, Row, Spin, Statistic, Tag } from 'antd';
+import { Spin, Tag, Typography } from 'antd';
+import { Panel, StatTiles } from '../../components/ui';
 
 /**
  * DPI page sections: traffic over time, packet sizes, summary statistics.
@@ -266,7 +266,7 @@ export function renderStackedAreaChart() {
   return (
     <div>
       <div style={{ marginBottom: 16 }}>
-        <strong>Selected Protocols:</strong>{' '}
+        <Typography.Text strong>Selected protocols</Typography.Text>{' '}
         {selectedProtocols.map(proto => (
           <Tag 
             key={proto} 
@@ -392,102 +392,30 @@ export function renderStatisticsSummary() {
     // Show placeholder when running but no stats yet
     if (isRunning) {
       return (
-        <Card style={{ marginBottom: 24 }}>
-          <div style={{ position: 'relative', minHeight: '120px' }}>
-            <Spin spinning={true} tip="Calculating statistics...">
-              <div style={{ minHeight: '120px' }}></div>
-            </Spin>
-          </div>
-        </Card>
+        <Panel>
+          <Spin spinning={true} tip="Calculating statistics...">
+            <div style={{ minHeight: 120 }}></div>
+          </Spin>
+        </Panel>
       );
     }
-    
-    // If not running, hide the card entirely
     return null;
   }
 
   return (
-    <Card style={{ marginBottom: 24 }}>
-      <div style={{ textAlign: 'center', marginBottom: 12 }}>
-        <strong style={{ fontSize: 16 }}>Traffic Statistics</strong>
-      </div>
-      <Row gutter={12}>
-        <Col span={4}>
-          <Card hoverable size="small" style={{ textAlign: 'center' }}>
-            {mode === 'offline' ? (
-              <Statistic
-                title="PCAP File"
-                value={selectedPcap || 'N/A'}
-                prefix={<FileTextOutlined style={{ color: colors.purple }} />}
-                valueStyle={{ fontSize: 13, fontWeight: 'bold', color: colors.purple, overflow: 'hidden', textOverflow: 'ellipsis' }}
-              />
-            ) : (
-              <Statistic
-                title="Interface"
-                value={selectedInterface || 'N/A'}
-                prefix={<FileTextOutlined style={{ color: colors.purple }} />}
-                valueStyle={{ fontSize: 13, fontWeight: 'bold', color: colors.purple }}
-              />
-            )}
-          </Card>
-        </Col>
-        <Col span={3}>
-          <Card hoverable size="small" style={{ textAlign: 'center' }}>
-            <Statistic
-              title="Total Packets"
-              value={statistics.totalPackets}
-              valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.primary }}
-            />
-          </Card>
-        </Col>
-        <Col span={3}>
-          <Card hoverable size="small" style={{ textAlign: 'center' }}>
-            <Statistic
-              title="Total Data"
-              value={this.formatBytes(statistics.totalBytes)}
-              valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.success }}
-            />
-          </Card>
-        </Col>
-        <Col span={3}>
-          <Card hoverable size="small" style={{ textAlign: 'center' }}>
-            <Statistic
-              title="Avg Packet Size"
-              value={this.formatBytes(statistics.avgPacketSize)}
-              valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.purple }}
-            />
-          </Card>
-        </Col>
-        <Col span={3}>
-          <Card hoverable size="small" style={{ textAlign: 'center' }}>
-            <Statistic
-              title="Duration"
-              value={this.formatDuration(statistics.duration)}
-              valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.orange }}
-            />
-          </Card>
-        </Col>
-        <Col span={4}>
-          <Card hoverable size="small" style={{ textAlign: 'center' }}>
-            <Statistic
-              title="Throughput"
-              value={this.formatBitsPerSecond(statistics.bitsPerSecond)}
-              valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.magenta }}
-            />
-          </Card>
-        </Col>
-        <Col span={4}>
-          <Card hoverable size="small" style={{ textAlign: 'center' }}>
-            <Statistic
-              title="Packet Rate"
-              value={this.formatPacketsPerSecond(statistics.packetsPerSecond)}
-              suffix="pps"
-              valueStyle={{ fontSize: 14, fontWeight: 'bold', color: colors.cyan }}
-            />
-          </Card>
-        </Col>
-      </Row>
-    </Card>
+    <StatTiles
+      items={[
+        mode === 'offline'
+          ? { label: 'PCAP File', value: <Typography.Text ellipsis style={{ fontSize: 'inherit', maxWidth: '100%' }}>{selectedPcap || 'N/A'}</Typography.Text> }
+          : { label: 'Interface', value: selectedInterface || 'N/A' },
+        { label: 'Total Packets', value: statistics.totalPackets },
+        { label: 'Total Data', value: this.formatBytes(statistics.totalBytes) },
+        { label: 'Avg Packet Size', value: this.formatBytes(statistics.avgPacketSize) },
+        { label: 'Duration', value: this.formatDuration(statistics.duration) },
+        { label: 'Throughput', value: this.formatBitsPerSecond(statistics.bitsPerSecond) },
+        { label: 'Packet Rate', value: this.formatPacketsPerSecond(statistics.packetsPerSecond), suffix: 'pps' },
+      ]}
+    />
   );
 }
 
@@ -640,7 +568,7 @@ export function renderTrafficChart() {
   return (
     <div>
       <div style={{ marginBottom: 16 }}>
-        <strong>Selected Protocols:</strong>{' '}
+        <Typography.Text strong>Selected protocols</Typography.Text>{' '}
         {selectedProtocols.map(proto => (
           <Tag 
             key={proto} 

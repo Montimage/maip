@@ -1,11 +1,10 @@
 import React, { Component } from 'react';
 import PageLayout from '../components/PageLayout';
-import { Button, Card, Select, Row, Col, Divider, Space, message, Tooltip } from 'antd';
+import { Button, Select, Row, Col, Flex, Space, Typography, message, Tooltip } from 'antd';
 import { StopOutlined, FolderOpenOutlined, LockOutlined, ApartmentOutlined, ApiOutlined } from '@ant-design/icons';
 import { SERVER_URL } from '../constants';
 import { useUserRole } from '../hooks/useUserRole';
-import { colors } from '../theme';
-import { SectionTitle } from '../components/ui';
+import { EmptyState, Field, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
 import { goTo } from "../utils/navigation";
 import PcapPicker from "../components/PcapPicker";
@@ -803,7 +802,9 @@ class DPIPage extends Component {
       trafficData,
       metricType,
       uploadedPcapName,
+      statistics,
     } = this.state;
+    const hasData = hierarchyData.length > 0 || trafficData.length > 0 || !!statistics;
 
     return (
       <PageLayout 
@@ -812,14 +813,10 @@ class DPIPage extends Component {
       >
           
           <SectionTitle>Configuration</SectionTitle>
-          
-          <Card style={{ marginBottom: 16 }}>
-            {/* Mode selection on first line */}
-            <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-              <Col flex="none">
-                <strong style={{ marginRight: 8 }}>Mode:</strong>
-              </Col>
-              <Col flex="none">
+
+          <Panel>
+            <Flex gap={16} wrap="wrap" align="center">
+              <Field label="Mode">
                 <Select
                   value={mode}
                   onChange={(value) => {
@@ -849,18 +846,8 @@ class DPIPage extends Component {
                     </Tooltip>
                   </Option>
                 </Select>
-              </Col>
-            </Row>
-            
-            {/* Divider */}
-            <Divider style={{ margin: '16px 0' }} />
-            
-            {/* Rest of controls on second line */}
-            <Row gutter={4} align="middle" justify="space-between">
-              <Col flex="none">
-                <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>{mode === 'offline' ? 'PCAP File:' : 'Interface:'}</strong>
-              </Col>
-              <Col flex="none">
+              </Field>
+              <Field label={mode === 'offline' ? 'PCAP file' : 'Interface'} required>
                 {mode === 'offline' ? (
                   <PcapPicker
                     pcaps={pcapFiles}
@@ -918,92 +905,75 @@ class DPIPage extends Component {
                     ))}
                   </Select>
                 )}
-              </Col>
-              
-              <Col flex="none" style={{ marginLeft: 12 }}>
-                <Space size="small" wrap>
-                  <Button 
-                    type="primary"
-                    icon={<ApartmentOutlined />}
-                    onClick={this.startAnalysis}
-                    loading={loading}
-                    disabled={isRunning || (mode === 'offline' ? !selectedPcap : !selectedInterface)}
-                  >
-                    View DPI
+              </Field>
+              <Space size="small" wrap>
+                <Button
+                  type="primary"
+                  icon={<ApartmentOutlined />}
+                  onClick={this.startAnalysis}
+                  loading={loading}
+                  disabled={isRunning || (mode === 'offline' ? !selectedPcap : !selectedInterface)}
+                >
+                  View DPI
+                </Button>
+                {isRunning && mode === 'online' && (
+                  <Button danger icon={<StopOutlined />} onClick={this.stopAnalysis} disabled={!isRunning}>
+                    Stop
                   </Button>
-                  {isRunning && mode === 'online' && (
-                    <Button
-                      danger
-                      icon={<StopOutlined />}
-                      onClick={this.stopAnalysis}
-                      disabled={!isRunning}
-                    >
-                      Stop
-                    </Button>
-                  )}
-                  <Button
-                    type={mode === 'offline' && selectedPcap ? 'primary' : 'default'}
-                    icon={<ApiOutlined />}
-                    onClick={this.handleViewNetwork}
-                    disabled={mode === 'online' || !selectedPcap || isRunning}
-                    title={mode === 'online' ? 'Network analysis is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
-                  >
-                    View Network
-                  </Button>
-                  <Button
-                    type={mode === 'offline' && selectedPcap ? 'primary' : 'default'}
-                    icon={<FolderOpenOutlined />}
-                    onClick={this.handleExtractFeatures}
-                    disabled={mode === 'online' || !selectedPcap || isRunning}
-                    title={mode === 'online' ? 'Feature extraction is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
-                  >
-                    Extract Features
-                  </Button>
-                </Space>
-              </Col>
-              
+                )}
+                <Button
+                  icon={<ApiOutlined />}
+                  onClick={this.handleViewNetwork}
+                  disabled={mode === 'online' || !selectedPcap || isRunning}
+                  title={mode === 'online' ? 'Network analysis is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
+                >
+                  View Network
+                </Button>
+                <Button
+                  icon={<FolderOpenOutlined />}
+                  onClick={this.handleExtractFeatures}
+                  disabled={mode === 'online' || !selectedPcap || isRunning}
+                  title={mode === 'online' ? 'Feature extraction is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
+                >
+                  Extract Features
+                </Button>
+              </Space>
               {lastUpdate && mode === 'online' && (
-                <>
-                  <Col flex="none" style={{ marginLeft: 12 }}>
-                    <strong style={{ marginRight: 4 }}>Last Update:</strong>
-                  </Col>
-                  <Col flex="none">
-                    <span style={{ fontSize: '12px' }}>
-                      {new Date(lastUpdate).toLocaleTimeString()}
-                    </span>
-                  </Col>
-                </>
+                <Typography.Text type="secondary">
+                  Last update {new Date(lastUpdate).toLocaleTimeString()}
+                </Typography.Text>
               )}
-            </Row>
-          </Card>
-          
-          
-          {(selectedPcap || selectedInterface || hierarchyData.length > 0 || trafficData.length > 0) && (
+            </Flex>
+          </Panel>
+
+          {(selectedPcap || selectedInterface || hasData) && (
             <>
               <SectionTitle>Traffic Analysis</SectionTitle>
-              
+
+              {!hasData && !isRunning ? (
+                <Panel>
+                  <EmptyState description="Click View DPI to analyse the selected traffic" />
+                </Panel>
+              ) : (
+              <>
               {this.renderStatisticsSummary()}
-              
-              <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <strong style={{ marginRight: 8 }}>Flow Direction:</strong>
+
+              <Flex justify="space-between" align="center" gap={16} wrap="wrap" style={{ marginBottom: 16 }}>
+                <Field label="Flow direction">
                   <Select
                     value={this.state.showDirectional ? 'directional' : 'combined'}
                     onChange={(value) => this.setState({ showDirectional: value === 'directional' })}
-                    style={{ width: 150 }}
-                    size="small"
+                    style={{ width: 160 }}
                   >
                     <Option value="combined">Combined</Option>
                     <Option value="directional">In/Out Flows</Option>
                   </Select>
-                </div>
-                <div>
-                  <strong style={{ marginRight: 8 }}>Metric:</strong>
+                </Field>
+                <Field label="Metric">
                   <Select
                     value={metricType}
                     onChange={(value) => this.setState({ metricType: value })}
                     style={{ width: 200 }}
-                    size="small"
                   >
                     <Option value="dataVolume">Data Volume</Option>
                     <Option value="packetCount">Packet Count</Option>
@@ -1011,104 +981,45 @@ class DPIPage extends Component {
                     <Option value="dataRate">Data Rate (Mbps)</Option>
                     <Option value="avgPacketSize">Avg Packet Size</Option>
                   </Select>
-                </div>
-              </div>
-              
-              <Card style={{ marginBottom: 16 }}>
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Protocol Timeline</h3>
-                  <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                    Time series showing data volume or packet count trends across protocols
-                  </span>
-                </div>
+                </Field>
+              </Flex>
+
+              <Panel title="Protocol Timeline" description="Time series showing data volume or packet count trends across protocols">
                 {this.renderStackedAreaChart()}
-              </Card>
-              
+              </Panel>
+
               <Row gutter={16}>
-                <Col span={12}>
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Protocol Hierarchy</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Tree view of network protocols and their data volume distribution
-                      </span>
-                    </div>
+                <Col xs={24} lg={12}>
+                  <Panel title="Protocol Hierarchy" description="Tree view of network protocols and their data volume distribution">
                     {this.renderProtocolHierarchy()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Port Distribution</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Distribution of network traffic across different port numbers
-                      </span>
-                    </div>
+                  </Panel>
+                  <Panel title="Port Distribution" description="Distribution of network traffic across different port numbers">
                     {this.renderPortDistribution()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 24 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Packet Size Distribution</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Histogram showing the distribution of packet sizes in the captured traffic
-                      </span>
-                    </div>
+                  </Panel>
+                  <Panel title="Packet Size Distribution" description="Histogram showing the distribution of packet sizes in the captured traffic">
                     {this.renderPacketSizeHistogram()}
-                  </Card>
+                  </Panel>
                 </Col>
-                
-                <Col span={12}>
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Protocol Distribution</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Pie chart showing the proportion of each protocol in total traffic
-                      </span>
-                    </div>
+                <Col xs={24} lg={12}>
+                  <Panel title="Protocol Distribution" description="Pie chart showing the proportion of each protocol in total traffic">
                     {this.renderProtocolDistributionPie()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Top Conversations (IP Pairs)</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Most active network conversations ranked by data volume or packet count
-                      </span>
-                    </div>
+                  </Panel>
+                  <Panel title="Top Conversations (IP Pairs)" description="Most active network conversations ranked by data volume or packet count">
                     {this.renderTopConversations()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Top Talkers (Most Active IPs)</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        IP addresses generating the most network traffic
-                      </span>
-                    </div>
+                  </Panel>
+                  <Panel title="Top Talkers (Most Active IPs)" description="IP addresses generating the most network traffic">
                     {this.renderTopTalkers()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Application Protocols</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Distribution of application-layer protocols (HTTP, DNS, SSH, etc.)
-                      </span>
-                    </div>
+                  </Panel>
+                  <Panel title="Application Protocols" description="Distribution of application-layer protocols (HTTP, DNS, SSH, etc.)">
                     {this.renderApplicationProtocols()}
-                  </Card>
-                  
-                  <Card style={{ marginBottom: 16 }}>
-                    <div style={{ marginBottom: 16 }}>
-                      <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Bidirectional Flows</h3>
-                      <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                        Analysis of two-way communication patterns between network endpoints
-                      </span>
-                    </div>
+                  </Panel>
+                  <Panel title="Bidirectional Flows" description="Analysis of two-way communication patterns between network endpoints">
                     {this.renderBidirectionalFlow()}
-                  </Card>
+                  </Panel>
                 </Col>
               </Row>
+              </>
+              )}
             </>
           )}
       </PageLayout>

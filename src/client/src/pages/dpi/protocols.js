@@ -2,7 +2,7 @@ import React from 'react';
 import { Column, Pie } from '../../components/charts';
 import { EmptyState } from '../../components/ui';
 import { colors } from '../../theme';
-import { Divider, Spin, Table } from 'antd';
+import { Divider, Spin, Table, Typography } from 'antd';
 
 /**
  * DPI page sections: protocol hierarchy, ports, application protocols, protocol shares.
@@ -74,9 +74,9 @@ export function renderProtocolHierarchy() {
         }
       />
       <Divider />
-      <div style={{ fontSize: '12px', color: 'var(--maip-text-secondary)' }}>
+      <Typography.Text type="secondary">
         {this.countDistinctProtocols()} distinct protocols/applications
-      </div>
+      </Typography.Text>
     </div>
   );
 }

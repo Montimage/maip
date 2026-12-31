@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Table, Tag,
+  Alert, Button, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Table, Tag,
   Tooltip, Typography,
 } from 'antd';
 import {
@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import PageLayout from '../components/PageLayout';
 import { SERVER_URL } from '../constants';
-import { ModelSelect, StatusTag } from '../components/ui';
+import { ModelSelect, Panel, SectionTitle, StatusTag } from '../components/ui';
 import notify from '../utils/notify';
 
 const { Text, Paragraph } = Typography;
@@ -419,18 +419,19 @@ export default function EdgesPage() {
 
   return (
     <PageLayout pageTitle="Edge Monitoring" pageSubTitle="Capture traffic on remote devices and analyse it in MAIP">
-      <Card bordered={false} bodyStyle={{ padding: 0 }}>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message="How it works"
-          description="Register a device reachable over SSH, then set up the MAIP agent on it (Docker is installed if needed). Captures run on the device and their CSV files are pulled into a new report every 5 seconds, ready for Deep Packet Inspection, Anomaly Prediction and rule-based alerts. Analyse runs a model on a capture and shows how many flows look anomalous. The agent port must be reachable from this server. On a nearly idle interface, results can take a while to appear."
-        />
-        <Space style={{ marginBottom: 16 }}>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Register edge</Button>
-          <Button icon={<ReloadOutlined />} onClick={load}>Refresh</Button>
-        </Space>
+      <Alert
+        type="info"
+        showIcon
+        message="How it works"
+        description="Register a device reachable over SSH, then set up the MAIP agent on it (Docker is installed if needed). Captures run on the device and their CSV files are pulled into a new report every 5 seconds, ready for Deep Packet Inspection, Anomaly Prediction and rule-based alerts. Analyse runs a model on a capture and shows how many flows look anomalous. The agent port must be reachable from this server. On a nearly idle interface, results can take a while to appear."
+      />
+      <SectionTitle>Devices</SectionTitle>
+      <Panel
+        extra={[
+          <Button key="add" type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Register edge</Button>,
+          <Button key="refresh" icon={<ReloadOutlined />} onClick={load}>Refresh</Button>,
+        ]}
+      >
         <Table
           rowKey="id"
           loading={loading}
@@ -439,7 +440,7 @@ export default function EdgesPage() {
           pagination={false}
           expandable={{ expandedRowRender: (e) => <EdgeDetail edge={e} onChanged={load} onAlerts={setAlerts} onAnalyse={setAnalyse} />, rowExpandable: () => true }}
         />
-      </Card>
+      </Panel>
       <AddEdgeModal open={adding} onClose={() => setAdding(false)} onAdded={load} />
       <CredentialsModal target={credentials} onClose={() => setCredentials(null)} onDone={load} />
       <AlertsModal target={alerts} onClose={() => setAlerts(null)} />

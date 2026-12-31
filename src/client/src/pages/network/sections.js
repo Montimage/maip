@@ -347,10 +347,10 @@ export function renderNetworkTopology() {
   // Render network topology graph using vis-network
   return (
     <div>
-      <div style={{ marginBottom: 12, fontSize: '12px', color: 'var(--maip-text-secondary)' }}>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
         <strong>{topologyData.nodes.length}</strong> nodes | 
         <strong> {topologyData.edges.length}</strong> connections
-      </div>
+      </Typography.Paragraph>
       <NetworkTopologyGraph 
         nodes={topologyData.nodes} 
         edges={topologyData.edges} 

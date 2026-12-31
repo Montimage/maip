@@ -1,5 +1,6 @@
 import React from 'react';
-import { Divider, Tooltip, Select, Row, Col, Table, Card } from 'antd';
+import { Tooltip, Select, Row, Col, Table } from 'antd';
+import { Panel, SectionTitle } from './ui';
 import { Bar, Box, Histogram, Heatmap } from './charts';
 import { colors } from '../theme';
 import { getConfigHistogram, getConfigBarPlot, getTableDatasetsStats } from '../utils';
@@ -187,19 +188,13 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
   return (
     <>
       {showSectionTitle && (
-        <Divider orientation="left" style={{ marginTop: 24 }}>
-          <h2 style={{ fontSize: '20px' }}>{sectionTitle}</h2>
-        </Divider>
+        <SectionTitle>{sectionTitle}</SectionTitle>
       )}
 
       {/* Histogram on left, Box Plot and Bar Plot on right */}
       <Row gutter={16}>
-        <Col span={12}>
-          <Card style={{ marginBottom: 16 }} id="histogram_plot">
-            <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Histogram Plot</h3>
-            <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-              Distribution of values for a single feature across all flows
-            </div>
+        <Col xs={24} lg={12}>
+          <Panel id="histogram_plot" title="Histogram Plot" description="Distribution of values for a single feature across all flows">
             <div style={{ marginBottom: 16 }}>
               <Tooltip title="Select the feature to plot on the histogram">
                 <Select
@@ -235,14 +230,10 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
             {configHistogram && (
               <Histogram {...configHistogram} />
             )}
-          </Card>
+          </Panel>
         </Col>
-        <Col span={12}>
-          <Card style={{ marginBottom: 16 }} id="box_plot">
-            <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Box Plot Comparison</h3>
-            <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-              Compare statistical distributions (quartiles, median, outliers) across multiple features
-            </div>
+        <Col xs={24} lg={12}>
+          <Panel id="box_plot" title="Box Plot Comparison" description="Compare statistical distributions (quartiles, median, outliers) across multiple features">
             <div style={{ marginBottom: 16 }}>
               <Tooltip title="Select features to compare (max 5)">
                 <Select
@@ -301,12 +292,8 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
                 }}
               />
             )}
-          </Card>
-          <Card style={{ marginBottom: 16 }} id="bar_plot">
-            <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Bar Plot (Categorical)</h3>
-            <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-              Frequency distribution of categorical feature values
-            </div>
+          </Panel>
+          <Panel id="bar_plot" title="Bar Plot (Categorical)" description="Frequency distribution of categorical feature values">
             <div style={{ marginBottom: 16 }}>
               <Tooltip title="Select a categorical feature">
                 <Select
@@ -331,16 +318,12 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
                 No categorical features available
               </div>
             )}
-          </Card>
+          </Panel>
         </Col>
       </Row>
 
       {/* Correlation Heatmap */}
-      <Card style={{ marginBottom: 16 }} id="correlation_heatmap">
-        <h3 style={{ fontSize: '16px', marginBottom: 16, fontWeight: 600 }}>Feature Correlation Heatmap</h3>
-        <div style={{ fontSize: 12, color: 'var(--maip-text-secondary)', marginBottom: 12 }}>
-          Shows Pearson correlation coefficients between features (top 15 numeric features)
-        </div>
+      <Panel id="correlation_heatmap" title="Feature Correlation Heatmap" description="Shows Pearson correlation coefficients between features (top 15 numeric features)">
         {correlationData.length > 0 && (
           <Heatmap
             data={correlationData}
@@ -379,7 +362,7 @@ export default function FeatureCharts({ data = [], scatterConfigBuilder, barFeat
             }}
           />
         )}
-      </Card>
+      </Panel>
     </>
   );
 }

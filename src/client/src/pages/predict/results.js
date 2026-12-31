@@ -1,9 +1,8 @@
 import React from 'react';
 import { Bar, Pie } from '../../components/charts';
-import { EmptyState, SectionTitle } from '../../components/ui';
+import { EmptyState, Panel, SectionTitle, StatTiles } from '../../components/ui';
 import { colors } from '../../theme';
-import { CheckCircleOutlined, FileTextOutlined, WarningOutlined } from '@ant-design/icons';
-import { Button, Card, Col, Modal, Row, Spin, Statistic, Table, Tag } from 'antd';
+import { Alert, Button, Col, Modal, Row, Spin, Table } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -14,7 +13,7 @@ import remarkGfm from 'remark-gfm';
 export function renderResults() {
   const { mode, modelId, predictStats, aggregateNormal, aggregateMalicious, lastSliceStats } = this.state;
 
-  let tableConfig, maliciousFlows, predictOutput;
+  let maliciousFlows, predictOutput;
   let normalFlows = 0;
   let totalFlows = 0;
   
@@ -23,28 +22,13 @@ export function renderResults() {
     normalFlows = aggregateNormal;
     maliciousFlows = aggregateMalicious;
     totalFlows = normalFlows + maliciousFlows;
-    const dataSource = [{ key: 'agg', "Normal flows": String(normalFlows), "Malicious flows": String(maliciousFlows), "Total flows": String(totalFlows) }];
-    const columns = [
-      { title: 'Normal flows', dataIndex: 'Normal flows', align: 'center' },
-      { title: 'Malicious flows', dataIndex: 'Malicious flows', align: 'center' },
-      { title: 'Total flows', dataIndex: 'Total flows', align: 'center' },
-    ];
-    tableConfig = { dataSource, columns, pagination: false };
   } else if (mode === 'online' && lastSliceStats) {
     const values = lastSliceStats.trim().split('\n')[1].split(',');
     const n = parseInt(values[0], 10) || 0;
     const m = parseInt(values[1], 10) || 0;
     normalFlows = n; maliciousFlows = m; totalFlows = n + m;
-    const dataSource = [{ key: 'last', "Normal flows": values[0], "Malicious flows": values[1], "Total flows": values[2] }];
-    const columns = [
-      { title: 'Normal flows', dataIndex: 'Normal flows', align: 'center' },
-      { title: 'Malicious flows', dataIndex: 'Malicious flows', align: 'center' },
-      { title: 'Total flows', dataIndex: 'Total flows', align: 'center' },
-    ];
-    tableConfig = { dataSource, columns, pagination: false };
   } else if (mode === 'offline' && predictStats) {
     const predictResult = this.handleTablePredictStats(predictStats);
-    tableConfig = predictResult.tableConfig;
     maliciousFlows = predictResult.maliciousFlows;
     normalFlows = predictResult.normalFlows;
     totalFlows = normalFlows + maliciousFlows;
@@ -153,97 +137,43 @@ export function renderResults() {
       
       { ((mode === 'offline' && predictStats && modelId && this.state.testingPcapFile) || (mode === 'online' && (this.state.hasResultsShown || aggregateNormal > 0 || aggregateMalicious > 0 || lastSliceStats || (this.state.attackRows && this.state.attackRows.length > 0)))) ? (
         <>
-          {/* Flow Statistics - DPI Style */}
-          <Card style={{ marginBottom: 24 }}>
-            <div style={{ textAlign: 'center', marginBottom: 16 }}>
-              <strong style={{ fontSize: 16 }}>Prediction Summary</strong>
-            </div>
-            <Row gutter={8}>
-              <Col xs={24} sm={8} md={4}>
-                <Card hoverable size="small" style={{ textAlign: 'center', minHeight: '92px' }}>
-                  <Statistic
-                    title={mode === 'offline' ? 'PCAP File' : 'Interface'}
-                    value={mode === 'offline' ? (this.state.testingPcapFile || 'N/A') : (this.state.interface || 'N/A')}
-                    valueStyle={{ fontSize: 11, fontWeight: 'bold', color: colors.purple, wordBreak: 'break-word', whiteSpace: 'normal', lineHeight: '1.3' }}
-                    prefix={<FileTextOutlined style={{ color: colors.purple, fontSize: '14px' }} />}
-                  />
-                </Card>
-              </Col>
-              <Col xs={24} sm={8} md={5}>
-                <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Total Flows"
-                    value={totalFlows}
-                    valueStyle={{ fontSize: 20, fontWeight: 'bold', color: colors.primary }}
-                  />
-                </Card>
-              </Col>
-              <Col xs={24} sm={8} md={5}>
-                <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Normal Flows"
-                    value={normalFlows}
-                    valueStyle={{ fontSize: 20, fontWeight: 'bold', color: colors.success }}
-                    prefix={<CheckCircleOutlined />}
-                  />
-                </Card>
-              </Col>
-              <Col xs={24} sm={8} md={5}>
-                <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Malicious Flows"
-                    value={maliciousFlows}
-                    valueStyle={{ fontSize: 20, fontWeight: 'bold', color: maliciousFlows > 0 ? colors.error : colors.success }}
-                    prefix={<WarningOutlined />}
-                  />
-                </Card>
-              </Col>
-              <Col xs={24} sm={8} md={5}>
-                <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Malicious Rate"
-                    value={(maliciousRate * 100).toFixed(1)}
-                    suffix="%"
-                    valueStyle={{ fontSize: 20, fontWeight: 'bold', color: maliciousRate > 0 ? colors.error : colors.success }}
-                  />
-                </Card>
-              </Col>
-            </Row>
-            
-            {/* Prediction Status Banner - Centered below the boxes, inside card */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 24 }}>
-              <span style={{ fontSize: 16, fontWeight: 'bold' }}>{predictOutput}</span>
-              {maliciousFlows > 0 ? (
-                <Tag color="error" icon={<WarningOutlined />}>MALICIOUS DETECTED</Tag>
-              ) : (
-                <Tag color="success" icon={<CheckCircleOutlined />}>NORMAL TRAFFIC</Tag>
-              )}
-            </div>
-          </Card>
-          
-          {/* Visualizations */}
-          <Row gutter={16} style={{ marginBottom: 24 }}>
+          <Panel
+            title="Prediction Summary"
+            description={`${mode === 'offline' ? `PCAP file ${this.state.testingPcapFile || 'N/A'}` : `Interface ${this.state.interface || 'N/A'}`} · model ${modelId || 'N/A'}`}
+          >
+            <StatTiles items={[
+              { label: 'Total Flows', value: totalFlows },
+              { label: 'Normal Flows', value: normalFlows, color: colors.success },
+              { label: 'Malicious Flows', value: maliciousFlows || 0, color: maliciousFlows > 0 ? colors.error : undefined },
+              { label: 'Malicious Rate', value: (maliciousRate * 100).toFixed(1), suffix: '%', color: maliciousRate > 0 ? colors.error : undefined },
+            ]} />
+            {predictOutput && (
+              <Alert
+                type={maliciousFlows > 0 ? 'error' : 'success'}
+                showIcon
+                message={predictOutput}
+              />
+            )}
+          </Panel>
+
+          <Row gutter={16}>
             <Col xs={24} lg={12}>
-              <Card style={{ height: '100%' }}>
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Flow Distribution</h3>
-                  <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                    Proportion of normal vs malicious flows detected by the model
-                  </span>
-                </div>
+              <Panel
+                title="Flow Distribution"
+                description="Proportion of normal vs malicious flows detected by the model"
+                style={{ height: 'calc(100% - 16px)' }}
+              >
                 <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 300 }}>
                   <Pie {...donutConfig} style={{ height: 280 }} />
                 </div>
-              </Card>
+              </Panel>
             </Col>
             <Col xs={24} lg={12}>
-              <Card style={{ height: '100%' }}>
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Top IP Addresses</h3>
-                  <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                    IP addresses most frequently involved in malicious flows
-                  </span>
-                </div>
+              <Panel
+                title="Top IP Addresses"
+                description="IP addresses most frequently involved in malicious flows"
+                style={{ height: 'calc(100% - 16px)' }}
+              >
                 {topSourcesData && topSourcesData.topSrcIPs && topSourcesData.topSrcIPs.length > 0 ? (
                   <Bar
                     data={topSourcesData.topSrcIPs}
@@ -261,17 +191,14 @@ export function renderResults() {
                 ) : (
                   <EmptyState description="No malicious flows detected yet" style={{ minHeight: 300, display: 'flex', flexDirection: 'column', justifyContent: 'center' }} />
                 )}
-              </Card>
+              </Panel>
             </Col>
           </Row>
-          
+
           {this.state.attackRows && this.state.attackRows.length > 0 && (
             <>
               <SectionTitle>Malicious Flows</SectionTitle>
-              <Card>
-                <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h3 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Detected Malicious Flows</h3>
-                </div>
+              <Panel>
                 <Table
                   dataSource={this.state.attackRows}
                   columns={[...this.state.attackFlowColumns, ...this.state.mitigationColumns]}
@@ -281,7 +208,7 @@ export function renderResults() {
                   pagination={{ ...this.state.attackPagination, showSizeChanger: true, showTotal: (total) => `Total ${total} flows` }}
                   onChange={(pagination) => onSyncPaginate(pagination)}
                 />
-              </Card>
+              </Panel>
             </>
           )}
           
@@ -324,8 +251,11 @@ export function renderResults() {
             )}
           </Modal>
         </>
-      ) : null}
-
+      ) : (
+        <Panel>
+          <EmptyState description={mode === 'offline' ? 'Select a model and a PCAP file, then predict' : 'Select a model and an interface, then start'} />
+        </Panel>
+      )}
     </>
   );
 }

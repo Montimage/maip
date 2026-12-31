@@ -1,10 +1,9 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
 import PageLayout from '../components/PageLayout';
-import { Slider, Table, Col, Row, Card, Statistic, Spin } from 'antd';
+import { Slider, Table, Col, Row, Spin, Typography } from 'antd';
 import { Heatmap, Column } from '../components/charts';
-import { SectionTitle, ModelSelect, EmptyState, ErrorAlert } from '../components/ui';
-import { colors } from '../theme';
+import { SectionTitle, ModelSelect, EmptyState, ErrorAlert, Panel, Field, StatTiles } from '../components/ui';
 import {
   requestAllModels,
   requestModel,
@@ -167,15 +166,9 @@ class AccountabilityPage extends Component {
 
     return (
       <Spin spinning={loading} tip="Loading model data...">
-        <Row gutter={[24, 24]}>
-          <Col span={12}>
-            <Card style={{ marginBottom: 16, height: '100%' }}>
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model Performance</h3>
-                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                  Performance metrics per class for the selected model
-                </span>
-              </div>
+        <Row gutter={16}>
+          <Col xs={24} lg={12}>
+            <Panel title="Model Performance" description="Performance metrics per class for the selected model" style={{ height: 'calc(100% - 16px)' }}>
               {modelId && dataStats && dataStats.length > 0 && (
                 <Table 
                   columns={columnsPerfStats} 
@@ -185,17 +178,11 @@ class AccountabilityPage extends Component {
                 />
               )}
               {!modelId && <EmptyState description="Select a model to see its metrics" />}
-            </Card>
+            </Panel>
           </Col>
 
-          <Col span={12}>
-            <Card style={{ marginBottom: 16, height: '100%' }}>
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Confusion Matrix</h3>
-                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                  True/False Positives/Negatives for the current threshold
-                </span>
-              </div>
+          <Col xs={24} lg={12}>
+            <Panel title="Confusion Matrix" description="True/False Positives/Negatives for the current threshold" style={{ height: 'calc(100% - 16px)' }}>
               {modelId && configCM && configCM.data && (
                 <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
                   <div className={cmStyle}>
@@ -204,34 +191,22 @@ class AccountabilityPage extends Component {
                 </div>
               )}
               {!modelId && <EmptyState description="Select a model to see its metrics" />}
-            </Card>
+            </Panel>
           </Col>
 
-          <Col span={12}>
-            <Card style={{ marginBottom: 16, height: '100%' }}>
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Classification Distribution</h3>
-                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                  Fraction of each class above and below the current cutoff
-                </span>
-              </div>
+          <Col xs={24} lg={12}>
+            <Panel title="Classification Distribution" description="Fraction of each class above and below the current cutoff" style={{ height: 'calc(100% - 16px)' }}>
               {modelId && configClassification && configClassification.data && configClassification.data.length > 0 && (
                 <div style={{ height: 300 }}>
                   <Column {...configClassification} />
                 </div>
               )}
               {!modelId && <EmptyState description="Select a model to see its metrics" />}
-            </Card>
+            </Panel>
           </Col>
 
-          <Col span={12}>
-            <Card style={{ marginBottom: 16, height: '100%' }}>
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Currentness Metrics</h3>
-                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                  XAI method execution time compared to base model inference
-                </span>
-              </div>
+          <Col xs={24} lg={12}>
+            <Panel title="Currentness Metrics" description="XAI method execution time compared to base model inference" style={{ height: 'calc(100% - 16px)' }}>
               {modelId && dataCurrentnessMetric && dataCurrentnessMetric.length > 0 && (
                 <Table 
                   columns={COLUMNS_CURRENTNESS_METRICS} 
@@ -241,7 +216,7 @@ class AccountabilityPage extends Component {
                 />
               )}
               {!modelId && <EmptyState description="Select a model to see its metrics" />}
-            </Card>
+            </Panel>
           </Col>
         </Row>
       </Spin>
@@ -262,55 +237,29 @@ class AccountabilityPage extends Component {
       >
         <SectionTitle>Configuration</SectionTitle>
 
-        <Card style={{ marginBottom: 16 }}>
-          <Row gutter={16} align="middle" justify="center">
-            <Col flex="none">
-              <strong style={{ marginRight: 4 }}><span style={{ color: colors.error }}>* </span>Model:</strong>
-            </Col>
-            <Col>
-              <ModelSelect
-                models={getFilteredModelsOptions(this.props.models)}
-                style={{ width: 400 }}
-                loading={this.state.loading}
-                value={modelId}
-                disabled={isModelIdPresent()}
-                onChange={(value) => {
-                  this.setState({ modelId: value });
-                }}
-              />
-            </Col>
-          </Row>
+        <Panel>
+          <Field label="Model" required style={{ marginBottom: 16 }}>
+            <ModelSelect
+              models={getFilteredModelsOptions(this.props.models)}
+              style={{ width: 400, maxWidth: '100%' }}
+              loading={this.state.loading}
+              value={modelId}
+              disabled={isModelIdPresent()}
+              onChange={(value) => {
+                this.setState({ modelId: value });
+              }}
+            />
+          </Field>
 
-          <div style={{ marginTop: 24 }}>
-            <Row gutter={24} style={{ marginBottom: 20 }}>
-              <Col span={12}>
-                <Card size="small" style={{ textAlign: 'center', background: 'var(--maip-bg-subtle)' }}>
-                  <Statistic
-                    title="Probability Threshold"
-                    value={this.state.cutoffProb}
-                    precision={2}
-                    valueStyle={{ color: colors.primary, fontSize: '20px' }}
-                  />
-                </Card>
-              </Col>
-              <Col span={12}>
-                <Card size="small" style={{ textAlign: 'center', background: 'var(--maip-bg-subtle)' }}>
-                  <Statistic
-                    title="Percentile Threshold"
-                    value={this.state.cutoffPercentile * 100}
-                    precision={1}
-                    suffix="%"
-                    valueStyle={{ color: colors.success, fontSize: '20px' }}
-                  />
-                </Card>
-              </Col>
-            </Row>
+          <div>
+            <StatTiles items={[
+              { label: 'Probability Threshold', value: Number(this.state.cutoffProb).toFixed(2) },
+              { label: 'Percentile Threshold', value: (this.state.cutoffPercentile * 100).toFixed(1), suffix: '%' },
+            ]} />
 
-            <Row gutter={24} style={{ marginTop: 24 }}>
-              <Col span={12}>
-                <div style={{ marginBottom: 8 }}>
-                  <strong>Prediction Probability Cutoff</strong>
-                </div>
+            <Row gutter={24}>
+              <Col xs={24} md={12}>
+                <Typography.Text strong>Prediction Probability Cutoff</Typography.Text>
                 <Slider
                   marks={{
                     0.01: '0.01',
@@ -328,10 +277,8 @@ class AccountabilityPage extends Component {
                   disabled={this.state.loading}
                 />
               </Col>
-              <Col span={12}>
-                <div style={{ marginBottom: 8 }}>
-                  <strong>Sample Percentile Cutoff</strong>
-                </div>
+              <Col xs={24} md={12}>
+                <Typography.Text strong>Sample Percentile Cutoff</Typography.Text>
                 <Slider
                   marks={{
                     0.01: '0.01',
@@ -351,7 +298,7 @@ class AccountabilityPage extends Component {
               </Col>
             </Row>
           </div>
-        </Card>
+        </Panel>
 
         <SectionTitle>Accountability Metrics</SectionTitle>
         

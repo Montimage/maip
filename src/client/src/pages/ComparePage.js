@@ -1,11 +1,10 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
-import { Row, Col, Tooltip, Table, Card, Tag } from "antd";
+import { Row, Col, Tooltip, Table, Tag, Alert, Typography } from "antd";
 import PageLayout from '../components/PageLayout';
 import { Heatmap, Column } from '../components/charts';
-import { SectionTitle, ModelSelect, EmptyState } from '../components/ui';
+import { SectionTitle, ModelSelect, EmptyState, Panel } from '../components/ui';
 import { colors } from '../theme';
-import { SwapOutlined } from '@ant-design/icons';
 import {
   requestAllModels,
 } from "../actions";
@@ -163,12 +162,10 @@ class ModelsPage extends Component {
         {/* Configuration Section */}
         <SectionTitle>Configuration</SectionTitle>
         
-        <Card style={{ marginBottom: 16 }}>
+        <Panel>
           <Row gutter={16}>
             <Col span={12}>
-              <div style={{ marginBottom: 8 }}>
-                <strong>Model 1</strong>
-              </div>
+              <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>Model 1</Typography.Text>
               <Tooltip title="Select the first model to compare">
                 <ModelSelect
                   models={modelOptions}
@@ -183,9 +180,7 @@ class ModelsPage extends Component {
             </Col>
 
             <Col span={12}>
-              <div style={{ marginBottom: 8 }}>
-                <strong>Model 2</strong>
-              </div>
+              <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>Model 2</Typography.Text>
               <Tooltip title="Select the second model to compare">
                 <ModelSelect
                   models={modelOptions}
@@ -199,12 +194,12 @@ class ModelsPage extends Component {
               </Tooltip>
             </Col>
           </Row>
-        </Card>
+        </Panel>
         
         {/* Results Section */}
+        <SectionTitle>Comparison Results</SectionTitle>
         {selectedModelLeft && selectedModelRight && (
           <>
-            <SectionTitle>Comparison Results</SectionTitle>
             
             {/* Overall Performance Status */}
             {dataStatsLeft && dataStatsRight && (() => {
@@ -239,47 +234,32 @@ class ModelsPage extends Component {
               });
               
               let summaryText = '';
-              let summaryIcon = '';
-              let summaryColor = colors.primary;
+              let summaryType = 'info';
               
               if (leftWins > rightWins) {
                 summaryText = `${selectedModelLeft} performs better overall`;
-                summaryIcon = '🏆';
-                summaryColor = colors.primary;
+                summaryType = 'info';
               } else if (rightWins > leftWins) {
                 summaryText = `${selectedModelRight} performs better overall`;
-                summaryIcon = '🏆';
-                summaryColor = colors.success;
+                summaryType = 'success';
               } else {
                 summaryText = `Both models show comparable performance`;
-                summaryIcon = '🤝';
-                summaryColor = colors.purple;
+                summaryType = 'info';
               }
               
               return (
-                <Card size="small" style={{ marginBottom: 12, backgroundColor: `${summaryColor}1f`, border: `1px solid ${summaryColor}` }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px 0' }}>
-                    <span style={{ fontSize: '16px', marginRight: '6px' }}>{summaryIcon}</span>
-                    <span style={{ fontSize: '14px', fontWeight: 600, color: summaryColor }}>
-                      {summaryText}
-                    </span>
-                  </div>
-                </Card>
+                <Alert type={summaryType} showIcon message={summaryText} style={{ marginBottom: 16 }} />
               );
             })()}
             
             {/* Model Configuration Comparison */}
             {dataBuildConfigLeft && dataBuildConfigRight && (
-          <Card style={{ marginBottom: 16 }}>
-            <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Model Configuration Comparison</h3>
-            <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-              Compare all model configurations including training parameters, datasets, algorithms, features, and scalers
-            </div>
+          <Panel title="Model Configuration Comparison" description="Compare all model configurations including training parameters, datasets, algorithms, features, and scalers">
             <Row gutter={16}>
               <Col span={12}>
                 {selectedModelLeft && dataBuildConfigLeft ? (
                   <>
-                    <div style={{ marginBottom: 12, fontSize: '13px', fontWeight: 600, color: 'var(--maip-text-secondary)' }}>
+                    <div style={{ marginBottom: 12 }}>
                       <Tag color="blue">{selectedModelLeft}</Tag>
                     </div>
                     <Table 
@@ -298,7 +278,7 @@ class ModelsPage extends Component {
               <Col span={12}>
                 {selectedModelRight && dataBuildConfigRight ? (
                   <>
-                    <div style={{ marginBottom: 12, fontSize: '13px', fontWeight: 600, color: 'var(--maip-text-secondary)' }}>
+                    <div style={{ marginBottom: 12 }}>
                       <Tag color="green">{selectedModelRight}</Tag>
                     </div>
                     <Table 
@@ -315,23 +295,19 @@ class ModelsPage extends Component {
                 )}
               </Col>
             </Row>
-          </Card>
+          </Panel>
             )}
             
             {/* Model Performance Comparison */}
             {dataStatsLeft && dataStatsRight && (
-          <Card style={{ marginBottom: 16 }}>
-            <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Performance Metrics Comparison</h3>
-            <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-              Detailed performance statistics including precision, recall, and F1-score for each class
-            </div>
+          <Panel title="Performance Metrics Comparison" description="Detailed performance statistics including precision, recall, and F1-score for each class">
             <Row gutter={16}>
               <Col span={12}>
                 {selectedModelLeft && dataStatsLeft ? (
                   <>
-                    <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
+                    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
                       Performance for <Tag color="blue">{selectedModelLeft}</Tag>
-                    </div>
+                    </Typography.Text>
                     <Table 
                       columns={columnsPerfStats} 
                       dataSource={dataStatsLeft} 
@@ -348,9 +324,9 @@ class ModelsPage extends Component {
               <Col span={12}>
                 {selectedModelRight && dataStatsRight ? (
                   <>
-                    <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
+                    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
                       Performance for <Tag color="green">{selectedModelRight}</Tag>
-                    </div>
+                    </Typography.Text>
                     <Table 
                       columns={columnsPerfStats} 
                       dataSource={dataStatsRight} 
@@ -365,23 +341,19 @@ class ModelsPage extends Component {
                 )}
               </Col>
             </Row>
-          </Card>
+          </Panel>
             )}
             
             {/* Confusion Matrix Comparison */}
             {cmConfigLeft && cmConfigRight && (
-          <Card style={{ marginBottom: 16 }}>
-            <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Confusion Matrix Comparison</h3>
-            <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-              Visual heatmap comparison showing true vs predicted classifications for each model
-            </div>
+          <Panel title="Confusion Matrix Comparison" description="Visual heatmap comparison showing true vs predicted classifications for each model">
             <Row gutter={16}>
               <Col span={12}>
                 {selectedModelLeft && cmConfigLeft ? (
                   <>
-                    <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)', textAlign: 'center' }}>
+                    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12, textAlign: 'center' }}>
                       Confusion Matrix for <Tag color="blue">{selectedModelLeft}</Tag>
-                    </div>
+                    </Typography.Text>
                     <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
                       <div className={cmStyle}>
                         <Heatmap {...cmConfigLeft}/>
@@ -397,9 +369,9 @@ class ModelsPage extends Component {
               <Col span={12}>
                 {selectedModelRight && cmConfigRight ? (
                   <>
-                    <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)', textAlign: 'center' }}>
+                    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12, textAlign: 'center' }}>
                       Confusion Matrix for <Tag color="green">{selectedModelRight}</Tag>
-                    </div>
+                    </Typography.Text>
                     <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
                       <div className={cmStyle}>
                         <Heatmap {...cmConfigRight}/>
@@ -413,18 +385,14 @@ class ModelsPage extends Component {
                 )}
               </Col>
             </Row>
-          </Card>
+          </Panel>
             )}
             
             {/* Performance Summary & Visual Metrics - Side by Side */}
             {dataStatsLeft && dataStatsRight && (
-              <Row gutter={16} style={{ marginBottom: 16 }}>
+              <Row gutter={16}>
                 <Col span={12}>
-                  <Card style={{ height: '100%' }}>
-                    <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Performance Summary</h3>
-                    <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                      Head-to-head comparison showing which model wins in each key performance metric
-                    </div>
+                  <Panel style={{ height: '100%' }} title="Performance Summary" description="Head-to-head comparison showing which model wins in each key performance metric">
             {selectedModelLeft && selectedModelRight && dataStatsLeft && dataStatsRight ? (
               <>
                 <Table
@@ -523,15 +491,11 @@ class ModelsPage extends Component {
                 Select both models to see performance summary
               </div>
             )}
-                  </Card>
+                  </Panel>
                 </Col>
                 
                 <Col span={12}>
-                  <Card style={{ height: '100%' }}>
-                    <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Visual Performance Comparison</h3>
-                    <div style={{ marginBottom: 12, fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                      Side-by-side bar chart visualization of accuracy, precision, recall, and F1-score
-                    </div>
+                  <Panel style={{ height: '100%' }} title="Visual Performance Comparison" description="Side-by-side bar chart visualization of accuracy, precision, recall, and F1-score">
             {selectedModelLeft && selectedModelRight && dataStatsLeft && dataStatsRight ? (
               <>
                 <Column
@@ -611,7 +575,7 @@ class ModelsPage extends Component {
                 Select both models to see visual comparison
               </div>
             )}
-                  </Card>
+                  </Panel>
                 </Col>
               </Row>
             )}
@@ -619,13 +583,9 @@ class ModelsPage extends Component {
         )}
         
         {(!selectedModelLeft || !selectedModelRight) && (
-          <Card style={{ marginBottom: 16, marginTop: 16 }}>
-            <EmptyState
-              image={<SwapOutlined style={{ fontSize: '48px', color: 'var(--maip-text-secondary)' }} />}
-              description="Select two models to view comparison results"
-              style={{ padding: '60px 20px' }}
-            />
-          </Card>
+          <Panel>
+            <EmptyState description="Select two models to view comparison results" />
+          </Panel>
         )}
       </PageLayout>
     );

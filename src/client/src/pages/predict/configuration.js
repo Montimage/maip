@@ -1,10 +1,9 @@
 import React from 'react';
 import PcapPicker from '../../components/PcapPicker';
-import { ModelSelect, SectionTitle } from '../../components/ui';
-import { colors } from '../../theme';
+import { Field, ModelSelect, Panel, SectionTitle } from '../../components/ui';
 import { getFilteredModelsOptions } from '../../utils';
 import { LockOutlined, PlayCircleOutlined, StopOutlined } from '@ant-design/icons';
-import { Button, Card, Col, Divider, InputNumber, Row, Select, Space, Tooltip, message } from 'antd';
+import { Button, Flex, InputNumber, Select, Space, Tooltip, message } from 'antd';
 
 // Results of a previous prediction, cleared whenever the PCAP changes
 const EMPTY_PREDICTION = {
@@ -30,13 +29,10 @@ export function renderConfiguration() {
   return (
     <>
       <SectionTitle>Configuration</SectionTitle>
-      
-      <Card style={{ marginBottom: 16 }}>
-        <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-          <Col flex="none">
-            <strong style={{ marginRight: 8 }}>Mode:</strong>
-          </Col>
-          <Col flex="none">
+
+      <Panel>
+        <Flex gap={16} wrap="wrap" align="center">
+          <Field label="Mode">
             <Select
               value={mode}
               onChange={(value) => {
@@ -45,7 +41,7 @@ export function renderConfiguration() {
                   message.warning('Administrator privileges required for online predictions');
                   return;
                 }
-                this.setState({ 
+                this.setState({
                   mode: value,
                   predictStats: null,
                   attackRows: [],
@@ -55,7 +51,7 @@ export function renderConfiguration() {
                   hasResultsShown: false,
                 });
               }}
-              style={{ width: 200 }}
+              style={{ width: 180 }}
               disabled={isRunning || isCapturing}
             >
               <Select.Option value="offline">Offline (PCAP)</Select.Option>
@@ -65,36 +61,23 @@ export function renderConfiguration() {
                 </Tooltip>
               </Select.Option>
             </Select>
-          </Col>
-        </Row>
-        
-        <Divider style={{ margin: '16px 0' }} />
-      
-      {mode === 'offline' ? (
-        <>
-          <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-            <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-              <strong><span style={{ color: colors.error }}>* </span>Model:</strong>
-            </Col>
-            <Col span={18}>
-              <ModelSelect
-                models={modelsOptions}
-                style={{ maxWidth: 500 }}
-                value={this.state.modelId}
-                disabled={isRunning}
-                onChange={(value) => {
-                  this.setState({ modelId: value, predictStats: null });
-                }}
-              />
-            </Col>
-          </Row>
-          
-          <Row gutter={16} align="top" style={{ marginBottom: 16 }}>
-            <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-              <strong><span style={{ color: colors.error }}>* </span>PCAP File:</strong>
-            </Col>
-            <Col span={18}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          </Field>
+
+          <Field label="Model" required>
+            <ModelSelect
+              models={modelsOptions}
+              style={{ width: 240 }}
+              value={this.state.modelId}
+              disabled={mode === 'offline' ? isRunning : (this.isModelIdPresent() || isCapturing)}
+              onChange={(value) => {
+                this.setState(mode === 'offline' ? { modelId: value, predictStats: null } : { modelId: value });
+              }}
+            />
+          </Field>
+
+          {mode === 'offline' ? (
+            <>
+              <Field label="PCAP file" required>
                 <PcapPicker
                   pcaps={this.state.pcapFiles}
                   value={this.state.testingPcapFile}
@@ -124,13 +107,7 @@ export function renderConfiguration() {
                     this.fetchPcapFiles();
                   }}
                 />
-              </div>
-            </Col>
-          </Row>
-          
-          <Row gutter={16} align="middle" style={{ marginTop: 24 }}>
-            <Col span={6}></Col>
-            <Col span={18}>
+              </Field>
               <Button type="primary"
                 icon={<PlayCircleOutlined />}
                 onClick={this.handlePredictOffline}
@@ -139,81 +116,41 @@ export function renderConfiguration() {
               >
                 Predict
               </Button>
-            </Col>
-          </Row>
-        </>
-      ) : (
-        <>
-          <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-            <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-              <strong><span style={{ color: colors.error }}>* </span>Model:</strong>
-            </Col>
-            <Col span={18}>
-              <ModelSelect
-                models={modelsOptions}
-                style={{ maxWidth: 500 }}
-                value={this.state.modelId}
-                disabled={this.isModelIdPresent() || isCapturing}
-                onChange={(value) => {
-                  this.setState({ modelId: value });
-                }}
-              />
-            </Col>
-          </Row>
-          
-          <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-            <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-              <strong><span style={{ color: colors.error }}>* </span>Interface:</strong>
-            </Col>
-            <Col span={18}>
-              <Select placeholder="Select a network interface ..."
-                style={{ width: '100%', maxWidth: 500 }}
-                allowClear showSearch
-                disabled={isCapturing}
-                value={this.state.interface}
-                onChange={v => this.setState({ interface: v })}
-                options={this.state.interfacesOptions}
-              />
-            </Col>
-          </Row>
-          
-          <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-            <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-              <strong>Window (s):</strong>
-            </Col>
-            <Col span={18}>
-              <InputNumber 
-                min={3} 
-                max={60} 
-                disabled={isCapturing}
-                value={this.state.windowSec} 
-                defaultValue={10} 
-                onChange={(v) => this.setState({ windowSec: v || 10 })}
-                style={{ width: 100 }}
-              />
-            </Col>
-          </Row>
-          
-          <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-            <Col span={6} style={{ textAlign: 'right', paddingRight: 16 }}>
-              <strong>Duration (s):</strong>
-            </Col>
-            <Col span={18}>
-              <InputNumber
-                min={this.state.windowSec}
-                max={3600}
-                disabled={isCapturing}
-                value={this.state.totalDurationSec}
-                placeholder="Until Stop"
-                onChange={(v) => this.setState({ totalDurationSec: (v === undefined || v === null) ? null : v })}
-                style={{ width: 150 }}
-              />
-            </Col>
-          </Row>
-          
-          <Row gutter={16} align="middle" style={{ marginTop: 24 }}>
-            <Col span={6}></Col>
-            <Col span={18}>
+            </>
+          ) : (
+            <>
+              <Field label="Interface" required>
+                <Select placeholder="Select a network interface ..."
+                  style={{ width: 220 }}
+                  allowClear showSearch
+                  disabled={isCapturing}
+                  value={this.state.interface}
+                  onChange={v => this.setState({ interface: v })}
+                  options={this.state.interfacesOptions}
+                />
+              </Field>
+              <Field label="Window (s)">
+                <InputNumber
+                  min={3}
+                  max={60}
+                  disabled={isCapturing}
+                  value={this.state.windowSec}
+                  defaultValue={10}
+                  onChange={(v) => this.setState({ windowSec: v || 10 })}
+                  style={{ width: 90 }}
+                />
+              </Field>
+              <Field label="Duration (s)">
+                <InputNumber
+                  min={this.state.windowSec}
+                  max={3600}
+                  disabled={isCapturing}
+                  value={this.state.totalDurationSec}
+                  placeholder="Until Stop"
+                  onChange={(v) => this.setState({ totalDurationSec: (v === undefined || v === null) ? null : v })}
+                  style={{ width: 120 }}
+                />
+              </Field>
               <Space size="small">
                 <Button
                   type="primary"
@@ -231,12 +168,10 @@ export function renderConfiguration() {
                   Stop
                 </Button>
               </Space>
-            </Col>
-          </Row>
-        </>
-      )}
-      </Card>
-
+            </>
+          )}
+        </Flex>
+      </Panel>
     </>
   );
 }

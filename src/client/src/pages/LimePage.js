@@ -1,12 +1,11 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
 import PageLayout from '../components/PageLayout';
-import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Card, Alert } from 'antd';
+import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Alert } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { InfoCircleOutlined } from '@ant-design/icons';
 import { Bar, Pie } from '../components/charts';
-import { SectionTitle, ModelSelect } from '../components/ui';
+import { SectionTitle, ModelSelect, Panel, EmptyState } from '../components/ui';
 import notify from '../utils/notify';
 import { colors } from '../theme';
 import { useUserRole } from '../hooks/useUserRole';
@@ -386,16 +385,11 @@ class LimePage extends Component {
         
         <SectionTitle>Configuration</SectionTitle>
         
-        <Row gutter={24} style={{ marginBottom: 24 }}>
-          <Col xs={24} lg={24}>
-            <Card
-              bordered={false}
-              style={{ height: '100%' }}
-            >
-              <Row gutter={24}>
-                <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
-                  <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560, width: '100%', margin: '0 auto' }}>
-          <Form.Item name="model" label={<strong><span style={{ color: colors.error }}>* </span>Model</strong>}
+        <Panel>
+              <Row gutter={[24, 16]}>
+                <Col xs={24} lg={12}>
+                  <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560 }}>
+          <Form.Item name="model" label="Model" required
             style={{ flex: 'none', marginBottom: 10 }}
           >
             <Tooltip title="Select a model to perform LIME method.">
@@ -423,7 +417,7 @@ class LimePage extends Component {
               />
             </Tooltip>
           </Form.Item>
-          <Form.Item label={<strong>Sample ID</strong>} style={{ marginBottom: 10 }}>
+          <Form.Item label="Sample ID" style={{ marginBottom: 10 }}>
             <div style={{ display: 'inline-flex' }}>
               <Form.Item label="id" name="id" noStyle>
                 <Tooltip title="Select a sample to be explained.">
@@ -442,7 +436,7 @@ class LimePage extends Component {
               </Form.Item>
             </div>
           </Form.Item>
-          <Form.Item name="slider" label={<strong>Features to display</strong>}
+          <Form.Item name="slider" label="Features to display"
             style={{ marginBottom: -5 }}>
             <Slider
               marks={XAI_SLIDER_MARKS}
@@ -451,7 +445,7 @@ class LimePage extends Component {
               onChange={v => this.setState({ maxDisplay: v })}
             />
           </Form.Item>
-          <Form.Item name="checkbox" label={<strong>Contributions to display</strong>}
+          <Form.Item name="checkbox" label="Contributions to display"
             valuePropName="checked"
             style={{ flex: 'none', marginBottom: 10 }}>
             <Checkbox.Group
@@ -460,7 +454,7 @@ class LimePage extends Component {
               onChange={this.handleContributionsChange}
             />
           </Form.Item>
-          <Form.Item name="select" label={<strong>Feature(s) to mask</strong>}
+          <Form.Item name="select" label="Feature(s) to mask"
             style={{ flex: 'none', marginBottom: 10 }}>
             <Select
               mode="multiple"
@@ -486,8 +480,7 @@ class LimePage extends Component {
                            "Get AI explanation of LIME results"}>
               <Button 
                 style={{ marginLeft: 8 }} 
-                htmlType="button" 
-                type="primary"
+                htmlType="button"
                 onClick={() => this.handleAskAssistantLime()}
                 disabled={!this.state.modelId || this.state.limeValues.length === 0 || 
                          !this.props.userRole?.isAdmin}
@@ -499,92 +492,73 @@ class LimePage extends Component {
           </div>
                   </Form>
                 </Col>
-                <Col xs={24} lg={12} style={{ display: 'flex', justifyContent: 'center' }}>
+                <Col xs={24} lg={12}>
                   <Alert
                     type="info"
                     showIcon
-                    icon={<InfoCircleOutlined />}
-                    style={{ maxWidth: 560, width: '100%', margin: '0 auto', alignSelf: 'flex-start' }}
-                    message={<Typography.Text strong style={{ fontSize: 14 }}>LIME Method Overview</Typography.Text>}
-                    description={
-                      <Typography.Paragraph style={{ marginBottom: 0, lineHeight: 1.4, fontSize: 13 }}>
-                        <strong>Local Interpretable Model-Agnostic Explanations (LIME)</strong> trains a simple local surrogate model around a specific prediction to approximate the model's behavior. It perturbs the input data and observes how predictions change, then fits an interpretable model (like linear regression) to explain that single prediction.
-                      </Typography.Paragraph>
-                    }
+                    message="LIME method overview"
+                    description={<><strong>Local Interpretable Model-Agnostic Explanations (LIME)</strong> trains a simple local surrogate model around a specific prediction to approximate the model's behavior. It perturbs the input data and observes how predictions change, then fits an interpretable model (like linear regression) to explain that single prediction.</>}
                   />
                 </Col>
               </Row>
-            </Card>
-          </Col>
-        </Row>
+        </Panel>
 
         <SectionTitle>Results</SectionTitle>
         
         <Row gutter={16}>
-          <Col span={12}>
-            <Card style={{ marginBottom: 16 }}>
-              <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>LIME Explanation</h3>
-                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                  Local model explanation showing feature contributions to the prediction
-                </span>
-              </div>
-              {limeValuesBarConfig && (
+          <Col xs={24} lg={12}>
+            <Panel
+              title="LIME Explanation"
+              description="Local model explanation showing feature contributions to the prediction"
+            >
+              {limeValuesBarConfig.data.length > 0 ? (
                 <Bar {...limeValuesBarConfig} />
+              ) : (
+                <EmptyState description="Run LIME Explain to see the feature contributions" />
               )}
-            </Card>
+            </Panel>
           </Col>
 
-          <Col span={12}>
-            <Card style={{ marginBottom: 16, height: 'fit-content' }}>
-              <div style={{ marginBottom: 8 }}>
-                <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>Prediction - Sample ID {sampleId}</h3>
-                <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                  Model's predicted probabilities for normal and malicious traffic classes
-                </span>
-              </div>
+          <Col xs={24} lg={12}>
+            <Panel
+              title={`Prediction - Sample ID ${sampleId}`}
+              description="Model's predicted probabilities for normal and malicious traffic classes"
+            >
               {!isFlowBased && sampleTrueLabel && (() => {
                 const isMalware = sampleTrueLabel.toLowerCase().includes('malware') || sampleTrueLabel === '1';
                 return (
                   <Alert
                     type={isMalware ? 'error' : 'info'}
-                    style={{ marginBottom: 12, padding: '8px 12px' }}
-                    message={
-                      <Typography.Text style={{ fontSize: '13px', color: isMalware ? colors.error : colors.primary }}>
-                        <strong>Ground Truth:</strong> {sampleTrueLabel}
-                      </Typography.Text>
-                    }
+                    style={{ marginBottom: 16 }}
+                    message={<><strong>Ground truth</strong> {sampleTrueLabel}</>}
                   />
                 );
               })()}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                {pieConfig && (
-                  <>
-                    <div style={{ flex: '0 0 33.33%' }}>
-                      <Table
-                        columns={COLUMNS_TABLE_PROBS}
-                        dataSource={dataTableProbs}
-                        pagination={false}
-                        size="small"
-                      />
-                    </div>
-                    <div style={{ flex: '0 0 66.67%', display: 'flex', justifyContent: 'center' }}>
-                      <Pie {...pieConfig} />
-                    </div>
-                  </>
-                )}
-              </div>
-            </Card>
+              {pieData.length > 0 ? (
+                <Row gutter={16} align="middle">
+                  <Col xs={24} md={8}>
+                    <Table
+                      columns={COLUMNS_TABLE_PROBS}
+                      dataSource={dataTableProbs}
+                      pagination={false}
+                      size="small"
+                    />
+                  </Col>
+                  <Col xs={24} md={16} style={{ minWidth: 0 }}>
+                    <Pie {...pieConfig} />
+                  </Col>
+                </Row>
+              ) : (
+                <EmptyState description="Run LIME Explain to see the predicted probabilities" />
+              )}
+            </Panel>
             
             {/* AI Assistant Explanation Card - Right Side */}
             {(this.state.assistantText || this.state.assistantLoading) && (
-              <Card>
-                <div style={{ marginBottom: 16 }}>
-                  <h3 style={{ fontSize: '16px', marginBottom: 4, fontWeight: 600 }}>AI Assistant Explanation</h3>
-                  <span style={{ fontSize: '13px', color: 'var(--maip-text-secondary)' }}>
-                    AI-generated explanation of the LIME results to help interpret the model's decision
-                  </span>
-                </div>
+              <Panel
+                title="AI Assistant Explanation"
+                description="AI-generated explanation of the LIME results to help interpret the model's decision"
+              >
                 {this.state.assistantLoading ? (
                   <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
                     <Spin size="large" />
@@ -598,7 +572,7 @@ class LimePage extends Component {
                     </div>
                   </>
                 )}
-              </Card>
+              </Panel>
             )}
           </Col>
         </Row>

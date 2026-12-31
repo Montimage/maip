@@ -36,3 +36,8 @@ a:focus-visible,
     max-width: 100% !important;
   }
 }
+
+/* Form labels are bold everywhere, like the <Field> labels outside forms */
+.ant-layout-content .ant-form-item-label > label {
+  font-weight: 600;
+}

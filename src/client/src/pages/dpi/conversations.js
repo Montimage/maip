@@ -1,6 +1,6 @@
 import React from 'react';
 import { EmptyState } from '../../components/ui';
-import { Spin, Table } from 'antd';
+import { Spin, Table, Typography } from 'antd';
 
 /**
  * DPI page sections: conversations, top talkers, bidirectional flows.
@@ -121,12 +121,12 @@ export function renderTopConversations() {
 
   return (
     <div>
-      <div style={{ marginBottom: 12, fontSize: '12px', color: 'var(--maip-text-secondary)' }}>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
         <strong>{ipPairs.length}</strong> IP pairs | 
         <strong> {conversations.length}</strong> flows | 
         <strong> Total: {totalPackets.toLocaleString()}</strong> packets, 
         <strong> {this.formatBytes(totalBytes)}</strong>
-      </div>
+      </Typography.Paragraph>
       <Table
         columns={columns}
         dataSource={dataSource}

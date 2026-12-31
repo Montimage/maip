@@ -2,11 +2,11 @@ import React, { Component } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import PageLayout from '../components/PageLayout';
-import { Select, Button, Table, Divider, Tooltip, Spin, message, Dropdown, Menu, Modal, Card, Row, Col, Statistic, Tag, Space, Typography, Input, Collapse, Popconfirm } from 'antd';
-import { DeleteOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, CheckCircleOutlined, WarningOutlined } from '@ant-design/icons';
+import { Select, Button, Table, Tooltip, Spin, message, Dropdown, Menu, Modal, Flex, Tag, Space, Typography, Input, Collapse, Popconfirm } from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
 import { Line } from '../components/charts';
-import { SectionTitle, StatusTag } from '../components/ui';
+import { Field, Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
 import { colors } from '../theme';
 import notify from '../utils/notify';
 import { SERVER_URL } from '../constants';
@@ -245,7 +245,7 @@ class RulesPage extends Component {
           <>
             <Space style={{ marginBottom: 12 }} wrap>
               <Tooltip title="Run only these rule IDs. Accepts ranges and lists, e.g. 110-117, 56, 90-93. Leave empty to run all rules.">
-                <strong style={{ fontSize: 14 }}>Use only rules:</strong>
+                <Typography.Text strong>Use only rules</Typography.Text>
               </Tooltip>
               <Input
                 placeholder="e.g. 110-117, 56  (empty = all rules)"
@@ -615,6 +615,7 @@ class RulesPage extends Component {
   renderOnlineSelector() {
     const { interfacesOptions, iface, onlineRunning } = this.state;
     return (
+      <Field label="Interface" required>
       <Tooltip title="Select a network interface to run rule-based detection online.">
         <Select
           placeholder="Select a network interface ..."
@@ -636,6 +637,7 @@ class RulesPage extends Component {
           disabled={onlineRunning}
         />
       </Tooltip>
+      </Field>
     );
   }
 
@@ -651,15 +653,13 @@ class RulesPage extends Component {
         >
           Start
         </Button>
-        <Button 
-          danger
+        <Button
           icon={<StopOutlined />}
-          onClick={this.handleStopOnline} 
+          onClick={this.handleStopOnline}
           disabled={!onlineRunning}
         >
           Stop
         </Button>
-        <strong style={{ marginLeft: 12, marginRight: 4 }}>Status:</strong>
         <StatusTag status={onlineRunning ? 'running' : 'stopped'} />
       </Space>
     );
@@ -668,8 +668,9 @@ class RulesPage extends Component {
   renderOfflineSelector() {
     const { pcapFile, pcapFiles, wasUploaded, offlineLoading } = this.state;
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <PcapPicker
+      <>
+        <Field label="PCAP file" required>
+          <PcapPicker
           pcaps={pcapFiles}
           value={pcapFile}
           uploaded={wasUploaded}
@@ -682,22 +683,19 @@ class RulesPage extends Component {
             this.setState({ pcapFile: name, wasUploaded: true });
             this.fetchPcapFiles();
           }}
-        />
-        <Button 
-          type="primary" 
-          onClick={this.handleOfflineDetect} 
-          loading={offlineLoading} 
+          />
+        </Field>
+        <Button
+          type="primary"
+          icon={<PlayCircleOutlined />}
+          onClick={this.handleOfflineDetect}
+          loading={offlineLoading}
           disabled={!pcapFile || offlineLoading}
         >
           Detect
         </Button>
-      </div>
+      </>
     );
-  }
-
-  renderOfflineActions() {
-    // Detect button now integrated into renderOfflineSelector
-    return null;
   }
 
 
@@ -735,12 +733,9 @@ class RulesPage extends Component {
         
         <SectionTitle>Configuration</SectionTitle>
         
-        <Card style={{ marginBottom: 16 }}>
-          <Row gutter={16} align="middle">
-            <Col flex="none">
-              <strong style={{ fontSize: '14px' }}>Mode:</strong>
-            </Col>
-            <Col flex="none">
+        <Panel>
+          <Flex gap={16} wrap="wrap" align="center">
+            <Field label="Mode">
               <Select
                 value={this.state.mode}
                 onChange={(value) => {
@@ -771,72 +766,30 @@ class RulesPage extends Component {
                   </Tooltip>
                 </Select.Option>
               </Select>
-            </Col>
-            
-            <Divider type="vertical" style={{ height: 32, margin: '0 16px' }} />
-            
-            <Col flex="none">
-              <strong style={{ fontSize: '14px' }}><span style={{ color: colors.error }}>* </span>{this.state.mode === 'offline' ? 'PCAP File:' : 'Interface:'}</strong>
-            </Col>
-            <Col flex="auto">
-              {this.state.mode === 'offline' ? this.renderOfflineSelector() : this.renderOnlineSelector()}
-            </Col>
-            
-            {this.state.mode === 'online' && (
-              <Col flex="none" style={{ marginLeft: 12 }}>
-                {this.renderOnlineActions()}
-              </Col>
-            )}
-          </Row>
+            </Field>
+            {this.state.mode === 'offline' ? this.renderOfflineSelector() : this.renderOnlineSelector()}
+            {this.state.mode === 'online' && this.renderOnlineActions()}
+          </Flex>
 
           {this.renderRuleSelection()}
-        </Card>
+        </Panel>
 
         <SectionTitle>Rule-based Alerts</SectionTitle>
 
         {this.state.detectionComplete && (
-          <Card style={{ marginBottom: 24 }}>
-            <div style={{ textAlign: 'center', marginBottom: 12 }}>
-              <strong style={{ fontSize: 16 }}>Detection Statistics</strong>
-            </div>
-            <Row gutter={16}>
-              <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title={mode === 'offline' ? 'PCAP File' : 'Interface'}
-                    value={mode === 'offline' ? (this.state.pcapFile || 'N/A') : (this.state.iface || 'N/A')}
-                    prefix={<FileTextOutlined style={{ color: colors.purple }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: colors.purple }}
-                  />
-                </Card>
-              </Col>
-              <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Rules Triggered"
-                    value={rulesCount}
-                    prefix={<WarningOutlined style={{ color: rulesCount > 0 ? colors.error : colors.success }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: rulesCount > 0 ? colors.error : colors.success }}
-                  />
-                </Card>
-              </Col>
-              <Col span={8}>
-                <Card hoverable size="small" style={{ textAlign: 'center' }}>
-                  <Statistic
-                    title="Total Alerts"
-                    value={verdictsTotal}
-                    prefix={<CheckCircleOutlined style={{ color: verdictsTotal > 0 ? colors.error : colors.success }} />}
-                    valueStyle={{ fontSize: 16, fontWeight: 'bold', color: verdictsTotal > 0 ? colors.error : colors.success }}
-                  />
-                </Card>
-              </Col>
-            </Row>
-          </Card>
+          <Panel
+            title="Detection Statistics"
+            description={mode === 'offline' ? `PCAP file ${this.state.pcapFile || 'N/A'}` : `Interface ${this.state.iface || 'N/A'}`}
+          >
+            <StatTiles style={{ marginBottom: 0 }} items={[
+              { label: 'Rules Triggered', value: rulesCount, color: rulesCount > 0 ? colors.error : colors.success },
+              { label: 'Total Alerts', value: verdictsTotal, color: verdictsTotal > 0 ? colors.error : colors.success },
+            ]} />
+          </Panel>
         )}
 
         {(this.state.mode === 'online') && (chartData && chartData.length > 0) && (
-          <Card style={{ marginBottom: 16 }}>
-            <h3 style={{ fontSize: '16px', marginBottom: 16, fontWeight: 600 }}>Real-time Alert Distribution</h3>
+          <Panel title="Real-time Alert Distribution" description="Number of alerts over time">
             <Line
               data={chartData}
               xField="time"
@@ -851,13 +804,10 @@ class RulesPage extends Component {
               point={{ size: 3 }}
               animation
             />
-          </Card>
+          </Panel>
         )}
         
-        <Card style={{ marginBottom: 16 }}>
-          <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Detected Alerts</h3>
-          </div>
+        <Panel>
           <Table
             dataSource={(alerts || []).map((a, idx) => ({ key: idx + 1, ...a }))}
             columns={this.columns}
@@ -866,7 +816,7 @@ class RulesPage extends Component {
             scroll={{ x: 'max-content' }}
             pagination={{ pageSize: 10, showSizeChanger: true }}
           />
-        </Card>
+        </Panel>
         <Modal
           title="Assistant Explanation"
           open={this.state.assistantModalVisible}
