@@ -32,7 +32,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Syntax check
-        run: find src/server scripts edge-agent -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
+        run: find src/server src/edge-agent -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
       # The edge agent tests create TLS certificates with openssl
       - run: apt-get update && apt-get install -y --no-install-recommends openssl
       - name: Access control and edge tests

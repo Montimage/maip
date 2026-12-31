@@ -1,8 +1,8 @@
 #!/bin/bash
 # End-to-end test of edge monitoring against a throwaway "edge": an sshd container that uses
 # this machine's Docker daemon, so the agent it sets up runs on this machine (host network).
-#   usage: scripts/edge-e2e.sh <MAIP base URL> <address MAIP uses to reach this machine> <interface> [HTTP target]
-#   e.g.   scripts/edge-e2e.sh http://localhost:31057 127.0.0.1 enp0s3
+#   usage: src/server/scripts/edge-e2e.sh <MAIP base URL> <address MAIP uses to reach this machine> <interface> [HTTP target]
+#   e.g.   src/server/scripts/edge-e2e.sh http://localhost:31057 127.0.0.1 enp0s3
 # The test traffic (HTTP requests that trigger rules, then volume) goes to the HTTP target, a plain-HTTP
 # MAIP server whose traffic crosses <interface> (CI: the server container over its Docker bridge).
 # Without it, public sites are used and <interface> must carry internet traffic.

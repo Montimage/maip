@@ -6,7 +6,6 @@
 src/client
 .env
 .env.*
-logs
 src/server/logs/*.log
 src/server/data
 **/__pycache__

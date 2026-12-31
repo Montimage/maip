@@ -56,7 +56,7 @@ test.before(async () => {
   const work = path.join(tmp, 'agent');
   const cert = makeCert(path.join(work, 'tls'));
   const port = 20000 + Math.floor(Math.random() * 20000);
-  agentProc = spawn(process.execPath, [path.join(__dirname, '../../../edge-agent/server.js')], {
+  agentProc = spawn(process.execPath, [path.join(__dirname, '../../edge-agent/server.js')], {
     env: { ...process.env, MAIP_AGENT_TOKEN: TOKEN, AGENT_PORT: String(port), AGENT_WORK_DIR: work },
     stdio: ['ignore', 'pipe', 'inherit'],
   });

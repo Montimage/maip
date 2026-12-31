@@ -10,10 +10,10 @@ on:
       - 'package*.json'
       - 'src/client/package*.json'
       - 'src/server/deep-learning/requirements.txt'
-      - 'edge-agent/**'
+      - 'src/edge-agent/**'
       - 'src/server/edge/**'
       - 'src/server/routes/edges.js'
-      - 'scripts/edge-e2e.sh'
+      - 'src/server/scripts/edge-e2e.sh'
       - '.github/workflows/docker.yml'
   push:
     branches: [main]
@@ -25,10 +25,10 @@ on:
       - 'package*.json'
       - 'src/client/package*.json'
       - 'src/server/deep-learning/requirements.txt'
-      - 'edge-agent/**'
+      - 'src/edge-agent/**'
       - 'src/server/edge/**'
       - 'src/server/routes/edges.js'
-      - 'scripts/edge-e2e.sh'
+      - 'src/server/scripts/edge-e2e.sh'
       - '.github/workflows/docker.yml'
   workflow_dispatch:
 
@@ -95,7 +95,7 @@ jobs:
           SERVER_IP=$(docker inspect maip_server -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
           IFACE=$(ip -o -4 addr show | awk -v gw="$GW" '{split($4, a, "/"); if (a[1] == gw) print $2}')
           echo "bridge $IFACE (gateway $GW), server $SERVER_IP"
-          scripts/edge-e2e.sh https://localhost "$GW" "$IFACE" "http://$SERVER_IP:31057"
+          src/server/scripts/edge-e2e.sh https://localhost "$GW" "$IFACE" "http://$SERVER_IP:31057"
 
       - name: Logs
         if: always()

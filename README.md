@@ -39,12 +39,12 @@ npm install
 npm start             # client dev server on :3000
 ```
 
-`node scripts/check-queue-status.js` prints the state of the job queues.
+`node src/server/scripts/check-queue-status.js` prints the state of the job queues.
 
 ## Edge monitoring
 Admins can monitor remote devices from the **Edge Monitoring** page (or the `/api/edges` endpoints, documented in Swagger):
 1. **Register** the device: address, SSH user and port, agent port (default 8443) and, ideally, its SSH host key fingerprint (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the device).
-2. **Set up the agent** with the SSH password or a private key. MAIP installs `docker.io` if Docker is missing (apt-based systems), builds the agent image on the device from `edge-agent/` and the MMT packages, starts it, then sends its rules and mmt-probe config.
+2. **Set up the agent** with the SSH password or a private key. MAIP installs `docker.io` if Docker is missing (apt-based systems), builds the agent image on the device from `src/edge-agent/` and the MMT packages, starts it, then sends its rules and mmt-probe config.
 3. **Capture** on one of the device's interfaces: mmt-probe features, mmt-security alerts, or both. Every 5 seconds MAIP pulls the CSV files into a new report `report-edge-<name>-<id>`, which works in Deep Packet Inspection and Anomaly Prediction like any other report. Alerts appear on the page.
 
 Requirements on the device: Linux with an SSH server, Docker (or apt to install it), and an SSH user in the `docker` group or allowed to use sudo. The agent port must be reachable from the MAIP server; allow only the MAIP server's address on it.
@@ -56,4 +56,4 @@ Security:
 - An edge's address can't be edited (register it again instead), so the token can't be redirected to another machine.
 - On the device, the agent runs as an unprivileged user. Only the two capture binaries have raw-socket capabilities, and remote commands are built from fixed values, never from user input.
 
-The MMT tools process packets once their capture buffer fills, so on a nearly idle interface results can take a while to appear. `scripts/edge-e2e.sh` runs the whole flow against a throwaway SSH container (it is also run in CI).
+The MMT tools process packets once their capture buffer fills, so on a nearly idle interface results can take a while to appear. `src/server/scripts/edge-e2e.sh` runs the whole flow against a throwaway SSH container (it is also run in CI).
