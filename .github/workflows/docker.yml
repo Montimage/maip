@@ -88,10 +88,14 @@ jobs:
 
       - name: Edge monitoring (SSH setup of a test edge, capture, pull)
         run: |
-          # The test edge's agent runs on this runner; MAIP reaches it through the Docker bridge
+          # The test edge's agent runs on this runner; MAIP reaches it through the Docker bridge.
+          # The capture runs on that bridge too, with test traffic sent to the server container
+          # (no dependency on public sites, whose plain HTTP may be blocked on the runner).
           GW=$(docker inspect maip_server -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}')
-          IFACE=$(ip route show default | awk '{print $5; exit}')
-          scripts/edge-e2e.sh https://localhost "$GW" "$IFACE"
+          SERVER_IP=$(docker inspect maip_server -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+          IFACE=$(ip -o -4 addr show | awk -v gw="$GW" '{split($4, a, "/"); if (a[1] == gw) print $2}')
+          echo "bridge $IFACE (gateway $GW), server $SERVER_IP"
+          scripts/edge-e2e.sh https://localhost "$GW" "$IFACE" "http://$SERVER_IP:31057"
 
       - name: Logs
         if: always()

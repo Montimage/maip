@@ -1,11 +1,14 @@
 #!/bin/bash
 # End-to-end test of edge monitoring against a throwaway "edge": an sshd container that uses
 # this machine's Docker daemon, so the agent it sets up runs on this machine (host network).
-#   usage: scripts/edge-e2e.sh <MAIP base URL> <address MAIP uses to reach this machine> <interface>
+#   usage: scripts/edge-e2e.sh <MAIP base URL> <address MAIP uses to reach this machine> <interface> [HTTP target]
 #   e.g.   scripts/edge-e2e.sh http://localhost:31057 127.0.0.1 enp0s3
+# The test traffic (HTTP requests that trigger rules, then volume) goes to the HTTP target, a plain-HTTP
+# MAIP server whose traffic crosses <interface> (CI: the server container over its Docker bridge).
+# Without it, public sites are used and <interface> must carry internet traffic.
 # Needs a MAIP server without Clerk keys (every request is admin), Docker, curl and python3.
 set -euo pipefail
-BASE=${1:?MAIP base URL}; EDGE_HOST=${2:?edge address}; IFACE=${3:?interface}
+BASE=${1:?MAIP base URL}; EDGE_HOST=${2:?edge address}; IFACE=${3:?interface}; TARGET=${4:-}
 SIM=maip-edge-sim-e2e; PORT=2222; PW="e2e-$RANDOM-$RANDOM"
 J='Content-Type: application/json'
 api() { curl -fsSk "$@"; }
@@ -53,9 +56,14 @@ api "$BASE/api/edges/$ID/status" | python3 -c "import sys,json; d=json.load(sys.
 echo "== capture on $IFACE, with traffic that triggers HTTP rules"
 SID=$(api -X POST -H "$J" -d "{\"iface\":\"$IFACE\",\"engine\":\"both\"}" "$BASE/api/edges/$ID/sessions" | field session sessionId)
 sleep 10 # mmt_security loads its rules first
-for i in $(seq 1 30); do curl -s -o /dev/null -m 3 -A "Nikto/2.1.6" "http://neverssl.com/admin/$i" || true; done
 # MMT tools process packets once their capture buffer fills: add volume on a quiet interface
-curl -s -o /dev/null -m 60 http://ipv4.download.thinkbroadband.com/10MB.zip || curl -s -o /dev/null -m 60 http://speedtest.tele2.net/10MB.zip || true
+if [ -n "$TARGET" ]; then
+  for i in $(seq 1 30); do curl -s -o /dev/null -m 3 -A "Nikto/2.1.6" "$TARGET/admin/$i" || true; done
+  for i in $(seq 1 10); do curl -s -o /dev/null -m 30 "$TARGET/docs/swagger-ui-bundle.js" || true; done
+else
+  for i in $(seq 1 30); do curl -s -o /dev/null -m 3 -A "Nikto/2.1.6" "http://neverssl.com/admin/$i" || true; done
+  curl -s -o /dev/null -m 60 http://ipv4.download.thinkbroadband.com/10MB.zip || curl -s -o /dev/null -m 60 http://speedtest.tele2.net/10MB.zip || true
+fi
 sleep 8
 api -X DELETE "$BASE/api/edges/$ID/sessions/$SID" > /tmp/edge-e2e-stop.json
 REPORT=$(field reportId < /tmp/edge-e2e-stop.json)
