@@ -10,6 +10,10 @@ on:
       - 'package*.json'
       - 'src/client/package*.json'
       - 'src/server/deep-learning/requirements.txt'
+      - 'edge-agent/**'
+      - 'src/server/edge/**'
+      - 'src/server/routes/edges.js'
+      - 'scripts/edge-e2e.sh'
       - '.github/workflows/docker.yml'
   push:
     branches: [main]
@@ -21,6 +25,10 @@ on:
       - 'package*.json'
       - 'src/client/package*.json'
       - 'src/server/deep-learning/requirements.txt'
+      - 'edge-agent/**'
+      - 'src/server/edge/**'
+      - 'src/server/routes/edges.js'
+      - 'scripts/edge-e2e.sh'
       - '.github/workflows/docker.yml'
   workflow_dispatch:
 
@@ -28,6 +36,8 @@ jobs:
   compose:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      COMPOSE_PROFILES: caddy
     steps:
       - uses: actions/checkout@v7
 
@@ -36,8 +46,6 @@ jobs:
           cp env.example .env
           docker compose build
 
-    env:
-      COMPOSE_PROFILES: caddy
       - name: Image sizes
         run: docker images --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep maip
 
@@ -77,6 +85,13 @@ jobs:
           done
           echo "prediction: $status"
           [ "$status" = completed ]
+
+      - name: Edge monitoring (SSH setup of a test edge, capture, pull)
+        run: |
+          # The test edge's agent runs on this runner; MAIP reaches it through the Docker bridge
+          GW=$(docker inspect maip_server -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}')
+          IFACE=$(ip route show default | awk '{print $5; exit}')
+          scripts/edge-e2e.sh https://localhost "$GW" "$IFACE"
 
       - name: Logs
         if: always()

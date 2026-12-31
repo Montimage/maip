@@ -31,6 +31,7 @@ const featuresRouter = require('./routes/features');
 const queueRouter = require('./routes/queue');
 const dpiRouter = require('./routes/dpi');
 const networkRouter = require('./routes/network');
+const edgesRouter = require('./routes/edges');
 
 // Initialize queue workers (this starts all background workers)
 require('./queue/workers');
@@ -115,6 +116,7 @@ app.use('/api/features', featuresRouter);
 app.use('/api/queue', queueRouter);
 app.use('/api/dpi', dpiRouter);
 app.use('/api/network', networkRouter);
+app.use('/api/edges', edgesRouter);
 
 // Swagger UI documentation
 // Swagger UI. "Try it out" is on for local installs; public deployments set
@@ -143,6 +145,9 @@ const server = app.listen(SERVER_PORT, SERVER_HOST, () => {
     }
   }, 15 * 60 * 1000); // 15 minutes
   
+  // Keep pulling the files of edge captures that were running before a restart
+  require('./edge/puller').resumeAll();
+
   console.log('[SessionManager] Periodic cleanup scheduled (every 15 minutes) for all session types (DPI, Prediction, XAI, Attacks)');
 });
 
