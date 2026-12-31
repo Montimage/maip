@@ -2,11 +2,11 @@ import React, { Component } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import PageLayout from '../components/PageLayout';
-import { Select, Button, Table, Tooltip, Spin, message, Dropdown, Menu, Modal, Flex, Tag, Space, Typography, Input, Collapse, Popconfirm } from 'antd';
-import { DeleteOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined } from '@ant-design/icons';
+import { Select, Button, Table, Tooltip, Spin, message, Dropdown, Menu, Modal, Flex, Tag, Space, Typography, Input, Drawer, Popconfirm } from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, StopOutlined, LockOutlined, FileTextOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
 import { Line } from '../components/charts';
-import { Field, Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
+import { Field, ModeSwitch, Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
 import { colors } from '../theme';
 import notify from '../utils/notify';
 import { SERVER_URL } from '../constants';
@@ -195,6 +195,17 @@ class RulesPage extends Component {
     }
   }
 
+  /** Toolbar button that opens the rules drawer and shows how many rules run */
+  renderRulesButton() {
+    const { rules, enabledRuleIds } = this.state;
+    const usingAll = enabledRuleIds.length === 0 || enabledRuleIds.length === rules.length;
+    return (
+      <Button icon={<UnorderedListOutlined />} onClick={() => this.setState({ rulesDrawerOpen: true })}>
+        {usingAll ? `Rules: all ${rules.length}` : `Rules: ${enabledRuleIds.length} of ${rules.length}`}
+      </Button>
+    );
+  }
+
   renderRuleSelection() {
     const { rules, rulesLoading, enabledRuleIds } = this.state;
     const disabled = this.state.onlineRunning || this.state.offlineLoading;
@@ -230,18 +241,23 @@ class RulesPage extends Component {
         ) },
     ];
     return (
-      <Collapse style={{ marginTop: 16 }} items={[{
-        key: 'rules',
-        label: <span><strong>Rule Selection</strong> — {usingAll
-          ? `all ${rules.length} rules run`
-          : <span>using {displayedRules.length} of {rules.length} rules (others excluded via <code>-x</code>)</span>}</span>,
-        extra: canEdit ? (
-          <Button size="small" icon={<PlusOutlined />} disabled={disabled}
-            onClick={(e) => { e.stopPropagation(); this.setState({ addRuleModal: { visible: true, filename: '', xml: '', submitting: false } }); }}>
+      <Drawer
+        title="Rules"
+        width={720}
+        open={!!this.state.rulesDrawerOpen}
+        onClose={() => this.setState({ rulesDrawerOpen: false })}
+        extra={canEdit ? (
+          <Button icon={<PlusOutlined />} disabled={disabled}
+            onClick={() => this.setState({ addRuleModal: { visible: true, filename: '', xml: '', submitting: false } })}>
             Add rule
           </Button>
-        ) : null,
-        children: (
+        ) : null}
+      >
+        <Typography.Paragraph type="secondary">
+          {usingAll
+            ? `All ${rules.length} rules run.`
+            : <span>Using {displayedRules.length} of {rules.length} rules (the others are excluded with <code>-x</code>).</span>}
+        </Typography.Paragraph>
           <>
             <Space style={{ marginBottom: 12 }} wrap>
               <Tooltip title="Run only these rule IDs. Accepts ranges and lists, e.g. 110-117, 56, 90-93. Leave empty to run all rules.">
@@ -273,8 +289,7 @@ class RulesPage extends Component {
               pagination={{ pageSize: 10, showSizeChanger: true, showTotal: (t) => `Total ${t} rules` }}
             />
           </>
-        ),
-      }]} />
+      </Drawer>
     );
   }
 
@@ -736,8 +751,9 @@ class RulesPage extends Component {
         <Panel>
           <Flex gap={16} wrap="wrap" align="center">
             <Field label="Mode">
-              <Select
+              <ModeSwitch
                 value={this.state.mode}
+                canOnline={this.props.canPerformOnlineActions}
                 onChange={(value) => {
                   // Prevent switching to online if user doesn't have permission
                   if (value === 'online' && !this.props.canPerformOnlineActions) {
@@ -756,21 +772,13 @@ class RulesPage extends Component {
                     ...(value === 'offline' ? { iface: null, onlineRunning: false } : {}),
                   }));
                 }}
-                style={{ width: 180 }}
                 disabled={this.state.onlineRunning || this.state.offlineLoading}
-              >
-                <Select.Option value="offline">Offline (PCAP)</Select.Option>
-                <Select.Option value="online" disabled={!this.props.canPerformOnlineActions}>
-                  <Tooltip title={!this.props.canPerformOnlineActions ? "Admin access required" : ""}>
-                    Online (Interface) {!this.props.canPerformOnlineActions && <LockOutlined />}
-                  </Tooltip>
-                </Select.Option>
-              </Select>
+              />
             </Field>
             {this.state.mode === 'offline' ? this.renderOfflineSelector() : this.renderOnlineSelector()}
             {this.state.mode === 'online' && this.renderOnlineActions()}
+            {this.renderRulesButton()}
           </Flex>
-
           {this.renderRuleSelection()}
         </Panel>
 

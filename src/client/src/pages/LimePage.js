@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
 import PageLayout from '../components/PageLayout';
-import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Alert } from 'antd';
+import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Alert, Flex, Typography } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Bar, Pie } from '../components/charts';
@@ -24,13 +24,26 @@ import {
 } from "../utils";
 import { getFlowParams, fetchInstanceProbs } from "../utils/xaiFlowHelpers";
 import {
-  FORM_LAYOUT,
   AD_OUTPUT_LABELS,
   SERVER_URL,
   LIME_URL, XAI_SLIDER_MARKS, COLUMNS_TABLE_PROBS,
 } from "../constants";
 
 const isModelIdPresent = () => isModelIdInPath("lime");
+
+const LIME_HELP = (
+  <>
+    <Typography.Paragraph>
+      <strong>Local Interpretable Model-Agnostic Explanations (LIME)</strong> trains a simple local surrogate
+      model around one prediction: it perturbs the input, observes how the prediction changes, then fits an
+      interpretable model (such as linear regression) to explain that single prediction.
+    </Typography.Paragraph>
+    <Typography.Paragraph style={{ marginBottom: 0 }}>
+      Pick a test sample and run LIME Explain. Results show the feature contributions for that sample and
+      the model's predicted probabilities.
+    </Typography.Paragraph>
+  </>
+);
 
 class LimePage extends Component {
   constructor(props) {
@@ -381,94 +394,103 @@ class LimePage extends Component {
       "Local Interpretable Model-Agnostic Explanations (LIME) of the models' predictions";
 
     return (
-      <PageLayout pageTitle="LIME Explanations" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="LIME Explanations" pageSubTitle={subTitle} pageHelp={LIME_HELP}>
         
         <SectionTitle>Configuration</SectionTitle>
         
         <Panel>
-              <Row gutter={[24, 16]}>
-                <Col xs={24} lg={12}>
-                  <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560 }}>
-          <Form.Item name="model" label="Model" required
-            style={{ flex: 'none', marginBottom: 10 }}
-          >
-            <Tooltip title="Select a model to perform LIME method.">
-              <ModelSelect models={modelsOptions}
-                placeholder="Select a model ..."
-                value={this.state.modelId}
-                disabled={isModelIdPresent()}
-                onChange={(value) => {
-                  if (value) {
-                    this.setState({ label: getLabelsListXAI(value)[1] });
-                  } else {
-                    this.setState({ label: getLabelsListAppXAI()[1] });
-                  }
-                  this.setState({
-                    modelId: value,
-                    limeValues: [],
-                    pieData: [],
-                    dataTableProbs: [],
-                    isLabelEnabled: false,
-                    predictions: null,
-                    assistantText: '',
-                    assistantLoading: false
-                  });
-                }}
-              />
-            </Tooltip>
-          </Form.Item>
-          <Form.Item label="Sample ID" style={{ marginBottom: 10 }}>
-            <div style={{ display: 'inline-flex' }}>
-              <Form.Item label="id" name="id" noStyle>
-                <Tooltip title="Select a sample to be explained.">
-                  {/* TODO: get errors if remove the number on form */}
-                  <InputNumber min={1} defaultValue={6}
-                    value={this.state.sampleId}
-                    onChange={v => this.setState({
-                      sampleId: v,
-                      limeValues: [],
-                      pieData: [],
-                      dataTableProbs: [],
-                      isLabelEnabled: false
-                    })}
+          <Form layout="vertical" name="control-hooks">
+            <Row gutter={24}>
+              <Col xs={24} lg={12}>
+                <Form.Item name="model" label="Model" required>
+                  <Tooltip title="Select a model to perform LIME method.">
+                    <ModelSelect models={modelsOptions}
+                      placeholder="Select a model ..."
+                      value={this.state.modelId}
+                      disabled={isModelIdPresent()}
+                      onChange={(value) => {
+                        if (value) {
+                          this.setState({ label: getLabelsListXAI(value)[1] });
+                        } else {
+                          this.setState({ label: getLabelsListAppXAI()[1] });
+                        }
+                        this.setState({
+                          modelId: value,
+                          limeValues: [],
+                          pieData: [],
+                          dataTableProbs: [],
+                          isLabelEnabled: false,
+                          predictions: null,
+                          assistantText: '',
+                          assistantLoading: false
+                        });
+                      }}
+                    />
+                  </Tooltip>
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item label="Sample ID">
+                  <Tooltip title="Select a sample to be explained.">
+                    <InputNumber min={1} defaultValue={6} style={{ width: '100%' }}
+                      value={this.state.sampleId}
+                      onChange={v => this.setState({
+                        sampleId: v,
+                        limeValues: [],
+                        pieData: [],
+                        dataTableProbs: [],
+                        isLabelEnabled: false
+                      })}
+                    />
+                  </Tooltip>
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item label="Features to display">
+                  <Slider
+                    marks={XAI_SLIDER_MARKS}
+                    min={1} max={30}
+                    value={maxDisplay}
+                    onChange={v => this.setState({ maxDisplay: v })}
                   />
-                </Tooltip>
-              </Form.Item>
-            </div>
-          </Form.Item>
-          <Form.Item name="slider" label="Features to display"
-            style={{ marginBottom: -5 }}>
-            <Slider
-              marks={XAI_SLIDER_MARKS}
-              min={1} max={30} defaultValue={maxDisplay}
-              value={maxDisplay}
-              onChange={v => this.setState({ maxDisplay: v })}
-            />
-          </Form.Item>
-          <Form.Item name="checkbox" label="Contributions to display"
-            valuePropName="checked"
-            style={{ flex: 'none', marginBottom: 10 }}>
-            <Checkbox.Group
-              options={['Positive', 'Negative']}
-              defaultValue={['Positive', 'Negative']}
-              onChange={this.handleContributionsChange}
-            />
-          </Form.Item>
-          <Form.Item name="select" label="Feature(s) to mask"
-            style={{ flex: 'none', marginBottom: 10 }}>
-            <Select
-              mode="multiple"
-              style={{
-                width: '100%',
-              }}
-              allowClear
-              placeholder="Select feature(s) ..."
-              onChange={v => this.setState({ maskedFeatures: v })}
-              optionLabelProp="label"
-              options={selectFeaturesOptions}
-            />
-          </Form.Item>
-          <div style={{ textAlign: 'center' }}>
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item label="Contributions to display">
+                  <Checkbox.Group
+                    options={['Positive', 'Negative']}
+                    defaultValue={['Positive', 'Negative']}
+                    onChange={this.handleContributionsChange}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item label="Feature(s) to mask">
+                  <Select
+                    mode="multiple"
+                    style={{ width: '100%' }}
+                    allowClear
+                    placeholder="Select feature(s) ..."
+                    onChange={v => this.setState({ maskedFeatures: v })}
+                    optionLabelProp="label"
+                    options={selectFeaturesOptions}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+          </Form>
+          <Flex gap={8} justify="flex-end" wrap="wrap">
+            <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : "Get AI explanation of LIME results"}>
+              <Button
+                htmlType="button"
+                onClick={() => this.handleAskAssistantLime()}
+                disabled={!this.state.modelId || this.state.limeValues.length === 0 ||
+                         !this.props.userRole?.isAdmin}
+                loading={this.state.assistantLoading}
+              >
+                Ask Assistant
+              </Button>
+            </Tooltip>
             <Button type="primary"
               onClick={this.handleLimeClick}
               disabled={isRunning || !this.state.modelId}
@@ -476,31 +498,7 @@ class LimePage extends Component {
             >
               LIME Explain
             </Button>
-            <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : 
-                           "Get AI explanation of LIME results"}>
-              <Button 
-                style={{ marginLeft: 8 }} 
-                htmlType="button"
-                onClick={() => this.handleAskAssistantLime()}
-                disabled={!this.state.modelId || this.state.limeValues.length === 0 || 
-                         !this.props.userRole?.isAdmin}
-                loading={this.state.assistantLoading}
-              >
-                Ask Assistant
-              </Button>
-            </Tooltip>
-          </div>
-                  </Form>
-                </Col>
-                <Col xs={24} lg={12}>
-                  <Alert
-                    type="info"
-                    showIcon
-                    message="LIME method overview"
-                    description={<><strong>Local Interpretable Model-Agnostic Explanations (LIME)</strong> trains a simple local surrogate model around a specific prediction to approximate the model's behavior. It perturbs the input data and observes how predictions change, then fits an interpretable model (like linear regression) to explain that single prediction.</>}
-                  />
-                </Col>
-              </Row>
+          </Flex>
         </Panel>
 
         <SectionTitle>Results</SectionTitle>

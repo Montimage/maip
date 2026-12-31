@@ -1,6 +1,6 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
-import { Modal, Tooltip, Table, Space, Button, Select, Input, Typography } from "antd";
+import { Modal, Tooltip, Table, Space, Button, Dropdown, Input, Typography } from "antd";
 import PageLayout from '../components/PageLayout';
 import notify from "../utils/notify";
 import { EmptyState, Panel, SectionTitle } from "../components/ui";
@@ -9,7 +9,7 @@ import { useUserRole } from '../hooks/useUserRole';
 import {
   FolderViewOutlined, DownloadOutlined, DeleteOutlined,
   LineChartOutlined, SolutionOutlined, BugOutlined, ExperimentOutlined,
-  HourglassOutlined, RestOutlined, CopyOutlined, EditOutlined, LockOutlined
+  HourglassOutlined, CopyOutlined, EditOutlined, LockOutlined, MoreOutlined
 } from '@ant-design/icons';
 import {
   requestAllModels,
@@ -25,23 +25,12 @@ import {
 } from "../utils";
 import dayjs from "dayjs";
 import { goTo } from "../utils/navigation";
-const { Option, OptGroup } = Select;
 
 class ModelsPage extends Component {
   constructor(props) {
     super(props);
     this.state = {
       models: [],
-      dataStatsLeft: [],
-      dataStatsRight: [],
-      selectedModelLeft: null,
-      selectedModelRight: null,
-      buildConfigLeft: null,
-      buildConfigRight: null,
-      cmConfigLeft: null,
-      cmConfigRight: null,
-      selectedOption: null,
-      selectedCriteria: null,
       editingModelId: null,
       editingValue: '',
     };
@@ -71,21 +60,11 @@ class ModelsPage extends Component {
       deleteModel,
       updateModel,
     } = this.props;
-    const {
-      selectedOption,
-    } = this.state;
 
     if (!models) {
       console.error("No models")
       return null;
     }
-
-    const handleOptionClick = (option, modelId) => {
-      if (option.onClick) {
-        option.onClick(modelId);
-      }
-      this.setState({ selectedOption: null });
-    };
 
     const filteredModels = getFilteredModels(models);
     const dataSource = filteredModels.length ?
@@ -97,309 +76,127 @@ class ModelsPage extends Component {
     };
 
     const handleEditStart = (modelId) => {
-      this.setState({ 
-        editingModelId: modelId, 
-        editingValue: modelId 
-      });
+      this.setState({ editingModelId: modelId, editingValue: modelId });
     };
 
     const handleEditCancel = () => {
-      this.setState({ 
-        editingModelId: null, 
-        editingValue: '' 
-      });
+      this.setState({ editingModelId: null, editingValue: '' });
     };
 
     const handleEditSave = (oldModelId) => {
       const newModelId = this.state.editingValue.trim();
-      
       if (!newModelId) {
         notify.error('Model name cannot be empty', 'Invalid model name');
         return;
       }
-
       updateModel(oldModelId, newModelId);
       notify.success('Model name updated', `${oldModelId} → ${newModelId}`);
-      
-      this.setState({ 
-        editingModelId: null, 
-        editingValue: '' 
-      });
+      this.setState({ editingModelId: null, editingValue: '' });
     };
+
+    const confirmDelete = (modelId) => Modal.confirm({
+      title: `Delete the model ${modelId}?`,
+      okText: 'Delete',
+      okType: 'danger',
+      cancelText: 'Cancel',
+      onOk: () => {
+        deleteModel(modelId);
+        notify.success(`Model ${modelId} has been deleted`);
+      },
+    });
+
+    const { isAdmin } = this.props;
+    const locked = (label) => (isAdmin ? label : <span>{label} <LockOutlined style={{ color: colors.warning }} /></span>);
+
+    /** Everything that can be done with a model, in one menu per row */
+    const modelMenu = (modelId) => [
+      { key: 'rename', icon: <EditOutlined />, label: locked('Rename'), disabled: !isAdmin, onClick: () => handleEditStart(modelId) },
+      { key: 'copy', icon: <CopyOutlined />, label: 'Copy ID', onClick: () => handleCopyModelId(modelId) },
+      { key: 'download', icon: <DownloadOutlined />, label: 'Download model', onClick: () => downloadModel(modelId) },
+      { type: 'divider' },
+      { key: 'retrain', icon: <HourglassOutlined />, label: locked('Retrain'), disabled: !isAdmin, onClick: () => goTo(`/models/retrain/${modelId}`) },
+      { key: 'predict', icon: <LineChartOutlined />, label: 'Predict', onClick: () => goTo(`/predict/${modelId}`) },
+      { key: 'attacks', icon: <BugOutlined />, label: 'Attacks', onClick: () => goTo(`/attacks/${modelId}`) },
+      {
+        type: 'group', key: 'xai', label: 'XAI', children: [
+          { key: 'shap', icon: <SolutionOutlined />, label: 'SHAP', onClick: () => goTo(`/xai/shap/${modelId}`) },
+          { key: 'lime', icon: <SolutionOutlined />, label: 'LIME', onClick: () => goTo(`/xai/lime/${modelId}`) },
+        ],
+      },
+      {
+        type: 'group', key: 'metrics', label: 'Metrics', children: [
+          { key: 'accountability', icon: <ExperimentOutlined />, label: 'Accountability', onClick: () => goTo(`/metrics/accountability/${modelId}`) },
+          { key: 'resilience', icon: <ExperimentOutlined />, label: 'Resilience', onClick: () => goTo(`/metrics/resilience/${modelId}`) },
+        ],
+      },
+      { type: 'divider' },
+      { key: 'delete', icon: <DeleteOutlined />, label: locked('Delete'), danger: true, disabled: !isAdmin, onClick: () => confirmDelete(modelId) },
+    ];
+
+    const datasetButtons = (modelId, type) => (
+      <Space size={4}>
+        <Tooltip title={`View the ${type === 'train' ? 'training' : 'testing'} dataset`}>
+          <Button size="small" icon={<FolderViewOutlined />} aria-label={`View ${type} dataset`}
+            onClick={() => goTo(`/models/datasets/${modelId}/${type}`)} />
+        </Tooltip>
+        <Tooltip title={`Download the ${type === 'train' ? 'training' : 'testing'} dataset`}>
+          <Button size="small" icon={<DownloadOutlined />} aria-label={`Download ${type} dataset`}
+            onClick={() => downloadDatasets(modelId, type)} />
+        </Tooltip>
+      </Space>
+    );
 
     const columns = [
       {
-        title: "Model Id",
-        key: "data",
-        width: '25%',
-        sorter: (a, b) => {
-          if(a.modelId < b.modelId) return -1;
-          if(a.modelId > b.modelId) return 1;
-          return 0;
-        },
-        render: (model) => {
-          const isEditing = this.state.editingModelId === model.modelId;
-          
-          return (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {isEditing ? (
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <Input
-                    value={this.state.editingValue}
-                    onChange={(e) => this.setState({ editingValue: e.target.value })}
-                    onPressEnter={() => handleEditSave(model.modelId)}
-                    style={{ flex: 1 }}
-                    autoFocus
-                  />
-                  <Button 
-                    type="primary" 
-                    size="small"
-                    onClick={() => handleEditSave(model.modelId)}
-                  >
-                    Save
-                  </Button>
-                  <Button 
-                    size="small"
-                    onClick={handleEditCancel}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <Typography.Text strong style={{ wordBreak: 'break-word' }}>{model.modelId}</Typography.Text>
-                  <Space size="small" wrap>
-                    <Tooltip title={!this.props.isAdmin ? "Admin access required" : "Edit model name"}>
-                      <Button
-                        type="default"
-                        size="small"
-                        icon={<EditOutlined />}
-                        onClick={() => handleEditStart(model.modelId)}
-                        disabled={!this.props.isAdmin}
-                      >
-                        Edit
-                      </Button>
-                    </Tooltip>
-                    <Tooltip title="Copy model ID">
-                      <Button
-                        type="default"
-                        size="small"
-                        icon={<CopyOutlined />}
-                        onClick={() => handleCopyModelId(model.modelId)}
-                      >
-                        Copy
-                      </Button>
-                    </Tooltip>
-                    <Tooltip title="Download model">
-                      <Button
-                        type="default"
-                        size="small"
-                        icon={<DownloadOutlined />}
-                        onClick={() => downloadModel(model.modelId)}
-                      >
-                        Download
-                      </Button>
-                    </Tooltip>
-                  </Space>
-                </div>
-              )}
-            </div>
-          );
-        },
+        title: "Model",
+        key: "model",
+        sorter: (a, b) => (a.modelId < b.modelId ? -1 : a.modelId > b.modelId ? 1 : 0),
+        render: (model) => (this.state.editingModelId === model.modelId ? (
+          <Space.Compact style={{ width: '100%', maxWidth: 360 }}>
+            <Input
+              value={this.state.editingValue}
+              onChange={(e) => this.setState({ editingValue: e.target.value })}
+              onPressEnter={() => handleEditSave(model.modelId)}
+              onKeyDown={(e) => e.key === 'Escape' && handleEditCancel()}
+              autoFocus
+            />
+            <Button type="primary" onClick={() => handleEditSave(model.modelId)}>Save</Button>
+            <Button onClick={handleEditCancel}>Cancel</Button>
+          </Space.Compact>
+        ) : (
+          <Typography.Text strong style={{ wordBreak: 'break-word' }}>{model.modelId}</Typography.Text>
+        )),
       },
       {
-        title: "Built At",
-        key: "data",
+        title: "Built at",
+        key: "builtAt",
+        width: 190,
         sorter: (a, b) => a.lastBuildAt - b.lastBuildAt,
         defaultSortOrder: 'descend',
-        render: (model) => {
-          return dayjs(model.lastBuildAt).format('YYYY-MM-DD HH:mm:ss');
-        },
-        width: '12%',
+        render: (model) => dayjs(model.lastBuildAt).format('YYYY-MM-DD HH:mm:ss'),
       },
       {
-        title: "Training Dataset",
-        key: "data",
-        width: '20%',
+        title: "Training dataset",
+        key: "train",
+        width: 150,
+        render: (model) => datasetButtons(model.modelId, 'train'),
+      },
+      {
+        title: "Testing dataset",
+        key: "test",
+        width: 150,
+        render: (model) => datasetButtons(model.modelId, 'test'),
+      },
+      {
+        title: "",
+        key: "actions",
+        width: 64,
+        align: 'right',
         render: (model) => (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Button size="small" icon={<FolderViewOutlined />}
-                onClick={() => goTo(`/models/datasets/${model.modelId}/train`)}
-              >View</Button>
-              <Button size="small" icon={<DownloadOutlined />}
-                onClick={() => downloadDatasets(model.modelId, "train")}
-              >Download</Button>
-            </div>
-          </div>
+          <Dropdown menu={{ items: modelMenu(model.modelId) }} trigger={['click']} placement="bottomRight">
+            <Button type="text" icon={<MoreOutlined />} aria-label={`Actions for ${model.modelId}`} />
+          </Dropdown>
         ),
-      },
-      {
-        title: "Testing Dataset",
-        key: "data",
-        width: '20%',
-        render: (model) => (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Button size="small" icon={<FolderViewOutlined />}
-                onClick={() => goTo(`/models/datasets/${model.modelId}/test`)}
-              >View</Button>
-              <Button size="small" icon={<DownloadOutlined />}
-                onClick={() => downloadDatasets(model.modelId, "test")}
-              >Download</Button>
-            </div>
-          </div>
-        ),
-      },
-      {
-        title: "Actions",
-        key: "data",
-        width: '23%',
-        render: (model) => {
-          const options = [
-            {
-              label: (
-                <span>
-                  Retrain
-                  {!this.props.isAdmin && (
-                    <LockOutlined style={{ fontSize: '11px', color: colors.warning, marginLeft: '6px' }} />
-                  )}
-                </span>
-              ),
-              icon: <HourglassOutlined />,
-              url: `/retrain/${model.modelId}`,
-              disabled: !this.props.isAdmin,
-              tooltip: !this.props.isAdmin ? "Admin access required" : "Retrain this model with new data",
-              onClick: () => {
-                goTo(`/models/retrain/${model.modelId}`);
-              }
-            },
-            {
-              label: 'Predict',
-              icon: <LineChartOutlined />,
-              url: `/predict/${model.modelId}`,
-              onClick: () => {
-                goTo(`/predict/${model.modelId}`);
-              }
-            },
-            {
-              label: 'XAI',
-              options: [
-                {
-                  label: 'SHAP',
-                  icon: <SolutionOutlined />,
-                  url: `/xai/shap/${model.modelId}`,
-                  onClick: () => {
-                    goTo(`/xai/shap/${model.modelId}`);
-                  }
-                },
-                {
-                  label: 'LIME',
-                  icon: <SolutionOutlined />,
-                  url: `/xai/lime/${model.modelId}`,
-                  onClick: () => {
-                    goTo(`/xai/lime/${model.modelId}`);
-                  }
-                },
-              ]
-            },
-            {
-              label: 'Attacks',
-              icon: <BugOutlined />,
-              url: `/attacks/${model.modelId}`,
-              onClick: () => {
-                goTo(`/attacks/${model.modelId}`);
-              }
-            },
-            {
-              label: 'Metrics',
-              options: [
-                {
-                  label: 'Accountability',
-                  icon: <ExperimentOutlined />,
-                  url: `/metrics/accountability/${model.modelId}`,
-                  onClick: () => {
-                    goTo(`/metrics/accountability/${model.modelId}`);
-                  }
-                },
-                {
-                  label: 'Resilience',
-                  icon: <ExperimentOutlined />,
-                  url: `/metrics/resilience/${model.modelId}`,
-                  onClick: () => {
-                    goTo(`/metrics/resilience/${model.modelId}`);
-                  }
-                },
-              ]
-            },
-            {
-              label: (
-                <span>
-                  Delete
-                  {!this.props.isAdmin && (
-                    <LockOutlined style={{ fontSize: '11px', color: colors.warning, marginLeft: '6px' }} />
-                  )}
-                </span>
-              ),
-              icon: <RestOutlined />,
-              disabled: !this.props.isAdmin,
-              tooltip: !this.props.isAdmin ? "Admin access required" : "Permanently delete this model from the database",
-              onClick: () => {
-                deleteModel(model.modelId);
-                notify.success(`Model ${model.modelId} has been deleted`);
-              }
-            }
-          ];
-          return (
-            <Select placeholder="Select action"
-              style={{ width: '100%', minWidth: 140 }}
-              popupMatchSelectWidth={false}
-              value={selectedOption}
-              onChange={(value, option) => handleOptionClick(option, model.modelId)}
-            >
-              {options.map(option => {
-                if (option.options) {
-                  return (
-                    <OptGroup key={option.label} label={option.label}>
-                      {option.options.map(subOption => (
-                        <Option key={subOption.label} value={subOption.url} onClick={subOption.onClick}>
-                          <Space wrap>
-                            {subOption.icon}
-                            {subOption.label}
-                          </Space>
-                        </Option>
-                      ))}
-                    </OptGroup>
-                  );
-                } else {
-                  const optionContent = (
-                    <Space wrap>
-                      {option.icon}
-                      {option.label}
-                    </Space>
-                  );
-                  
-                  return (
-                    <Option 
-                      key={option.label} 
-                      value={option.url} 
-                      onClick={option.onClick}
-                      disabled={option.disabled}
-                    >
-                      {option.tooltip ? (
-                        <Tooltip title={option.tooltip} placement="left">
-                          {optionContent}
-                        </Tooltip>
-                      ) : (
-                        optionContent
-                      )}
-                    </Option>
-                  );
-                }
-              })}
-            </Select>
-          );
-        },
       },
     ];
 

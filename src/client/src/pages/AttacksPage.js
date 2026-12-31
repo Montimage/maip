@@ -21,11 +21,10 @@ import {
 } from "../api";
 import Papa from "papaparse";
 import { Column } from '../components/charts';
-import { Col, Row, Slider, Form, Button, Checkbox, Select, Tooltip, Flex, Alert } from 'antd';
+import { Col, Row, Slider, Form, Button, Checkbox, Select, Tooltip, Flex, Typography } from 'antd';
 import { SectionTitle, ModelSelect, EmptyState, Panel, StatTiles } from '../components/ui';
 import notify from '../utils/notify';
 import {
-  FORM_LAYOUT,
   ATTACK_OPTIONS, ATTACKS_SLIDER_MARKS, 
   AD_OUTPUT_LABELS,
   AD_CLASS_MAPPING,
@@ -33,6 +32,21 @@ import {
 import { goTo } from "../utils/navigation";
 
 const isModelIdPresent = () => isModelIdInPath("attacks");
+
+
+const ATTACKS_HELP = (
+  <>
+    <Typography.Paragraph>Poisoning attacks corrupt a model's training data to test how robust it is:</Typography.Paragraph>
+    <ul style={{ margin: 0, paddingLeft: 18 }}>
+      <li><strong>GAN-driven data poisoning</strong> generates synthetic adversarial samples that shift the training distribution and quietly degrade the model.</li>
+      <li><strong>Random swapping labels</strong> exchanges labels between random samples to inject noise into the learning signal.</li>
+      <li><strong>Target labels flipping</strong> flips labels from or to a chosen class to bias predictions toward an attacker-defined outcome.</li>
+    </ul>
+    <Typography.Paragraph style={{ marginTop: 12, marginBottom: 0 }}>
+      Run an attack, then use Compute Impact to see how the poisoned data changes the model's results.
+    </Typography.Paragraph>
+  </>
+);
 
 class AttacksPage extends Component {
   constructor(props) {
@@ -306,116 +320,87 @@ class AttacksPage extends Component {
       'Adversarial attacks against models';
 
     return (
-      <PageLayout pageTitle="Adversarial Attacks" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="Adversarial Attacks" pageSubTitle={subTitle} pageHelp={ATTACKS_HELP}>
         
         <SectionTitle>Configuration</SectionTitle>
         
         <Panel>
-              <Row gutter={[24, 16]}>
-                <Col xs={24} lg={12}>
-                  <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560, width: '100%' }}>
-            <Form.Item 
-              name="model" 
-              label={<strong>Model</strong>}
-              required
-            > 
-              <Tooltip title="Select a model to perform attacks.">
-                <ModelSelect
-                  models={modelsOptions}
-                  value={this.state.modelId}
-                  disabled={isModelIdPresent()}
-                  onClear={() => this.setState({ csvDataOriginal: [], csvDataPoisoned: [] })}
-                  onChange={(value) => {
-                    this.setState({ modelId: value });
-                  }}
-                />
-              </Tooltip>
-            </Form.Item>
-            
-            <Form.Item 
-              name="slider" 
-              label={<strong>Poisoning Rate</strong>}
-            >
-              <Slider
-                marks={ATTACKS_SLIDER_MARKS}
-                min={0} 
-                max={100} 
-                defaultValue={poisoningRate}
-                value={poisoningRate}
-                onChange={value => this.setState({ poisoningRate: value })}
-              />
-            </Form.Item>
-
-            <Form.Item 
-              name="attack" 
-              label={<strong>Attack Type</strong>}
-              required
-            >
-              <Tooltip title="Select an adversarial attack to be performed against the model.">
-                <Select
-                  style={{ width: '100%' }}
-                  allowClear
-                  placeholder="Select an attack ..."
-                  onChange={this.handleChangeSelectedAttack}
-                  onClear={() => this.setState({ csvDataPoisoned: [] })}
-                  optionLabelProp="label"
-                  options={ATTACK_OPTIONS}
-                />
-              </Tooltip>
-            </Form.Item>
-            
-            <Form.Item 
-              name="checkbox" 
-              label={<strong>Target Class</strong>}
-              valuePropName="checked"
-            >
-              <Checkbox.Group 
-                options={targetOptions}
-                value={this.state.checkboxValues}
-                disabled={this.state.selectedAttack !== 'tlf'}
-                onChange={this.handleTargetClass}
-              />
-            </Form.Item>
-            
-            <Flex justify="flex-end" gap={8}>
-              <Button 
-                type="primary"
-                loading={isRunning}
-                onClick={() => {
-                  this.handlePerformAttackClick(modelId, selectedAttack, poisoningRate, targetClass);
-                }}
-                disabled={ !this.props.isAdmin || isRunning || !this.state.modelId || !this.state.selectedAttack || 
-                  (this.state.selectedAttack === 'tlf' && this.state.targetClass === null) }
-              >
-                {this.props.isAdmin ? 'Perform Attack' : 'Perform Attack (admin only)'}
-              </Button>
-              
-              <Button
-                onClick={() => {
-                  goTo(`/metrics/resilience/${modelId}?attack_type=${selectedAttack}`);
-                }}
-                disabled={!csvDataPoisoned || csvDataPoisoned.length === 0}
-              >
-                Compute Impact
-              </Button>
-            </Flex>
-                  </Form>
-                </Col>
-                <Col xs={24} lg={12}>
-                  <Alert
-                    type="info"
-                    showIcon
-                    message="Adversarial Attacks Overview"
-                    description={
-                      <ul style={{ margin: 0, paddingLeft: 18 }}>
-                        <li><strong>GAN-driven data poisoning:</strong> Generates synthetic adversarial samples to shift the training distribution and quietly degrade model reliability.</li>
-                        <li><strong>Random swapping labels:</strong> Randomly exchanges labels between samples to inject noise and weaken the model's learning signal.</li>
-                        <li><strong>Target labels flipping:</strong> Flips labels from/to a chosen class to bias predictions toward an attacker-defined outcome.</li>
-                      </ul>
-                    }
+          <Form layout="vertical" name="control-hooks">
+            <Row gutter={24}>
+              <Col xs={24} lg={12}>
+                <Form.Item name="model" label="Model" required>
+                  <Tooltip title="Select a model to perform attacks.">
+                    <ModelSelect
+                      models={modelsOptions}
+                      value={this.state.modelId}
+                      disabled={isModelIdPresent()}
+                      onClear={() => this.setState({ csvDataOriginal: [], csvDataPoisoned: [] })}
+                      onChange={(value) => {
+                        this.setState({ modelId: value });
+                      }}
+                    />
+                  </Tooltip>
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item name="attack" label="Attack type" required>
+                  <Tooltip title="Select an adversarial attack to be performed against the model.">
+                    <Select
+                      style={{ width: '100%' }}
+                      allowClear
+                      placeholder="Select an attack ..."
+                      onChange={this.handleChangeSelectedAttack}
+                      onClear={() => this.setState({ csvDataPoisoned: [] })}
+                      optionLabelProp="label"
+                      options={ATTACK_OPTIONS}
+                    />
+                  </Tooltip>
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item label="Poisoning rate">
+                  <Slider
+                    marks={ATTACKS_SLIDER_MARKS}
+                    min={0}
+                    max={100}
+                    value={poisoningRate}
+                    onChange={value => this.setState({ poisoningRate: value })}
                   />
-                </Col>
-              </Row>
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item label="Target class">
+                  <Checkbox.Group
+                    options={targetOptions}
+                    value={this.state.checkboxValues}
+                    disabled={this.state.selectedAttack !== 'tlf'}
+                    onChange={this.handleTargetClass}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+          </Form>
+          <Flex justify="flex-end" gap={8} wrap="wrap">
+            <Button
+              onClick={() => {
+                goTo(`/metrics/resilience/${modelId}?attack_type=${selectedAttack}`);
+              }}
+              disabled={!csvDataPoisoned || csvDataPoisoned.length === 0}
+            >
+              Compute Impact
+            </Button>
+            <Button
+              type="primary"
+              loading={isRunning}
+              onClick={() => {
+                this.handlePerformAttackClick(modelId, selectedAttack, poisoningRate, targetClass);
+              }}
+              disabled={ !this.props.isAdmin || isRunning || !this.state.modelId || !this.state.selectedAttack ||
+                (this.state.selectedAttack === 'tlf' && this.state.targetClass === null) }
+            >
+              {this.props.isAdmin ? 'Perform Attack' : 'Perform Attack (admin only)'}
+            </Button>
+          </Flex>
         </Panel>
 
         {/* Results Section */}

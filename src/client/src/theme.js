@@ -82,6 +82,10 @@ export function getTheme(mode = 'light') {
       fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif",
     },
     components: {
+      // Offline/Online switch: a visible track on white or dark pages
+      Segmented: {
+        trackBg: mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : '#f0f2f5',
+      },
       Layout: {
         headerBg: p.headerBg,
         headerHeight: layout.headerHeight,

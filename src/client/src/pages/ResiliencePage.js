@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
 import PageLayout from '../components/PageLayout';
-import { Select, Col, Row, Button, Flex } from 'antd';
+import { Select, Col, Row, Button, Flex, Tag } from 'antd';
 import { Heatmap } from '../components/charts';
 import { SectionTitle, ModelSelect, EmptyState, Panel, Field, StatTiles } from '../components/ui';
 import { colors } from '../theme';
@@ -320,13 +320,14 @@ class ResiliencePage extends Component {
       impact = calculateImpactMetric(confusionMatrix, attacksConfusionMatrix);
     }
     const impactColor = impact > 10 ? colors.error : impact > 5 ? colors.warning : colors.success;
+    const impactTag = impact > 10 ? 'error' : impact > 5 ? 'warning' : 'success';
 
     const subTitle = isModelIdPresent() ?
       `Resilience metrics for model ${modelId}` :
       'Analyze model resilience against adversarial attacks';
 
     return (
-      <PageLayout pageTitle="Resilience Metrics" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="Resilience Metrics" pageSubTitle={subTitle} pageHelp="Compares the model before and after a poisoning attack (run it on the Attacks page). The accuracy drop on the test set measures resilience: under 5% is high, 5-10% medium, over 10% low.">
         <SectionTitle>Configuration</SectionTitle>
 
         <Panel>
@@ -389,18 +390,23 @@ class ResiliencePage extends Component {
 
         <SectionTitle>Impact Metrics</SectionTitle>
 
-        <Row gutter={16}>
-          {attacksConfusionMatrix && (
-            <Col span={24}>
-              <StatTiles items={[
-                { label: 'Accuracy Drop', value: Number(impact).toFixed(2), suffix: '%', color: impactColor },
-                { label: 'Resilience Level', value: impact > 10 ? 'Low' : impact > 5 ? 'Medium' : 'High', color: impactColor },
-                { label: 'Impact Category', value: impact > 10 ? 'Critical' : impact > 5 ? 'Moderate' : 'Minor', color: impactColor },
-                { label: 'Risk Assessment', value: impact > 10 ? 'High Risk' : impact > 5 ? 'Medium Risk' : 'Low Risk', color: impactColor },
-              ]} />
+        {attacksConfusionMatrix && (
+          <Row gutter={16}>
+            <Col xs={24} md={12} lg={8}>
+              <StatTiles items={[{
+                label: 'Accuracy drop',
+                value: (
+                  <Flex align="center" gap={12}>
+                    <span style={{ color: impactColor }}>{Number(impact).toFixed(2)}%</span>
+                    <Tag color={impactTag}>{impact > 10 ? 'Low' : impact > 5 ? 'Medium' : 'High'} resilience</Tag>
+                  </Flex>
+                ),
+              }]} />
             </Col>
-          )}
+          </Row>
+        )}
 
+        <Row gutter={16}>
           <Col xs={24} lg={12}>
             <Panel title="Model Before Attack" description="Original model confusion matrix on test data" style={{ height: 'calc(100% - 16px)' }}>
               {attacksConfusionMatrix && (

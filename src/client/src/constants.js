@@ -368,13 +368,9 @@ const AD_FEATURES_DESCRIPTIONS = {
   },
 };
 
+// Forms put labels above their fields on every page
 const FORM_LAYOUT = {
-  labelCol: {
-    span: 8,
-  },
-  wrapperCol: {
-    span: 16,
-  },
+  layout: 'vertical',
 };
 
 const BOX_STYLE = {

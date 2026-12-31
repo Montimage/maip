@@ -1,9 +1,9 @@
 import React from 'react';
 import PcapPicker from '../../components/PcapPicker';
-import { Field, ModelSelect, Panel, SectionTitle } from '../../components/ui';
+import { Field, ModeSwitch, ModelSelect, Panel, SectionTitle } from '../../components/ui';
 import { getFilteredModelsOptions } from '../../utils';
-import { LockOutlined, PlayCircleOutlined, StopOutlined } from '@ant-design/icons';
-import { Button, Flex, InputNumber, Select, Space, Tooltip, message } from 'antd';
+import { PlayCircleOutlined, StopOutlined } from '@ant-design/icons';
+import { Button, Flex, InputNumber, Select, Space, message } from 'antd';
 
 // Results of a previous prediction, cleared whenever the PCAP changes
 const EMPTY_PREDICTION = {
@@ -33,8 +33,9 @@ export function renderConfiguration() {
       <Panel>
         <Flex gap={16} wrap="wrap" align="center">
           <Field label="Mode">
-            <Select
+            <ModeSwitch
               value={mode}
+              canOnline={this.props.canPerformOnlineActions}
               onChange={(value) => {
                 // Prevent switching to online if user doesn't have permission
                 if (value === 'online' && !this.props.canPerformOnlineActions) {
@@ -51,16 +52,8 @@ export function renderConfiguration() {
                   hasResultsShown: false,
                 });
               }}
-              style={{ width: 180 }}
               disabled={isRunning || isCapturing}
-            >
-              <Select.Option value="offline">Offline (PCAP)</Select.Option>
-              <Select.Option value="online" disabled={!this.props.canPerformOnlineActions}>
-                <Tooltip title={!this.props.canPerformOnlineActions ? "Admin access required" : ""}>
-                  Online (Interface) {!this.props.canPerformOnlineActions && <LockOutlined />}
-                </Tooltip>
-              </Select.Option>
-            </Select>
+            />
           </Field>
 
           <Field label="Model" required>

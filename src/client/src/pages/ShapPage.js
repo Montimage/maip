@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
 import PageLayout from '../components/PageLayout';
-import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Alert } from 'antd';
+import { Spin, Table, Col, Row, Slider, Form, InputNumber, Button, Checkbox, Select, Tooltip, Typography, Alert, Flex } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Bar } from '../components/charts';
@@ -25,12 +25,25 @@ import {
   getFilteredFeaturesModel,
 } from "../utils";
 import {
-  FORM_LAYOUT,
   SHAP_URL, COLUMNS_TOP_FEATURES, XAI_SLIDER_MARKS,
 } from "../constants";
 
 const { Option } = Select;
 const isModelIdPresent = () => isModelIdInPath("shap");
+
+const SHAP_HELP = (
+  <>
+    <Typography.Paragraph>
+      <strong>SHapley Additive exPlanations (SHAP)</strong> uses Shapley values from cooperative game theory to
+      quantify each feature's contribution to a prediction: the average marginal contribution of the feature
+      across all possible feature combinations. It is model-agnostic and theoretically sound.
+    </Typography.Paragraph>
+    <Typography.Paragraph style={{ marginBottom: 0 }}>
+      Choose how many training samples form the background and how many test samples are explained, then
+      run SHAP Explain. Results show the average impact of each feature per label.
+    </Typography.Paragraph>
+  </>
+);
 
 class ShapPage extends Component {
   constructor(props) {
@@ -294,113 +307,125 @@ class ShapPage extends Component {
       "SHapley Additive exPlanations (SHAP) of the models' predictions";
 
     return (
-      <PageLayout pageTitle="SHAP Explanations" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="SHAP Explanations" pageSubTitle={subTitle} pageHelp={SHAP_HELP}>
         
         <SectionTitle>Configuration</SectionTitle>
         
         <Panel>
-              <Row gutter={[24, 16]}>
+          <Form layout="vertical" name="control-hooks">
+            <Row gutter={24}>
+              <Col xs={24} lg={12}>
+                <Form.Item name="model" label="Model" required>
+                  <Tooltip title="Select a model to perform SHAP method.">
+                    <ModelSelect models={modelsOptions}
+                      placeholder="Select a model ..."
+                      value={this.state.modelId}
+                      disabled={isModelIdPresent()}
+                      onChange={(value) => {
+                        if (value) {
+                          this.setState({ label: getLabelsListXAI(value)[1] });
+                        } else {
+                          this.setState({ label: getLabelsListAppXAI()[1] });
+                        }
+                        this.setState({
+                          modelId: value,
+                          shapValues: [],
+                          isLabelEnabled: false,
+                          assistantText: '',
+                          assistantLoading: false
+                        });
+                      }}
+                    />
+                  </Tooltip>
+                </Form.Item>
+              </Col>
+              {!isFlowBased && (
                 <Col xs={24} lg={12}>
-                  <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 560 }}>
-          <Form.Item name="model" label="Model" required
-              style={{ flex: 'none', marginBottom: 10 }}
-            >
-              <Tooltip title="Select a model to perform SHAP method.">
-                <ModelSelect models={modelsOptions}
-                  placeholder="Select a model ..."
-                  value={this.state.modelId}
-                  disabled={isModelIdPresent()}
-                  onChange={(value) => {
-                    if (value) {
-                      this.setState({ label: getLabelsListXAI(value)[1] });
-                    } else {
-                      this.setState({ label: getLabelsListAppXAI()[1] });
-                    }
-                    this.setState({
-                      modelId: value,
-                      shapValues: [],
-                      isLabelEnabled: false,
-                      assistantText: '',
-                      assistantLoading: false
-                    });
-                  }}
-                />
-              </Tooltip>
-            </Form.Item>
-          {!isFlowBased && (
-            <>
-              <Form.Item label="Background samples" style={{ marginBottom: 10 }} >
-                <div style={{ display: 'inline-flex' }}>
-                  <Form.Item label="bg" name="bg" noStyle>
-                    <Tooltip title="Select number of samples used for producing explanations (maximum is the length of the training dataset).">
-                      <InputNumber min={1} defaultValue={10}
-                        value={this.state.numberBackgroundSamples}
-                        onChange={v => this.setState({
-                          numberBackgroundSamples: v,
-                          shapValues: [],
-                          isLabelEnabled: false
-                        })}
-                      />
-                    </Tooltip>
-                  </Form.Item>
-                </div>
-              </Form.Item>
-              <Form.Item label="Explained samples" style={{ marginBottom: 10 }} >
-                <div style={{ display: 'inline-flex' }}>
-                  <Form.Item label="ex" name="ex" noStyle>
-                    <Tooltip title="Select number of samples to be explained (maximum is the length of the testing dataset).">
-                      <InputNumber min={1} defaultValue={10}
-                        value={this.state.numberExplainedSamples}
-                        onChange={v => this.setState({
-                          numberExplainedSamples: v,
-                          shapValues: [],
-                          isLabelEnabled: false
-                        })}
-                      />
-                    </Tooltip>
-                  </Form.Item>
-                </div>
-              </Form.Item>
-            </>
-          )}
-          <Form.Item name="slider" label="Features to display"
-            style={{ marginBottom: -5 }}
-          >
-            <Slider
-              marks={XAI_SLIDER_MARKS}
-              min={1} max={30} defaultValue={maxDisplay}
-              value={this.state.maxDisplay}
-              onChange={v => this.setState({ maxDisplay: v })}
-            />
-          </Form.Item>
-          <Form.Item name="checkbox" label="Contributions to display"
-            valuePropName="checked"
-            style={{ flex: 'none', marginBottom: 10 }}
-          >
-            <Checkbox.Group
-              options={['Positive', 'Negative']}
-              defaultValue={['Positive', 'Negative']}
-
-              onChange={this.handleContributionsChange}
-            />
-          </Form.Item>
-          <Form.Item name="select" label="Feature(s) to mask"
-            style={{ flex: 'none', marginBottom: 10 }}
-          >
-            <Select
-              mode="multiple"
-              style={{
-                width: '100%',
-              }}
-              allowClear
-              placeholder="Select feature(s) ..."
-              value={this.state.maskedFeatures}
-              onChange={v => this.setState({ maskedFeatures: v })}
-              optionLabelProp="label"
-              options={selectFeaturesOptions}
-            />
-          </Form.Item>
-          <div style={{ textAlign: 'center' }}>
+                  <Row gutter={16}>
+                    <Col span={12}>
+                      <Form.Item label="Background samples">
+                        <Tooltip title="Select number of samples used for producing explanations (maximum is the length of the training dataset).">
+                          <InputNumber min={1} style={{ width: '100%' }}
+                            value={this.state.numberBackgroundSamples}
+                            onChange={v => this.setState({
+                              numberBackgroundSamples: v,
+                              shapValues: [],
+                              isLabelEnabled: false
+                            })}
+                          />
+                        </Tooltip>
+                      </Form.Item>
+                    </Col>
+                    <Col span={12}>
+                      <Form.Item label="Explained samples">
+                        <Tooltip title="Select number of samples to be explained (maximum is the length of the testing dataset).">
+                          <InputNumber min={1} style={{ width: '100%' }}
+                            value={this.state.numberExplainedSamples}
+                            onChange={v => this.setState({
+                              numberExplainedSamples: v,
+                              shapValues: [],
+                              isLabelEnabled: false
+                            })}
+                          />
+                        </Tooltip>
+                      </Form.Item>
+                    </Col>
+                  </Row>
+                </Col>
+              )}
+              <Col xs={24} lg={12}>
+                <Form.Item label="Features to display">
+                  <Slider
+                    marks={XAI_SLIDER_MARKS}
+                    min={1} max={30}
+                    value={this.state.maxDisplay}
+                    onChange={v => this.setState({ maxDisplay: v })}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item label="Contributions to display">
+                  <Checkbox.Group
+                    options={['Positive', 'Negative']}
+                    defaultValue={['Positive', 'Negative']}
+                    onChange={this.handleContributionsChange}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} lg={12}>
+                <Form.Item label="Feature(s) to mask">
+                  <Select
+                    mode="multiple"
+                    style={{ width: '100%' }}
+                    allowClear
+                    placeholder="Select feature(s) ..."
+                    value={this.state.maskedFeatures}
+                    onChange={v => this.setState({ maskedFeatures: v })}
+                    optionLabelProp="label"
+                    options={selectFeaturesOptions}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+          </Form>
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message="SHAP with many background or explained samples can take hours: start with 10-30."
+          />
+          <Flex gap={8} justify="flex-end" wrap="wrap">
+            <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : "Get AI explanation of SHAP results"}>
+              <Button
+                htmlType="button"
+                onClick={() => this.handleAskAssistantShap()}
+                disabled={!this.state.modelId || this.state.shapValues.length === 0 ||
+                         !this.props.userRole?.isAdmin}
+                loading={this.state.assistantLoading}
+              >
+                Ask Assistant
+              </Button>
+            </Tooltip>
             <Button type="primary"
               onClick={this.handleShapClick}
               disabled={isRunning || !this.state.modelId}
@@ -408,38 +433,7 @@ class ShapPage extends Component {
             >
               SHAP Explain
             </Button>
-            <Tooltip title={!this.props.userRole?.isAdmin ? "Admin access required" : 
-                           "Get AI explanation of SHAP results"}>
-              <Button 
-                style={{ marginLeft: 8 }} 
-                htmlType="button"
-                onClick={() => this.handleAskAssistantShap()}
-                disabled={!this.state.modelId || this.state.shapValues.length === 0 || 
-                         !this.props.userRole?.isAdmin}
-                loading={this.state.assistantLoading}
-              >
-                Ask Assistant
-              </Button>
-            </Tooltip>
-          </div>
-                  </Form>
-                </Col>
-                <Col xs={24} lg={12}>
-                  <Alert
-                    type="info"
-                    showIcon
-                    message="SHAP method overview"
-                    description={<><strong>SHapley Additive exPlanations (SHAP)</strong> uses Shapley values from cooperative game theory to quantify each feature's contribution to a prediction. It computes the average marginal contribution of each feature across all possible feature combinations, providing a theoretically sound and model-agnostic explanation.</>}
-                  />
-                  <Alert
-                    type="warning"
-                    showIcon
-                    style={{ marginTop: 16 }}
-                    message="Performance"
-                    description="Running SHAP with many background or explained samples can be very slow and may take hours. Start with small sample sizes (10-30) for testing."
-                  />
-                </Col>
-              </Row>
+          </Flex>
         </Panel>
         
         <SectionTitle>Results</SectionTitle>

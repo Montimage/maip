@@ -14,20 +14,58 @@ import {
   getTablePerformanceStats,
   getConfigConfusionMatrix,
   getFilteredModels,
-  getColumnsPerfStats,
 } from "../utils";
 import {
   requestBuildConfigModel,
   requestPredictionsModel,
 } from "../api";
 
-const {
-  TABLE_BUILD_CONFIGS,
-} = require('../constants');
+const { AD_OUTPUT_LABELS } = require('../constants');
 
-// TODO: add Grouped Column plot to compare model performance of 2 models?
+const KEY_METRICS = ['Accuracy', 'Precision', 'Recall', 'F1-Score'];
+const TIE = 0.001; // values within 0.1% count as a tie
 
-class ModelsPage extends Component {
+/** Average of a metric over all classes, from rows like { metric, class0, class1 } */
+const averageMetric = (stats, name) => {
+  const row = (stats || []).find((s) => s.metric && s.metric.toLowerCase() === name.toLowerCase());
+  if (!row) return 0;
+  const keys = Object.keys(row).filter((k) => k.startsWith('class'));
+  return keys.length ? keys.reduce((acc, k) => acc + (parseFloat(row[k]) || 0), 0) / keys.length : 0;
+};
+
+const formatDelta = (d) => (Math.abs(d) < 1e-9 ? '0' : `${d > 0 ? '+' : ''}${Number.isInteger(d) ? d : d.toFixed(4)}`);
+
+/** One row per metric and class (accuracy once), with the value of each model */
+const perClassRows = (left, right) => left.flatMap((row) => {
+  const other = right.find((r) => r.metric === row.metric) || {};
+  const classes = row.metric === 'accuracy' ? ['class0'] : Object.keys(row).filter((k) => k.startsWith('class'));
+  return classes.map((k) => ({
+    key: `${row.metric}-${k}`,
+    metric: row.metric,
+    label: row.metric === 'accuracy' ? 'All' : AD_OUTPUT_LABELS[+k.replace('class', '')] || k,
+    v1: row[k],
+    v2: other[k],
+  }));
+});
+
+/** Build parameters of both models side by side, in the order they first appear */
+const buildConfigRows = (left, right) => {
+  const params = [...new Set([...left, ...right].map((r) => r.parameter))];
+  const valueOf = (rows, p) => rows.filter((r) => r.parameter === p).map((r) => String(r.value)).join(', ');
+  return params.map((parameter) => {
+    const v1 = valueOf(left, parameter);
+    const v2 = valueOf(right, parameter);
+    return { key: parameter, parameter, v1, v2, differs: v1 !== v2 };
+  });
+};
+
+const ConfigValue = ({ value, differs }) => (
+  <Typography.Text strong={differs} type={value ? undefined : 'secondary'} style={{ wordBreak: 'break-all' }}>
+    {value || '-'}
+  </Typography.Text>
+);
+
+class ComparePage extends Component {
   constructor(props) {
     super(props);
     this.state = {
@@ -151,10 +189,8 @@ class ModelsPage extends Component {
     }
 
     const filteredModels = getFilteredModels(models);
-    const columnsPerfStats = getColumnsPerfStats();
     const modelIds = filteredModels.map((model) => model.modelId);
     const modelOptions = modelIds.map((modelId) => ({ value: modelId, label: modelId }));
-    const cmStyle = "cmAD";
 
     return (
       <PageLayout pageTitle="Models Comparison" pageSubTitle="Comparing models based on performance metrics">
@@ -198,391 +234,115 @@ class ModelsPage extends Component {
         
         {/* Results Section */}
         <SectionTitle>Comparison Results</SectionTitle>
-        {selectedModelLeft && selectedModelRight && (
-          <>
-            
-            {/* Overall Performance Status */}
-            {dataStatsLeft && dataStatsRight && (() => {
-              const metrics = ['Accuracy', 'Precision', 'Recall', 'F1-Score'];
-              let leftWins = 0;
-              let rightWins = 0;
-              let ties = 0;
-              
-              metrics.forEach(metric => {
-                const getMetricValue = (stats, metricName) => {
-                  const row = stats.find(s => 
-                    s.metric && s.metric.toLowerCase() === metricName.toLowerCase()
-                  );
-                  if (!row) return 0;
-                  const classKeys = Object.keys(row).filter(k => k.startsWith('class'));
-                  if (classKeys.length === 0) return 0;
-                  const sum = classKeys.reduce((acc, key) => acc + (parseFloat(row[key]) || 0), 0);
-                  return sum / classKeys.length;
-                };
-                
-                const leftVal = getMetricValue(dataStatsLeft, metric);
-                const rightVal = getMetricValue(dataStatsRight, metric);
-                const threshold = 0.001;
-                
-                if (leftVal - rightVal > threshold) {
-                  leftWins++;
-                } else if (rightVal - leftVal > threshold) {
-                  rightWins++;
-                } else {
-                  ties++;
-                }
-              });
-              
-              let summaryText = '';
-              let summaryType = 'info';
-              
-              if (leftWins > rightWins) {
-                summaryText = `${selectedModelLeft} performs better overall`;
-                summaryType = 'info';
-              } else if (rightWins > leftWins) {
-                summaryText = `${selectedModelRight} performs better overall`;
-                summaryType = 'success';
-              } else {
-                summaryText = `Both models show comparable performance`;
-                summaryType = 'info';
-              }
-              
-              return (
-                <Alert type={summaryType} showIcon message={summaryText} style={{ marginBottom: 16 }} />
-              );
-            })()}
-            
-            {/* Model Configuration Comparison */}
-            {dataBuildConfigLeft && dataBuildConfigRight && (
-          <Panel title="Model Configuration Comparison" description="Compare all model configurations including training parameters, datasets, algorithms, features, and scalers">
-            <Row gutter={16}>
-              <Col span={12}>
-                {selectedModelLeft && dataBuildConfigLeft ? (
-                  <>
-                    <div style={{ marginBottom: 12 }}>
-                      <Tag color="blue">{selectedModelLeft}</Tag>
-                    </div>
-                    <Table 
-                      columns={TABLE_BUILD_CONFIGS} 
-                      dataSource={dataBuildConfigLeft} 
-                      pagination={false}
+        {selectedModelLeft && selectedModelRight && dataStatsLeft && dataStatsRight ? (() => {
+          const m1 = selectedModelLeft;
+          const m2 = selectedModelRight;
+          const summary = KEY_METRICS.map((metric) => {
+            const v1 = averageMetric(dataStatsLeft, metric);
+            const v2 = averageMetric(dataStatsRight, metric);
+            const winner = v1 - v2 > TIE ? m1 : v2 - v1 > TIE ? m2 : null;
+            return { key: metric, metric, v1, v2, winner };
+          });
+          const wins1 = summary.filter((r) => r.winner === m1).length;
+          const wins2 = summary.filter((r) => r.winner === m2).length;
+          const verdict = wins1 > wins2 ? `${m1} performs better overall`
+            : wins2 > wins1 ? `${m2} performs better overall` : 'Both models show comparable performance';
+          const modelCol = (title, dataIndex, color) => ({
+            title: <Tag color={color}>{title}</Tag>, dataIndex, key: dataIndex, align: 'center',
+          });
+          // Series names must differ even when the same model is picked twice
+          const [s1, s2] = m1 === m2 ? [`${m1} (1)`, `${m1} (2)`] : [m1, m2];
+          const chartData = summary.flatMap(({ metric, v1, v2 }) => [
+            { metric, value: v1, model: s1 },
+            { metric, value: v2, model: s2 },
+          ]);
+
+          return (
+            <>
+              <Alert type="info" showIcon message={verdict} style={{ marginBottom: 16 }} />
+
+              <Panel title="Summary" description="Key metrics averaged over both classes, and the better model for each">
+                <Row gutter={[16, 16]}>
+                  <Col xs={24} lg={12}>
+                    <Table
                       size="small"
-                    />
-                  </>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--maip-text-secondary)' }}>
-                    Select Model 1 to view configuration
-                  </div>
-                )}
-              </Col>
-              <Col span={12}>
-                {selectedModelRight && dataBuildConfigRight ? (
-                  <>
-                    <div style={{ marginBottom: 12 }}>
-                      <Tag color="green">{selectedModelRight}</Tag>
-                    </div>
-                    <Table 
-                      columns={TABLE_BUILD_CONFIGS} 
-                      dataSource={dataBuildConfigRight} 
                       pagination={false}
-                      size="small"
+                      dataSource={summary}
+                      columns={[
+                        { title: 'Metric', dataIndex: 'metric', key: 'metric', render: (t) => <strong>{t}</strong> },
+                        { ...modelCol(m1, 'v1', 'blue'), render: (v) => v.toFixed(4) },
+                        { ...modelCol(m2, 'v2', 'green'), render: (v) => v.toFixed(4) },
+                        { title: 'Difference', key: 'diff', align: 'center', render: (_, r) => <Typography.Text type="secondary">{formatDelta(r.v2 - r.v1)}</Typography.Text> },
+                        { title: 'Better', dataIndex: 'winner', key: 'winner', align: 'center', render: (w) => (w ? <Tag color={w === m1 ? 'blue' : 'green'}>{w}</Tag> : <Tag>Tie</Tag>) },
+                      ]}
                     />
-                  </>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--maip-text-secondary)' }}>
-                    Select Model 2 to view configuration
-                  </div>
-                )}
-              </Col>
-            </Row>
-          </Panel>
-            )}
-            
-            {/* Model Performance Comparison */}
-            {dataStatsLeft && dataStatsRight && (
-          <Panel title="Performance Metrics Comparison" description="Detailed performance statistics including precision, recall, and F1-score for each class">
-            <Row gutter={16}>
-              <Col span={12}>
-                {selectedModelLeft && dataStatsLeft ? (
-                  <>
-                    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-                      Performance for <Tag color="blue">{selectedModelLeft}</Tag>
-                    </Typography.Text>
-                    <Table 
-                      columns={columnsPerfStats} 
-                      dataSource={dataStatsLeft} 
-                      pagination={false}
-                      size="small"
+                  </Col>
+                  <Col xs={24} lg={12} style={{ minWidth: 0 }}>
+                    <Column
+                      data={chartData}
+                      xField="metric"
+                      yField="value"
+                      seriesField="model"
+                      isGroup={true}
+                      height={240}
+                      columnStyle={{ radius: [8, 8, 0, 0] }}
+                      color={[colors.primary, colors.success]}
+                      legend={{ position: 'top-right' }}
+                      label={{ position: 'top', style: { fill: 'rgba(128, 128, 128, 0.85)' }, formatter: (d) => d.value.toFixed(3) }}
+                      yAxis={{ max: 1, label: { formatter: (v) => `${(v * 100).toFixed(0)}%` } }}
+                      tooltip={{ formatter: (d) => ({ name: d.model, value: `${(d.value * 100).toFixed(2)}%` }) }}
                     />
-                  </>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--maip-text-secondary)' }}>
-                    Select Model 1 to view performance
-                  </div>
-                )}
-              </Col>
-              <Col span={12}>
-                {selectedModelRight && dataStatsRight ? (
-                  <>
-                    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-                      Performance for <Tag color="green">{selectedModelRight}</Tag>
-                    </Typography.Text>
-                    <Table 
-                      columns={columnsPerfStats} 
-                      dataSource={dataStatsRight} 
-                      pagination={false}
-                      size="small"
-                    />
-                  </>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--maip-text-secondary)' }}>
-                    Select Model 2 to view performance
-                  </div>
-                )}
-              </Col>
-            </Row>
-          </Panel>
-            )}
-            
-            {/* Confusion Matrix Comparison */}
-            {cmConfigLeft && cmConfigRight && (
-          <Panel title="Confusion Matrix Comparison" description="Visual heatmap comparison showing true vs predicted classifications for each model">
-            <Row gutter={16}>
-              <Col span={12}>
-                {selectedModelLeft && cmConfigLeft ? (
-                  <>
-                    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12, textAlign: 'center' }}>
-                      Confusion Matrix for <Tag color="blue">{selectedModelLeft}</Tag>
-                    </Typography.Text>
-                    <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
-                      <div className={cmStyle}>
-                        <Heatmap {...cmConfigLeft}/>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--maip-text-secondary)' }}>
-                    Select Model 1 to view confusion matrix
-                  </div>
-                )}
-              </Col>
-              <Col span={12}>
-                {selectedModelRight && cmConfigRight ? (
-                  <>
-                    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12, textAlign: 'center' }}>
-                      Confusion Matrix for <Tag color="green">{selectedModelRight}</Tag>
-                    </Typography.Text>
-                    <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
-                      <div className={cmStyle}>
-                        <Heatmap {...cmConfigRight}/>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--maip-text-secondary)' }}>
-                    Select Model 2 to view confusion matrix
-                  </div>
-                )}
-              </Col>
-            </Row>
-          </Panel>
-            )}
-            
-            {/* Performance Summary & Visual Metrics - Side by Side */}
-            {dataStatsLeft && dataStatsRight && (
-              <Row gutter={16}>
-                <Col span={12}>
-                  <Panel style={{ height: '100%' }} title="Performance Summary" description="Head-to-head comparison showing which model wins in each key performance metric">
-            {selectedModelLeft && selectedModelRight && dataStatsLeft && dataStatsRight ? (
-              <>
+                  </Col>
+                </Row>
+              </Panel>
+
+              <Panel title="Performance per class" description="Precision, recall, F1-score and support of each class">
                 <Table
-                  dataSource={(() => {
-                    // Extract key metrics from dataStatsLeft and dataStatsRight
-                    // Data structure: { key, metric, class0, class1, ... }
-                    const getMetricValue = (stats, metricName) => {
-                      const row = stats.find(s => 
-                        s.metric && s.metric.toLowerCase() === metricName.toLowerCase()
-                      );
-                      if (!row) return 0;
-                      
-                      // Average across all classes
-                      const classKeys = Object.keys(row).filter(k => k.startsWith('class'));
-                      if (classKeys.length === 0) return 0;
-                      
-                      const sum = classKeys.reduce((acc, key) => acc + (parseFloat(row[key]) || 0), 0);
-                      return sum / classKeys.length;
-                    };
-                    
-                    const metrics = ['Accuracy', 'Precision', 'Recall', 'F1-Score'];
-                    return metrics.map((metric, index) => {
-                      const leftVal = getMetricValue(dataStatsLeft, metric);
-                      const rightVal = getMetricValue(dataStatsRight, metric);
-                      let winner = 'Tie';
-                      let winnerColor = 'default';
-                      
-                      const threshold = 0.001; // Consider values within 0.1% as tie
-                      if (leftVal - rightVal > threshold) {
-                        winner = selectedModelLeft;
-                        winnerColor = 'blue';
-                      } else if (rightVal - leftVal > threshold) {
-                        winner = selectedModelRight;
-                        winnerColor = 'green';
-                      }
-                      
-                      return {
-                        key: index,
-                        metric,
-                        model1: leftVal.toFixed(4),
-                        model2: rightVal.toFixed(4),
-                        winner,
-                        winnerColor,
-                        diff: Math.abs(leftVal - rightVal).toFixed(4)
-                      };
-                    });
-                  })()}
-                  columns={[
-                    {
-                      title: 'Metric',
-                      dataIndex: 'metric',
-                      key: 'metric',
-                      render: (text) => <strong>{text}</strong>
-                    },
-                    {
-                      title: <Tag color="blue">{selectedModelLeft}</Tag>,
-                      dataIndex: 'model1',
-                      key: 'model1',
-                      align: 'center',
-                    },
-                    {
-                      title: <Tag color="green">{selectedModelRight}</Tag>,
-                      dataIndex: 'model2',
-                      key: 'model2',
-                      align: 'center',
-                    },
-                    {
-                      title: 'Difference',
-                      dataIndex: 'diff',
-                      key: 'diff',
-                      align: 'center',
-                      render: (text) => <span style={{ color: 'var(--maip-text-secondary)' }}>±{text}</span>
-                    },
-                    {
-                      title: 'Winner',
-                      dataIndex: 'winner',
-                      key: 'winner',
-                      align: 'center',
-                      render: (text, record) => (
-                        record.winner === 'Tie' ? (
-                          <Tag color="default">🤝 Tie</Tag>
-                        ) : (
-                          <Tag color={record.winnerColor}>
-                            🏆 {text}
-                          </Tag>
-                        )
-                      )
-                    },
-                  ]}
-                  pagination={false}
                   size="small"
+                  pagination={false}
+                  dataSource={perClassRows(dataStatsLeft, dataStatsRight)}
+                  columns={[
+                    { title: 'Metric', dataIndex: 'metric', key: 'metric', render: (t) => <strong>{t}</strong> },
+                    { title: 'Class', dataIndex: 'label', key: 'label' },
+                    modelCol(m1, 'v1', 'blue'),
+                    modelCol(m2, 'v2', 'green'),
+                    { title: 'Difference', key: 'diff', align: 'center', render: (_, r) => <Typography.Text type="secondary">{formatDelta(r.v2 - r.v1)}</Typography.Text> },
+                  ]}
                 />
-              </>
-            ) : (
-              <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--maip-text-secondary)' }}>
-                Select both models to see performance summary
-              </div>
-            )}
-                  </Panel>
-                </Col>
-                
-                <Col span={12}>
-                  <Panel style={{ height: '100%' }} title="Visual Performance Comparison" description="Side-by-side bar chart visualization of accuracy, precision, recall, and F1-score">
-            {selectedModelLeft && selectedModelRight && dataStatsLeft && dataStatsRight ? (
-              <>
-                <Column
-                  data={(() => {
-                    // Data structure: { key, metric, class0, class1, ... }
-                    const getMetricValue = (stats, metricName) => {
-                      const row = stats.find(s => 
-                        s.metric && s.metric.toLowerCase() === metricName.toLowerCase()
-                      );
-                      if (!row) return 0;
-                      
-                      // Average across all classes
-                      const classKeys = Object.keys(row).filter(k => k.startsWith('class'));
-                      if (classKeys.length === 0) return 0;
-                      
-                      const sum = classKeys.reduce((acc, key) => acc + (parseFloat(row[key]) || 0), 0);
-                      return sum / classKeys.length;
-                    };
-                    
-                    const metrics = ['Accuracy', 'Precision', 'Recall', 'F1-Score'];
-                    const chartData = [];
-                    
-                    metrics.forEach(metric => {
-                      chartData.push({
-                        metric,
-                        value: getMetricValue(dataStatsLeft, metric),
-                        model: selectedModelLeft,
-                        modelGroup: 'Model 1'
-                      });
-                      chartData.push({
-                        metric,
-                        value: getMetricValue(dataStatsRight, metric),
-                        model: selectedModelRight,
-                        modelGroup: 'Model 2'
-                      });
-                    });
-                    
-                    return chartData;
-                  })()}
-                  xField="metric"
-                  yField="value"
-                  seriesField="modelGroup"
-                  isGroup={true}
-                  columnStyle={{
-                    radius: [8, 8, 0, 0],
-                  }}
-                  color={[colors.primary, colors.success]}
-                  legend={{
-                    position: 'top-right',
-                  }}
-                  label={{
-                    position: 'top',
-                    style: {
-                      fill: 'rgba(128, 128, 128, 0.85)',
-                      fontSize: 12,
-                    },
-                    formatter: (datum) => datum.value.toFixed(3),
-                  }}
-                  yAxis={{
-                    max: 1,
-                    label: {
-                      formatter: (v) => `${(v * 100).toFixed(0)}%`,
-                    },
-                  }}
-                  tooltip={{
-                    formatter: (datum) => {
-                      return {
-                        name: datum.model,
-                        value: (datum.value * 100).toFixed(2) + '%',
-                      };
-                    },
-                  }}
-                />
-              </>
-            ) : (
-              <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--maip-text-secondary)' }}>
-                Select both models to see visual comparison
-              </div>
-            )}
-                  </Panel>
-                </Col>
-              </Row>
-            )}
-          </>
-        )}
-        
-        {(!selectedModelLeft || !selectedModelRight) && (
+              </Panel>
+
+              {cmConfigLeft && cmConfigRight && (
+                <Panel title="Confusion matrices" description="True vs predicted classes of each model">
+                  <Row gutter={[16, 16]}>
+                    {[[m1, 'blue', cmConfigLeft], [m2, 'green', cmConfigRight]].map(([id, color, cfg]) => (
+                      <Col key={id + color} xs={24} lg={12} style={{ textAlign: 'center' }}>
+                        <Tag color={color} style={{ marginBottom: 12 }}>{id}</Tag>
+                        <div style={{ display: 'flex', justifyContent: 'center' }}>
+                          <div className="cmAD"><Heatmap {...cfg} /></div>
+                        </div>
+                      </Col>
+                    ))}
+                  </Row>
+                </Panel>
+              )}
+
+              {dataBuildConfigLeft && dataBuildConfigRight && (
+                <Panel title="Build configuration" description="Datasets and training parameters; differences are highlighted">
+                  <Table
+                    size="small"
+                    pagination={false}
+                    dataSource={buildConfigRows(dataBuildConfigLeft, dataBuildConfigRight)}
+                    columns={[
+                      { title: 'Parameter', dataIndex: 'parameter', key: 'parameter', render: (t) => <strong>{t}</strong> },
+                      { ...modelCol(m1, 'v1', 'blue'), align: 'left', render: (v, r) => <ConfigValue value={v} differs={r.differs} /> },
+                      { ...modelCol(m2, 'v2', 'green'), align: 'left', render: (v, r) => <ConfigValue value={v} differs={r.differs} /> },
+                    ]}
+                  />
+                </Panel>
+              )}
+            </>
+          );
+        })() : (
           <Panel>
             <EmptyState description="Select two models to view comparison results" />
           </Panel>
@@ -600,4 +360,4 @@ const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
 });
 
-export default connect(mapPropsToStates, mapDispatchToProps)(ModelsPage);
+export default connect(mapPropsToStates, mapDispatchToProps)(ComparePage);

@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import PageLayout from '../components/PageLayout';
 import { SERVER_URL } from '../constants';
-import { ModelSelect, Panel, SectionTitle, StatusTag } from '../components/ui';
+import { EmptyState, ModelSelect, Panel, SectionTitle, StatusTag } from '../components/ui';
 import notify from '../utils/notify';
 
 const { Text, Paragraph } = Typography;
@@ -417,29 +417,39 @@ export default function EdgesPage() {
     },
   ];
 
+  const capturing = edges.filter((e) => (e.sessions || []).some((s) => !s.stoppedAt)).length;
+  const empty = !loading && edges.length === 0;
+
   return (
-    <PageLayout pageTitle="Edge Monitoring" pageSubTitle="Capture traffic on remote devices and analyse it in MAIP">
-      <Alert
-        type="info"
-        showIcon
-        message="How it works"
-        description="Register a device reachable over SSH, then set up the MAIP agent on it (Docker is installed if needed). Captures run on the device and their CSV files are pulled into a new report every 5 seconds, ready for Deep Packet Inspection, Anomaly Prediction and rule-based alerts. Analyse runs a model on a capture and shows how many flows look anomalous. The agent port must be reachable from this server. On a nearly idle interface, results can take a while to appear."
-      />
+    <PageLayout
+      pageTitle="Edge Monitoring"
+      pageSubTitle="Capture traffic on remote devices and analyse it in MAIP"
+      pageHelp="Register a device reachable over SSH, then set up the MAIP agent on it (Docker is installed if needed). Captures run on the device and their CSV files are pulled into a new report every 5 seconds, ready for Deep Packet Inspection, Anomaly Prediction and rule-based alerts. Analyse runs a model on a capture and shows how many flows look anomalous. The agent port must be reachable from this server. On a nearly idle interface, results can take a while to appear."
+    >
       <SectionTitle>Devices</SectionTitle>
       <Panel
-        extra={[
+        title={empty ? undefined : `${edges.length} device${edges.length === 1 ? '' : 's'}`}
+        description={empty ? undefined : `${capturing} capturing`}
+        extra={empty ? undefined : [
           <Button key="add" type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Register edge</Button>,
           <Button key="refresh" icon={<ReloadOutlined />} onClick={load}>Refresh</Button>,
         ]}
       >
-        <Table
-          rowKey="id"
-          loading={loading}
-          dataSource={edges}
-          columns={columns}
-          pagination={false}
-          expandable={{ expandedRowRender: (e) => <EdgeDetail edge={e} onChanged={load} onAlerts={setAlerts} onAnalyse={setAnalyse} />, rowExpandable: () => true }}
-        />
+        {empty ? (
+          <EmptyState
+            description="No edge devices yet"
+            action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Register your first edge</Button>}
+          />
+        ) : (
+          <Table
+            rowKey="id"
+            loading={loading}
+            dataSource={edges}
+            columns={columns}
+            pagination={false}
+            expandable={{ expandedRowRender: (e) => <EdgeDetail edge={e} onChanged={load} onAlerts={setAlerts} onAnalyse={setAnalyse} />, rowExpandable: () => true }}
+          />
+        )}
       </Panel>
       <AddEdgeModal open={adding} onClose={() => setAdding(false)} onAdded={load} />
       <CredentialsModal target={credentials} onClose={() => setCredentials(null)} onDone={load} />

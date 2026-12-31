@@ -8,7 +8,7 @@ import { layout } from "../theme";
 import "./PageLayout.css";
 
 /** Page frame shared by all pages: title, subtitle, loading state and Redux notifications. */
-function PageLayout({ requesting, notification, resetNotification, pageTitle, pageSubTitle, pageExtra, children }) {
+function PageLayout({ requesting, notification, resetNotification, pageTitle, pageSubTitle, pageExtra, pageHelp, children }) {
   // Notifications sent through Redux (sagas): show each once, not on every render
   useEffect(() => {
     if (!notification) return;
@@ -21,7 +21,7 @@ function PageLayout({ requesting, notification, resetNotification, pageTitle, pa
 
   return (
     <div className="maip-page" style={{ maxWidth: layout.contentMaxWidth }}>
-      <PageHeader title={pageTitle} subtitle={pageSubTitle} extra={pageExtra} />
+      <PageHeader title={pageTitle} subtitle={pageSubTitle} extra={pageExtra} help={pageHelp} />
       <div>
         {requesting ? <div style={{ textAlign: "center", padding: 48 }}><Spin tip="Loading..."><div /></Spin></div> : children}
       </div>

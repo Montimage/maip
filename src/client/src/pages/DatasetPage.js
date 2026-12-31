@@ -10,8 +10,8 @@ import {
 import {
   requestViewModelDatasets,
 } from "../api";
-import { Table } from 'antd';
-import { Panel, SectionTitle, StatTiles } from '../components/ui';
+import { Table, Tabs } from 'antd';
+import { EmptyState, Panel, SectionTitle, StatTiles } from '../components/ui';
 import Papa from "papaparse";
 import FeatureCharts from '../components/FeatureCharts';
 import FeatureDescriptions from '../components/FeatureDescriptions';
@@ -95,37 +95,55 @@ class DatasetPage extends Component {
           { label: 'Total Features', value: numberFeatures },
         ]} />
 
-        <SectionTitle>Data</SectionTitle>
-        {/* The table scrolls sideways inside its panel; the panel never widens the page */}
-        <Panel id="data" title="Dataset" description="Complete dataset with all features and samples" style={{ overflow: 'hidden' }}>
-          <Table 
-            columns={columns} 
-            dataSource={csvData} 
-            size="small" 
-            scroll={{ x: 'max-content' }}
-            pagination={{ 
-              pageSize: 10, 
-              showTotal: (total) => `Total ${total} records`,
-              showSizeChanger: true,
-              pageSizeOptions: ['10', '20', '50', '100']
-            }}
-          />
-        </Panel>
-
-        <Panel id="feature_descriptions" title="Feature Descriptions" description="Detailed metadata and explanations for each extracted feature">
-          <FeatureDescriptions data={csvData} showTitle={false} />
-        </Panel>
-
-        {csvData.length > 0 && <SectionTitle>Feature Analysis</SectionTitle>}
-        {/* Feature Charts */}
-        <FeatureCharts 
-          data={csvData} 
-          scatterConfigBuilder={scatterBuilder} 
-          showSectionTitle={false}
-          barFeatureOptions={categoricalFeatures}
-          restrictBarToOptionsOnly={true}
-        />
-        
+        <SectionTitle>Dataset</SectionTitle>
+        {/* Charts are only mounted in the active tab, so they size to a visible container */}
+        <Tabs destroyInactiveTabPane items={[
+          {
+            key: 'data',
+            label: 'Data',
+            children: (
+              // The table scrolls sideways inside its panel; the panel never widens the page
+              <Panel id="data" title="Dataset" description="Complete dataset with all features and samples" style={{ overflow: 'hidden' }}>
+                <Table
+                  columns={columns}
+                  dataSource={csvData}
+                  size="small"
+                  scroll={{ x: 'max-content' }}
+                  pagination={{
+                    pageSize: 10,
+                    showTotal: (total) => `Total ${total} records`,
+                    showSizeChanger: true,
+                    pageSizeOptions: ['10', '20', '50', '100']
+                  }}
+                />
+              </Panel>
+            ),
+          },
+          {
+            key: 'features',
+            label: 'Features',
+            children: (
+              <Panel id="feature_descriptions" title="Feature Descriptions" description="Detailed metadata and explanations for each extracted feature">
+                <FeatureDescriptions data={csvData} showTitle={false} />
+              </Panel>
+            ),
+          },
+          {
+            key: 'analysis',
+            label: 'Analysis',
+            children: csvData.length > 0 ? (
+              <FeatureCharts
+                data={csvData}
+                scatterConfigBuilder={scatterBuilder}
+                showSectionTitle={false}
+                barFeatureOptions={categoricalFeatures}
+                restrictBarToOptionsOnly={true}
+              />
+            ) : (
+              <Panel><EmptyState description="The dataset is still loading" /></Panel>
+            ),
+          },
+        ]} />
       </PageLayout>
     );
   }

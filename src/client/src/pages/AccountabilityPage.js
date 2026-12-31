@@ -234,6 +234,7 @@ class AccountabilityPage extends Component {
       <PageLayout 
         pageTitle="Accountability Metrics" 
         pageSubTitle={subTitle}
+        pageHelp="Shows how a model performs as you move the decision threshold: per-class precision, recall and F1, the confusion matrix, how samples split around the cutoff, and how long SHAP and LIME take compared with a prediction (currentness)."
       >
         <SectionTitle>Configuration</SectionTitle>
 

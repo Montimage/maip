@@ -7,3 +7,4 @@ export { default as ModelSelect } from './ModelSelect';
 export { default as Panel } from './Panel';
 export { default as Field } from './Field';
 export { default as StatTiles } from './StatTiles';
+export { default as ModeSwitch } from './ModeSwitch';

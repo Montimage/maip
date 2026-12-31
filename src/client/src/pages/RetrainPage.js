@@ -1,10 +1,11 @@
 import React, { Component } from 'react';
 import PageLayout from '../components/PageLayout';
 import { connect } from "react-redux";
-import { Row, Col, Tooltip, Button, InputNumber, Form, Select, Typography } from 'antd';
+import { Row, Col, Tooltip, Button, Form, Select, Typography } from 'antd';
 import { LockOutlined, RocketOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
 import { Panel, SectionTitle, ModelSelect, StatTiles, StatusTag } from '../components/ui';
+import TrainingParams from '../components/TrainingParams';
 import { colors } from '../theme';
 import notify from '../utils/notify';
 import {
@@ -19,7 +20,6 @@ import {
 
 import {
   FORM_LAYOUT,
-  FEATURES_OPTIONS,
 } from "../constants";
 import { 
   getLastPath, isModelIdInPath,
@@ -29,6 +29,14 @@ import {
 import { goTo } from "../utils/navigation";
 
 const isModelIdPresent = () => isModelIdInPath("retrain");
+
+const RETRAIN_HELP = (
+  <Typography.Paragraph style={{ margin: 0 }}>
+    Retraining builds a new model with the same architecture as the selected one, using another training and
+    testing dataset (for example a poisoned dataset from the Attacks page) and your own training parameters.
+    When it finishes, compare the new model with the original to see how its performance changed.
+  </Typography.Paragraph>
+);
 
 class RetrainPage extends Component {
   constructor(props) {
@@ -170,11 +178,6 @@ class RetrainPage extends Component {
       label: dataset,
     })) : [];
 
-    const featureOptions = FEATURES_OPTIONS ? FEATURES_OPTIONS.map(feature => ({
-      value: feature,
-      label: feature,
-    })) : [];
-
     const modelsOptions = getFilteredModelsOptions(models);
 
     const subTitle = isModelIdPresent() ? 
@@ -208,7 +211,7 @@ class RetrainPage extends Component {
     };
 
     return (
-      <PageLayout pageTitle="Models Retraining" pageSubTitle={subTitle}>
+      <PageLayout pageTitle="Models Retraining" pageSubTitle={subTitle} pageHelp={RETRAIN_HELP}>
         {/* Overlay message for non-admin users */}
         {!isAdmin && (
           <div style={overlayMessageStyle}>
@@ -223,7 +226,7 @@ class RetrainPage extends Component {
         <SectionTitle>Configuration</SectionTitle>
         
         <Row gutter={16}>
-        <Col span={12}>
+        <Col xs={24} lg={12}>
         <Panel title="Model & Dataset Selection" description="Select the model to retrain and choose training/testing datasets">
         <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 700 }} className="bold-labels">
           <Form.Item name="model" label={<strong>Model</strong>} required> 
@@ -284,123 +287,33 @@ class RetrainPage extends Component {
         </Panel>
         </Col>
         
-        <Col span={12}>
-        <Panel title="Training Configuration" description="Configure feature selection and training parameters">
-        <Form {...FORM_LAYOUT} name="control-hooks-2" style={{ maxWidth: 700 }} className="bold-labels">
-          <Form.Item label={<strong>Feature List</strong>} name="featureList">
-            <Tooltip title="Select feature lists used to build models.">
-              <Select
-                disabled={isRunningNow}
-                value={this.state.featureList}
-                onChange={value => this.setState({ featureList: value })}
-                options={featureOptions}
-              />
-            </Tooltip>
-          </Form.Item>
-          
-          <Typography.Text strong style={{ display: 'block', margin: '8px 0 16px' }}>Training Parameters</Typography.Text>
-          
-          <Row gutter={24}>
-            <Col span={12}>
-              <Form.Item label={<strong>Epochs (CNN)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_cnn">
-                <Tooltip title="In convolutional neural networks (CNN), the number of epochs determines how many times the model will iterate over the training data during the training process.">
-                  <InputNumber
-                    name="nb_epoch_cnn"
-                    disabled={isRunningNow}
-                    value={this.state.nb_epoch_cnn}
-                    min={1} max={1000} defaultValue={2}
-                    style={{ width: '100%' }}
-                    onChange={(v) =>
-                      this.setState({
-                        trainingParameters: { ...this.state.trainingParameters, nb_epoch_cnn: v },
-                      })
-                    }
-                  />
-                </Tooltip>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_cnn">
-                <Tooltip title="Batch size in CNN refers to the number of samples that are processed together in a single forward and backward pass during each epoch of training.">
-                  <InputNumber
-                    name="batch_size_cnn"
-                    disabled={isRunningNow}
-                    value={this.state.batch_size_cnn}
-                    min={1} max={1000} defaultValue={32}
-                    style={{ width: '100%' }}
-                    onChange={(v) =>
-                      this.setState({
-                        trainingParameters: { ...this.state.trainingParameters, batch_size_cnn: v },
-                      })
-                    }
-                  />
-                </Tooltip>
-              </Form.Item>
-            </Col>
-          </Row>
-          
-          <Row gutter={24}>
-            <Col span={12}>
-              <Form.Item label={<strong>Epochs (SAE)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_sae">
-                <Tooltip title="In Stacked Autoencoder (SAE), the number of epochs determines how many times this encoding-decoding process is repeated during training.">
-                  <InputNumber
-                    name="nb_epoch_sae"
-                    disabled={isRunningNow}
-                    value={this.state.nb_epoch_sae}
-                    min={1} max={1000} defaultValue={5}
-                    style={{ width: '100%' }}
-                    onChange={(v) =>
-                      this.setState({
-                        trainingParameters: { ...this.state.trainingParameters, nb_epoch_sae: v },
-                      })
-                    }
-                  />
-                </Tooltip>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_sae">
-                <Tooltip title="Batch size in a SAE determines the number of samples processed together in each training iteration.">
-                  <InputNumber
-                    name="batch_size_sae"
-                    disabled={isRunningNow}
-                    value={this.state.batch_size_sae}
-                    min={1} max={1000} defaultValue={16}
-                    style={{ width: '100%' }}
-                    onChange={(v) =>
-                      this.setState({
-                        trainingParameters: { ...this.state.trainingParameters, batch_size_sae: v },
-                      })
-                    }
-                  />
-                </Tooltip>
-              </Form.Item>
-            </Col>
-          </Row>
-          
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
-            <Button
-              type="primary"
-              icon={<RocketOutlined />}
-              loading={isRunningNow}
-              onClick={ this.handleButtonRetrain } 
-              disabled={ isRunningNow || !isReady }
-            >
-              Retrain Model
-            </Button>
-            <Button
-              disabled={!this.state.retrainId}
-              onClick={() => {
-                const originalModelId = this.state.modelId;
-                const retrainId = this.state.retrainId;
-                goTo(`/models/compare?model1=${originalModelId}&model2=${retrainId}`);
-              }}
-            >
-              Compare with Original Model
-            </Button>
-          </div>
-        </Form>
-        </Panel>
+        <Col xs={24} lg={12}>
+          <TrainingParams
+            featureList={this.state.featureList}
+            onFeatureListChange={(value) => this.setState({ featureList: value })}
+            params={this.state.trainingParameters}
+            onParamChange={(key, v) => this.setState((s) => ({ trainingParameters: { ...s.trainingParameters, [key]: v } }))}
+            disabled={isRunningNow}
+            actions={
+              <>
+                <Button
+                  type="primary"
+                  icon={<RocketOutlined />}
+                  loading={isRunningNow}
+                  onClick={this.handleButtonRetrain}
+                  disabled={isRunningNow || !isReady}
+                >
+                  Retrain Model
+                </Button>
+                <Button
+                  disabled={!this.state.retrainId}
+                  onClick={() => goTo(`/models/compare?model1=${this.state.modelId}&model2=${this.state.retrainId}`)}
+                >
+                  Compare with Original Model
+                </Button>
+              </>
+            }
+          />
         </Col>
         </Row>
         

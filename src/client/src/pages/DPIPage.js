@@ -1,10 +1,10 @@
 import React, { Component } from 'react';
 import PageLayout from '../components/PageLayout';
-import { Button, Select, Row, Col, Flex, Space, Typography, message, Tooltip } from 'antd';
-import { StopOutlined, FolderOpenOutlined, LockOutlined, ApartmentOutlined, ApiOutlined } from '@ant-design/icons';
+import { Button, Select, Row, Col, Flex, Space, Tabs, Typography, message } from 'antd';
+import { StopOutlined, FolderOpenOutlined, ApartmentOutlined, ApiOutlined } from '@ant-design/icons';
 import { SERVER_URL } from '../constants';
 import { useUserRole } from '../hooks/useUserRole';
-import { EmptyState, Field, Panel, SectionTitle } from '../components/ui';
+import { EmptyState, Field, ModeSwitch, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
 import { goTo } from "../utils/navigation";
 import PcapPicker from "../components/PcapPicker";
@@ -817,8 +817,10 @@ class DPIPage extends Component {
           <Panel>
             <Flex gap={16} wrap="wrap" align="center">
               <Field label="Mode">
-                <Select
+                <ModeSwitch
                   value={mode}
+                  canOnline={this.props.canPerformOnlineActions}
+                  disabled={isRunning}
                   onChange={(value) => {
                     // Prevent switching to online if user doesn't have permission
                     if (value === 'online' && !this.props.canPerformOnlineActions) {
@@ -836,16 +838,7 @@ class DPIPage extends Component {
                       lastUpdate: null,
                     });
                   }}
-                  style={{ width: 200 }}
-                  disabled={isRunning}
-                >
-                  <Option value="offline">Offline (PCAP)</Option>
-                  <Option value="online" disabled={!this.props.canPerformOnlineActions}>
-                    <Tooltip title={!this.props.canPerformOnlineActions ? "Admin access required" : ""}>
-                      Online (Interface) {!this.props.canPerformOnlineActions && <LockOutlined />}
-                    </Tooltip>
-                  </Option>
-                </Select>
+                />
               </Field>
               <Field label={mode === 'offline' ? 'PCAP file' : 'Interface'} required>
                 {mode === 'offline' ? (
@@ -984,40 +977,86 @@ class DPIPage extends Component {
                 </Field>
               </Flex>
 
-              <Panel title="Protocol Timeline" description="Time series showing data volume or packet count trends across protocols">
-                {this.renderStackedAreaChart()}
-              </Panel>
-
-              <Row gutter={16}>
-                <Col xs={24} lg={12}>
-                  <Panel title="Protocol Hierarchy" description="Tree view of network protocols and their data volume distribution">
-                    {this.renderProtocolHierarchy()}
-                  </Panel>
-                  <Panel title="Port Distribution" description="Distribution of network traffic across different port numbers">
-                    {this.renderPortDistribution()}
-                  </Panel>
-                  <Panel title="Packet Size Distribution" description="Histogram showing the distribution of packet sizes in the captured traffic">
-                    {this.renderPacketSizeHistogram()}
-                  </Panel>
-                </Col>
-                <Col xs={24} lg={12}>
-                  <Panel title="Protocol Distribution" description="Pie chart showing the proportion of each protocol in total traffic">
-                    {this.renderProtocolDistributionPie()}
-                  </Panel>
-                  <Panel title="Top Conversations (IP Pairs)" description="Most active network conversations ranked by data volume or packet count">
-                    {this.renderTopConversations()}
-                  </Panel>
-                  <Panel title="Top Talkers (Most Active IPs)" description="IP addresses generating the most network traffic">
-                    {this.renderTopTalkers()}
-                  </Panel>
-                  <Panel title="Application Protocols" description="Distribution of application-layer protocols (HTTP, DNS, SSH, etc.)">
-                    {this.renderApplicationProtocols()}
-                  </Panel>
-                  <Panel title="Bidirectional Flows" description="Analysis of two-way communication patterns between network endpoints">
-                    {this.renderBidirectionalFlow()}
-                  </Panel>
-                </Col>
-              </Row>
+              <Tabs
+                destroyInactiveTabPane
+                items={[
+                  {
+                    key: 'overview',
+                    label: 'Overview',
+                    children: (
+                      <>
+                <Panel title="Protocol Timeline" description="Time series showing data volume or packet count trends across protocols">
+                  {this.renderStackedAreaChart()}
+                </Panel>
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'protocols',
+                    label: 'Protocols',
+                    children: (
+                      <>
+                        <Row gutter={16}>
+                          <Col xs={24} lg={12}>
+                <Panel title="Protocol Hierarchy" description="Tree view of network protocols and their data volume distribution">
+                  {this.renderProtocolHierarchy()}
+                </Panel>
+                          </Col>
+                          <Col xs={24} lg={12}>
+                <Panel title="Protocol Distribution" description="Pie chart showing the proportion of each protocol in total traffic">
+                  {this.renderProtocolDistributionPie()}
+                </Panel>
+                          </Col>
+                        </Row>
+                <Panel title="Application Protocols" description="Distribution of application-layer protocols (HTTP, DNS, SSH, etc.)">
+                  {this.renderApplicationProtocols()}
+                </Panel>
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'conversations',
+                    label: 'Conversations',
+                    children: (
+                      <>
+                        <Row gutter={16}>
+                          <Col xs={24} lg={12}>
+                <Panel title="Top Conversations (IP Pairs)" description="Most active network conversations ranked by data volume or packet count">
+                  {this.renderTopConversations()}
+                </Panel>
+                          </Col>
+                          <Col xs={24} lg={12}>
+                <Panel title="Top Talkers (Most Active IPs)" description="IP addresses generating the most network traffic">
+                  {this.renderTopTalkers()}
+                </Panel>
+                          </Col>
+                        </Row>
+                <Panel title="Bidirectional Flows" description="Analysis of two-way communication patterns between network endpoints">
+                  {this.renderBidirectionalFlow()}
+                </Panel>
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'packets',
+                    label: 'Packets',
+                    children: (
+                      <Row gutter={16}>
+                        <Col xs={24} lg={12}>
+                <Panel title="Port Distribution" description="Distribution of network traffic across different port numbers">
+                  {this.renderPortDistribution()}
+                </Panel>
+                        </Col>
+                        <Col xs={24} lg={12}>
+                <Panel title="Packet Size Distribution" description="Histogram showing the distribution of packet sizes in the captured traffic">
+                  {this.renderPacketSizeHistogram()}
+                </Panel>
+                        </Col>
+                      </Row>
+                    ),
+                  },
+                ]}
+              />
               </>
               )}
             </>

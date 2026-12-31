@@ -2,15 +2,27 @@ import React, { Component } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PageLayout from '../components/PageLayout';
 import { connect } from "react-redux";
-import { Row, Col, Tooltip, Upload, Button, InputNumber, Form, Select, Typography } from 'antd';
+import { Row, Col, Tooltip, Upload, Button, Form, Select, Typography } from 'antd';
 import { UploadOutlined, RocketOutlined, LockOutlined } from "@ant-design/icons";
 import { useUserRole } from '../hooks/useUserRole';
 import { Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
+import TrainingParams from '../components/TrainingParams';
 import { colors } from '../theme';
 import notify from '../utils/notify';
 import { requestMMTStatus, requestBuildModel, requestBuildStatus, requestAllReports } from "../actions";
-import { FORM_LAYOUT, SERVER_URL, FEATURES_OPTIONS } from "../constants";
+import { FORM_LAYOUT, SERVER_URL } from "../constants";
 import { pcapCustomRequest, validatePcapFile } from '../utils/pcap';
+
+/* The diagram is black line art on a transparent background: keep it on white so it reads in dark mode */
+const BUILD_HELP = (
+  <>
+    <Typography.Paragraph>
+      MMT extracts a numeric feature vector from each flow of the malicious and normal datasets. Two stacked
+      autoencoders (SAE), one per class, learn compact representations that a 1D CNN then classifies as normal or malicious.
+    </Typography.Paragraph>
+    <img src="../../img/architecture.png" alt="Model training architecture" style={{ width: '100%', maxWidth: 440, display: 'block', margin: '0 auto', background: '#fff', padding: 8, borderRadius: 8 }} />
+  </>
+);
 
 class BuildPage extends Component {
   constructor(props) {
@@ -212,11 +224,6 @@ class BuildPage extends Component {
       label: report,
     })) : [];
 
-    const featureOptions = FEATURES_OPTIONS ? FEATURES_OPTIONS.map(feature => ({
-      value: feature,
-      label: feature,
-    })) : [];
-
     // Frozen overlay style for non-admin users
     const frozenOverlayStyle = {
       position: 'relative',
@@ -242,7 +249,7 @@ class BuildPage extends Component {
     const isReady = !!((this.state.attackDataset && this.state.normalDataset) || (this.state.attackPcapFile && this.state.normalPcapFile));
 
     return (
-      <PageLayout pageTitle="Build Models" pageSubTitle="Build a new AI model for anomaly detection">
+      <PageLayout pageTitle="Build Models" pageSubTitle="Build a new AI model for anomaly detection" pageHelp={BUILD_HELP}>
         {/* Overlay message for non-admin users */}
         {!isAdmin && (
           <div style={overlayMessageStyle}>
@@ -257,7 +264,7 @@ class BuildPage extends Component {
         <SectionTitle>Configuration</SectionTitle>
         
         <Row gutter={16}>
-        <Col span={12}>
+        <Col xs={24} lg={12}>
         <Panel title="Dataset Selection" description="Select datasets or upload PCAP files for malicious and normal traffic">
         <Form {...FORM_LAYOUT} name="control-hooks" style={{ maxWidth: 700 }} className="bold-labels">
           <Form.Item
@@ -317,136 +324,33 @@ class BuildPage extends Component {
         </Form>
         </Panel>
         
-        <Panel title="Training Configuration" description="Configure feature selection and training parameters">
-        <Form {...FORM_LAYOUT} name="control-hooks-2" style={{ maxWidth: 700 }} className="bold-labels">
-          <Form.Item label={<strong>Feature List</strong>} name="featureList">
-            <Tooltip title="Select feature lists used to build models.">
-              <Select
-                value={this.state.featureList}
-                onChange={v => this.setState({ featureList: v })}
-                options={featureOptions}
-              />
-            </Tooltip>
-          </Form.Item>
-          <Form.Item label={<strong>Training Ratio</strong>} name="training_ratio">
-            <Tooltip title="The training ratio refers to the proportion of data used for training a machine learning model compared to the total dataset. The training ratio is 0.7, meaning 70% for training and 30% for testing/validation.">
-              <InputNumber
-                name="training_ratio"
-                value={this.state.training_ratio}
-                min={0} max={1} step={0.1} defaultValue={0.7}
-                onChange={v => this.setState({ training_ratio: v })}
-              />
-            </Tooltip>
-          </Form.Item>
-          
-          <Typography.Text strong style={{ display: 'block', margin: '8px 0 16px' }}>Training Parameters</Typography.Text>
-          
-          <Row gutter={24}>
-            <Col span={12}>
-              <Form.Item label={<strong>Epochs (CNN)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_cnn">
-                <Tooltip title="In convolutional neural networks (CNN), the number of epochs determines how many times the model will iterate over the training data during the training process.">
-                  <InputNumber
-                    name="nb_epoch_cnn"
-                    value={this.state.nb_epoch_cnn}
-                    min={1} max={1000} defaultValue={5}
-                    style={{ width: '100%' }}
-                    onChange={(v) =>
-                      this.setState({
-                        training_parameters: { ...this.state.training_parameters, nb_epoch_cnn: v },
-                      })
-                    }
-                  />
-                </Tooltip>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_cnn">
-                <Tooltip title="Batch size in CNN refers to the number of samples that are processed together in a single forward and backward pass during each epoch of training. The training dataset is divided into smaller batches, and the model's parameters are updated based on the average gradients computed from each batch.">
-                  <InputNumber
-                    name="batch_size_cnn"
-                    value={this.state.batch_size_cnn}
-                    min={1} max={1000} defaultValue={16}
-                    style={{ width: '100%' }}
-                    onChange={(v) =>
-                      this.setState({
-                        training_parameters: { ...this.state.training_parameters, batch_size_cnn: v },
-                      })
-                    }
-                  />
-                </Tooltip>
-              </Form.Item>
-            </Col>
-          </Row>
-          
-          <Row gutter={24}>
-            <Col span={12}>
-              <Form.Item label={<strong>Epochs (SAE)</strong>} labelCol={{ span: 10 }} wrapperCol={{ span: 14 }} name="nb_epoch_sae">
-                <Tooltip title="In Stacked Autoencoder (SAE), the number of epochs determines how many times this encoding-decoding process is repeated during training.">
-                  <InputNumber
-                    name="nb_epoch_sae"
-                    value={this.state.nb_epoch_sae}
-                    min={1} max={1000} defaultValue={3}
-                    style={{ width: '100%' }}
-                    onChange={(v) =>
-                      this.setState({
-                        training_parameters: { ...this.state.training_parameters, nb_epoch_sae: v },
-                      })
-                    }
-                  />
-                </Tooltip>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label={<strong>Batch Size</strong>} name="batch_size_sae">
-                <Tooltip title="Batch size in a SAE determines the number of samples processed together in each training iteration.">
-                  <InputNumber
-                    name="batch_size_sae"
-                    value={this.state.batch_size_sae}
-                    min={1} max={1000} defaultValue={32}
-                    style={{ width: '100%' }}
-                    onChange={(v) =>
-                      this.setState({
-                        training_parameters: { ...this.state.training_parameters, batch_size_sae: v },
-                      })
-                    }
-                  />
-                </Tooltip>
-              </Form.Item>
-            </Col>
-          </Row>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
-            <Tooltip title={!this.props.isAdmin ? "Administrator privileges required to build models" : ""}>
-              <Button
-                type="primary"
-                icon={!this.props.isAdmin ? <LockOutlined /> : <RocketOutlined />}
-                loading={isRunning}
-                disabled={ isRunning ||
-                  !this.props.isAdmin ||
-                  !((this.state.attackDataset && this.state.normalDataset) ||
-                  (this.state.attackPcapFile && this.state.normalPcapFile))
-                }
-                onClick={this.handleButtonBuild}
-              >
-                Build Model {!this.props.isAdmin && '(Admin Only)'}
-              </Button>
-            </Tooltip>
-          </div>
-        </Form>
-        </Panel>
         </Col>
-        
-        <Col span={12}>
-          {/* The diagram is black line art on a transparent background: keep it on white so it reads in dark mode */}
-<Panel title="Model Training Architecture" description="Dataset preparation, feature extraction, model training, and evaluation pipeline">
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
-              <Tooltip title="CNN and SAE models process network traffic data through feature extraction and classification stages" placement="bottom">
-                <img src="../../img/architecture.png" style={{ width: '100%', maxWidth: '320px', cursor: 'help', background: '#fff', padding: 8, borderRadius: 8 }} alt="Model Architecture Diagram" />
+
+        <Col xs={24} lg={12}>
+          <TrainingParams
+            featureList={this.state.featureList}
+            onFeatureListChange={(v) => this.setState({ featureList: v })}
+            trainingRatio={this.state.training_ratio}
+            onTrainingRatioChange={(v) => this.setState({ training_ratio: v })}
+            params={this.state.training_parameters}
+            onParamChange={(key, v) => this.setState((s) => ({ training_parameters: { ...s.training_parameters, [key]: v } }))}
+            actions={
+              <Tooltip title={!isAdmin ? "Administrator privileges required to build models" : ""}>
+                <Button
+                  type="primary"
+                  icon={!isAdmin ? <LockOutlined /> : <RocketOutlined />}
+                  loading={isRunning}
+                  disabled={isRunning || !isAdmin || !isReady}
+                  onClick={this.handleButtonBuild}
+                >
+                  Build Model {!isAdmin && '(Admin Only)'}
+                </Button>
               </Tooltip>
-            </div>
-          </Panel>
+            }
+          />
         </Col>
         </Row>
-        
+
         <SectionTitle>Build Status</SectionTitle>
         
         <StatTiles items={[
