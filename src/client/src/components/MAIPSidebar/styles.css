@@ -1,6 +1,6 @@
 /* Colors and spacing come from theme.js (Layout.siderBg, Menu tokens) */
 .maip-sider {
-  border-inline-end: 1px solid #f0f0f0;
+  border-inline-end: 1px solid var(--maip-border, #f0f0f0);
 }
 
 .maip-sider .ant-menu-item a {

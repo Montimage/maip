@@ -1,19 +1,17 @@
 import React from "react";
-import { App as AntApp, ConfigProvider, Layout } from 'antd';
+import { Alert, Layout } from 'antd';
 import "antd/dist/reset.css";
-import theme, { layout } from "./theme";
+import { layout } from "./theme";
+import { ThemeModeProvider } from "./components/ThemeMode";
 import {
   BrowserRouter as Router,
   Routes,
   Route,
-  Navigate,
 } from "react-router-dom";
 
-import ErrorBoundary from "antd/lib/alert/ErrorBoundary";
 import MAIPHeader from "./components/MAIPHeader";
 import MAIPSidebar from "./components/MAIPSidebar";
 import MAIPFooter from "./components/MAIPFooter";
-import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import ModelListPage from "./pages/ModelListPage";
 import ModelsComparisonPage from "./pages/ModelsComparisonPage";
@@ -35,10 +33,11 @@ import SignInPage from "./pages/SignInPage";
 import SignUpPage from "./pages/SignUpPage";
 import EdgesPage from "./pages/EdgesPage";
 
+const { ErrorBoundary } = Alert;
+
 function App() {
   return (
-    <ConfigProvider theme={theme}>
-    <AntApp>
+    <ThemeModeProvider>
     <Router>
       <ErrorBoundary>
         <Layout style={{ minHeight: "100vh" }}>
@@ -142,8 +141,7 @@ function App() {
         </Layout>
       </ErrorBoundary>
     </Router>
-    </AntApp>
-    </ConfigProvider>
+    </ThemeModeProvider>
   );
 }
 

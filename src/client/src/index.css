@@ -1,5 +1,7 @@
 body {
   margin: 0;
+  background: var(--maip-bg, #fff);
+  color: var(--maip-text, rgba(0, 0, 0, 0.88));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

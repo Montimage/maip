@@ -1,8 +1,14 @@
 /**
- * MAIP design tokens: the one place for colors, fonts and component styling.
- * Passed to antd's ConfigProvider in App.js; pages use antd components (which pick these up)
- * or `colors` below instead of hard-coded hex values.
+ * MAIP design tokens: the one place for colors, fonts and component styling, in a light and
+ * a dark version. getTheme(mode) is passed to antd's ConfigProvider (see ThemeMode.js).
+ *
+ * In pages:
+ *   - prefer antd components and props (type="secondary", Tag color="success", ...), which follow the theme
+ *   - for custom elements, read tokens with antd's theme.useToken() (token.colorBorderSecondary, ...)
+ *   - `colors` holds the status hues that are the same in both modes
+ *   - CSS files can use the --maip-* variables set by ThemeMode.js
  */
+import { theme as antdTheme } from 'antd';
 
 export const colors = {
   primary: '#1677ff',
@@ -11,12 +17,15 @@ export const colors = {
   error: '#ff4d4f',
   info: '#1677ff',
   purple: '#722ed1',
-  text: 'rgba(0, 0, 0, 0.88)',
-  textSecondary: '#8c8c8c',
-  border: '#f0f0f0',
-  headerBg: '#001529',
-  siderBg: '#f7f8fa',
-  pageBg: '#ffffff',
+  cyan: '#13c2c2',
+  orange: '#fa8c16',
+  magenta: '#eb2f96',
+};
+
+/** Colors for the attack / normal classes, used by charts and tables. */
+export const classColors = {
+  normal: colors.success,
+  malware: colors.error,
 };
 
 export const layout = {
@@ -25,45 +34,67 @@ export const layout = {
   contentMaxWidth: 1440,
 };
 
-const theme = {
-  token: {
-    colorPrimary: colors.primary,
-    colorSuccess: colors.success,
-    colorWarning: colors.warning,
-    colorError: colors.error,
-    colorInfo: colors.info,
-    colorTextSecondary: colors.textSecondary,
-    colorBgLayout: colors.pageBg,
-    borderRadius: 6,
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif",
+const palette = {
+  light: {
+    headerBg: '#001529',
+    siderBg: '#f7f8fa',
+    pageBg: '#ffffff',
+    menuItem: '#595959',
+    menuSelectedBg: '#e6f4ff',
+    menuSelected: colors.primary,
+    tableHeaderBg: '#fafafa',
   },
-  components: {
-    Layout: {
-      headerBg: colors.headerBg,
-      headerHeight: layout.headerHeight,
-      headerPadding: '0 24px',
-      siderBg: colors.siderBg,
-      bodyBg: colors.pageBg,
-      footerBg: colors.pageBg,
-    },
-    Menu: {
-      itemBg: colors.siderBg,
-      subMenuItemBg: colors.siderBg,
-      itemColor: '#595959',
-      itemHoverBg: 'rgba(0, 0, 0, 0.04)',
-      itemSelectedBg: '#e6f4ff',
-      itemSelectedColor: colors.primary,
-      itemMarginInline: 8,
-      iconSize: 16,
-    },
-    Table: {
-      headerBg: '#fafafa',
-      borderColor: colors.border,
-    },
-    Card: {
-      headerFontSize: 16,
-    },
+  dark: {
+    headerBg: '#0b0f17',
+    siderBg: '#141414',
+    pageBg: '#0f0f10',
+    menuItem: 'rgba(255, 255, 255, 0.72)',
+    menuSelectedBg: 'rgba(22, 119, 255, 0.22)',
+    menuSelected: '#69b1ff',
+    tableHeaderBg: '#1d1d1d',
   },
 };
 
-export default theme;
+export function getTheme(mode = 'light') {
+  const p = palette[mode] || palette.light;
+  return {
+    algorithm: mode === 'dark' ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+    token: {
+      colorPrimary: colors.primary,
+      colorSuccess: colors.success,
+      colorWarning: colors.warning,
+      colorError: colors.error,
+      colorInfo: colors.info,
+      colorBgLayout: p.pageBg,
+      borderRadius: 6,
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif",
+    },
+    components: {
+      Layout: {
+        headerBg: p.headerBg,
+        headerHeight: layout.headerHeight,
+        headerPadding: '0 24px',
+        siderBg: p.siderBg,
+        bodyBg: p.pageBg,
+        footerBg: p.pageBg,
+      },
+      Menu: {
+        itemBg: p.siderBg,
+        subMenuItemBg: p.siderBg,
+        itemColor: p.menuItem,
+        itemSelectedBg: p.menuSelectedBg,
+        itemSelectedColor: p.menuSelected,
+        itemMarginInline: 8,
+        iconSize: 16,
+      },
+      Table: {
+        headerBg: p.tableHeaderBg,
+      },
+      Card: {
+        headerFontSize: 16,
+      },
+    },
+  };
+}
+
+export default getTheme('light');

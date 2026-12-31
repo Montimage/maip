@@ -4,10 +4,6 @@
   padding: 8px 24px 32px;
 }
 
-.maip-page-header {
-  margin-bottom: 24px;
-}
-
 @media (max-width: 768px) {
   .maip-page {
     padding: 0 0 24px;

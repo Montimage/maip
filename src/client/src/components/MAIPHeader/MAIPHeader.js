@@ -1,11 +1,12 @@
 import React, { Component } from "react";
 import { connect } from "react-redux";
-import { Layout, Row, Col } from "antd";
+import { Layout } from "antd";
 import {
   LoginOutlined,
 } from "@ant-design/icons";
 import "./styles.css";
 import { useUserRole } from '../../hooks/useUserRole';
+import { ThemeToggle } from '../ThemeMode';
 
 // Determine if Clerk is configured at build time
 const HAS_CLERK_KEY = !!(process.env.REACT_APP_CLERK_PUBLISHABLE_KEY);
@@ -48,7 +49,8 @@ class MAIPHeader extends Component {
           </a>
         </div>
         
-        <div style={{ display: 'flex', alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <ThemeToggle />
           {/* Clerk Authentication - Sign in button */}
           {HAS_CLERK_KEY && SignedOut && SignInButton && (
             <SignedOut>
