@@ -9,6 +9,9 @@ every day is streamed once through a filter and only the slices are written.
 | `run.sh` | Downloads the labelled flows, builds `spec.json`, streams each day through the splitter, checks its MD5 |
 | `make_spec.py` | From the labelled flows: attacker/victim hosts and UTC time window per attack, plus benign windows |
 | `split_stream.py` | Reads a day pcap on stdin and writes every slice of that day in one pass |
+| `build_dataset.py` | Slices → 5-min windows → mmt-probe reports → per-flow features (`features_v2.py`) → train/val/test split |
+| `experiments.json` | Which windows go to train / val / test / generalization, per experiment |
+| `evaluate.py` | Trains several models and seeds on a split, thresholds for a false-positive budget, writes a report |
 
 ## Usage
 
@@ -17,8 +20,19 @@ every day is streamed once through a filter and only the slices are written.
 2. `./run.sh` for all days, or `./run.sh Friday Monday`.
 
 Environment: `CIC_DIR` (output, default `~/cicids2017`), `CIC_TOKEN_FILE`, `PYTHON` (needs pandas),
-`MAX_BYTES` (cap per slice, default 400 MB). Needs `curl` and `tcpdump` (some days are pcapng;
+`MAX_BYTES` (cap per slice, default 400 MB; the full Friday DDoS is 1.2 GB, so use
+`MAX_BYTES=1600000000 ./run.sh Friday`). Needs `curl` and `tcpdump` (some days are pcapng;
 tcpdump rewrites them as classic pcap).
+
+3. Build the features and a split (needs `mmt-probe` and the server's Python environment):
+   ```
+   build_dataset.py all --prune            # keeps only features/*.csv; reports are ~10x the pcaps
+   build_dataset.py split --experiment ddos
+   ```
+   `--only '^friday-'` restricts a run to some slices; `--force` rebuilds them.
+4. Compare models: `evaluate.py --experiment ddos --models rf,hgb,mlp --seeds 5`, then for example
+   `evaluate.py --experiment ddos --models sae_cnn --seeds 2` (runs of other models are kept).
+   Report: `$CIC_DIR/results/ddos/report.md`.
 
 ## Slices
 

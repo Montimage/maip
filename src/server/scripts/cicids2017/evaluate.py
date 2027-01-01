@@ -4,7 +4,8 @@ For every model and seed: train on `train`, pick the alert threshold on `val` fo
 budget, then report once on `test` (flow level and per capture window) and on `generalization`
 (attacks never trained on). Results: $CIC_DIR/results/<experiment>/{results.json,report.md}
 
-Usage: evaluate.py [--experiment ddos] [--models rf,hgb,mlp,sae_cnn] [--seeds 5] [--max-fpr 0.01]
+Usage: evaluate.py [--experiment ddos] [--models rf,hgb,mlp,sae_cnn] [--seeds 5] [--max-fpr 0.01] [--fresh]
+(results of models not listed in --models are kept from an earlier run on the same data)
 """
 import argparse, json, os, sys, time
 import numpy as np
@@ -129,6 +130,7 @@ def main():
     ap.add_argument('--models', default='rf,hgb,mlp,sae_cnn')
     ap.add_argument('--seeds', type=int, default=5)
     ap.add_argument('--max-fpr', type=float, default=0.01)
+    ap.add_argument('--fresh', action='store_true', help='drop earlier results instead of merging into them')
     a = ap.parse_args()
 
     split = json.load(open(os.path.join(CIC_DIR, 'splits', a.experiment + '.json')))
@@ -141,6 +143,15 @@ def main():
                'feature_version': fv.FEATURE_VERSION, 'data': {p: None if d is None else {
                    'flows': int(len(d['y'])), 'malicious': int(d['y'].sum()), 'windows': sorted(set(d['source']))}
                    for p, d in data.items()}, 'models': {}}
+    out = os.path.join(CIC_DIR, 'results', a.experiment)
+    prev_path = os.path.join(out, 'results.json')
+    if not a.fresh and os.path.exists(prev_path):      # keep other models' runs when only some are re-run
+        prev = json.load(open(prev_path))
+        same = all(prev.get(k) == results[k] for k in ('max_fpr', 'features', 'feature_version', 'data'))
+        if same:
+            results['models'] = {n: r for n, r in prev['models'].items() if n not in a.models.split(',')}
+        else:
+            print('[merge] earlier results use other data or settings: not merged')
     for name in a.models.split(','):
         runs = []
         for seed in range(a.seeds):
@@ -163,7 +174,6 @@ def main():
                   f'pr_auc {t.get("pr_auc", float("nan")):.4f}  gen {run.get("generalization")}')
         results['models'][name] = runs
 
-    out = os.path.join(CIC_DIR, 'results', a.experiment)
     os.makedirs(out, exist_ok=True)
     json.dump(results, open(os.path.join(out, 'results.json'), 'w'), indent=1, default=float)
     write_report(results, os.path.join(out, 'report.md'))

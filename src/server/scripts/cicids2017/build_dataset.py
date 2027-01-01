@@ -1,5 +1,5 @@
 """Turn the CIC-IDS2017 pcap slices (see run.sh) into MAIP feature datasets, the same way the app
-does for an uploaded pcap: mmt-probe report -> event_to_feature.eventsToFeatures.
+does for an uploaded pcap: mmt-probe report -> per-flow features.
 
 Stages (each skips work already done; run them in order or all at once):
   windows   cut every slice into WINDOW_SEC windows, so malicious and normal captures share the
@@ -10,7 +10,10 @@ Stages (each skips work already done; run them in order or all at once):
             extractor) + label columns, one CSV per window (re-run after feature changes with --force)
   split     assign windows to train / val / test for an experiment in experiments.json
 
-Usage: build_dataset.py [windows|reports|features|split|all] [--experiment ddos] [--force]
+Usage: build_dataset.py [windows|reports|features|split|all] [--experiment ddos] [--force] [--only REGEX]
+       build_dataset.py all --prune [--only REGEX]   one slice at a time, deleting windows and reports
+                                                     once features are written (needs ~10x the largest
+                                                     window in free disk instead of ~10x all pcaps)
 Output under $CIC_DIR (default ~/cicids2017): windows/, reports/, features/, splits/<experiment>.json
 """
 import argparse, glob, json, os, re, struct, subprocess, sys
@@ -27,14 +30,22 @@ FEATURE_VERSION = int(os.environ.get('FEATURE_VERSION', 2))
 DIRS = {k: os.path.join(CIC_DIR, k) for k in ('pcaps', 'windows', 'reports', 'features', 'splits')}
 
 
+ONLY = None                              # --only REGEX: restrict every stage to matching slice names
+
+
 def slice_meta():
     """name -> {label, attack, day} from the per-day summaries written by split_stream.py."""
     meta = {}
     for f in glob.glob(os.path.join(DIRS['pcaps'], '*.summary.json')):
         s = json.load(open(f))
         for x in s['slices']:
-            meta[x['name']] = {'label': x['label'], 'attack': x['attack'], 'day': s['day']}
+            if ONLY is None or re.search(ONLY, x['name']):
+                meta[x['name']] = {'label': x['label'], 'attack': x['attack'], 'day': s['day']}
     return meta
+
+
+def base_name(window):
+    return re.sub(r'-w\d+$', '', window)
 
 
 # ---------------------------------------------------------------- windows
@@ -90,6 +101,9 @@ def cut_windows(name):
 def stage_windows(force):
     os.makedirs(DIRS['windows'], exist_ok=True)
     todo = [n for n in slice_meta() if force or not glob.glob(os.path.join(DIRS['windows'], f'{n}-w*.pcap'))]
+    for n in todo:                   # stale windows of a re-cut slice would otherwise survive
+        for f in glob.glob(os.path.join(DIRS['windows'], f'{n}-w*.pcap')):
+            os.remove(f)
     with ProcessPoolExecutor(JOBS) as ex:
         for name, kept in ex.map(cut_windows, todo):
             print(f'[windows] {name}: {kept} window(s)')
@@ -101,6 +115,7 @@ def run_mmt(pcap):
     outdir = os.path.join(DIRS['reports'], name)
     if glob.glob(os.path.join(outdir, '*.csv')):
         return name, 'cached'
+    subprocess.run(['rm', '-rf', outdir])
     os.makedirs(outdir, exist_ok=True)
     r = subprocess.run(['mmt-probe', '-c', MMT_CONF, '-t', pcap, '-X', f'file-output.output-dir={outdir}/',
                         '-X', f'file-output.output-file={name}.csv'], capture_output=True, text=True)
@@ -111,10 +126,12 @@ def run_mmt(pcap):
 
 def stage_reports(force):
     os.makedirs(DIRS['reports'], exist_ok=True)
-    pcaps = sorted(glob.glob(os.path.join(DIRS['windows'], '*.pcap')))
+    meta = slice_meta()
+    pcaps = sorted(p for p in glob.glob(os.path.join(DIRS['windows'], '*.pcap'))
+                   if base_name(os.path.basename(p)[:-5]) in meta)
     if force:
-        subprocess.run(['rm', '-rf', DIRS['reports']])
-        os.makedirs(DIRS['reports'])
+        for p in pcaps:
+            subprocess.run(['rm', '-rf', os.path.join(DIRS['reports'], os.path.basename(p)[:-5])])
     with ProcessPoolExecutor(JOBS) as ex:
         for name, status in ex.map(run_mmt, pcaps):
             if status != 'cached':
@@ -154,12 +171,44 @@ def stage_features(force):
     meta = slice_meta()
     todo = []
     for d in sorted(os.listdir(DIRS['reports'])):
-        base = re.sub(r'-w\d+$', '', d)
+        base = base_name(d)
         if base in meta and (force or not os.path.exists(os.path.join(DIRS['features'], d + '.csv'))):
             todo.append((d, meta[base]))
     with ProcessPoolExecutor(JOBS) as ex:
         for name, status in ex.map(extract, todo):
             print(f'[features] {name}: {status}')
+
+
+# ---------------------------------------------------------------- pruned pipeline
+def process_window(args):
+    """mmt-probe + features for one window, then delete its pcap and report (reports are ~10x the pcap)."""
+    pcap, meta = args
+    name = os.path.basename(pcap)[:-5]
+    _, status = run_mmt(pcap)
+    if status.startswith('FAILED'):
+        return name, status
+    _, status = extract((name, meta))
+    subprocess.run(['rm', '-rf', os.path.join(DIRS['reports'], name)])
+    os.remove(pcap)
+    return name, status
+
+
+def stage_pruned(force):
+    """windows -> reports -> features one slice at a time, keeping only the features on disk."""
+    for d in ('windows', 'reports', 'features'):
+        os.makedirs(DIRS[d], exist_ok=True)
+    for name, meta in sorted(slice_meta().items()):
+        done = glob.glob(os.path.join(DIRS['features'], f'{name}-w*.csv'))
+        if done and not force:
+            continue
+        for f in done:
+            os.remove(f)
+        _, kept = cut_windows(name)
+        print(f'[windows] {name}: {kept} window(s)')
+        pcaps = sorted(glob.glob(os.path.join(DIRS['windows'], f'{name}-w*.pcap')))
+        with ProcessPoolExecutor(JOBS) as ex:
+            for w, status in ex.map(process_window, [(p, meta) for p in pcaps]):
+                print(f'[features] {w}: {status}', flush=True)
 
 
 # ---------------------------------------------------------------- split
@@ -187,12 +236,19 @@ if __name__ == '__main__':
     ap.add_argument('stage', nargs='?', default='all', choices=['windows', 'reports', 'features', 'split', 'all'])
     ap.add_argument('--experiment', default='ddos')
     ap.add_argument('--force', action='store_true')
+    ap.add_argument('--only', help='regex on slice names, e.g. "^friday-"')
+    ap.add_argument('--prune', action='store_true',
+                    help='with "all": process one slice at a time and keep only the features (saves disk)')
     a = ap.parse_args()
-    if a.stage in ('windows', 'all'):
-        stage_windows(a.force)
-    if a.stage in ('reports', 'all'):
-        stage_reports(a.force)
-    if a.stage in ('features', 'all'):
-        stage_features(a.force)
+    ONLY = a.only
+    if a.stage == 'all' and a.prune:
+        stage_pruned(a.force)
+    else:
+        if a.stage in ('windows', 'all'):
+            stage_windows(a.force)
+        if a.stage in ('reports', 'all'):
+            stage_reports(a.force)
+        if a.stage in ('features', 'all'):
+            stage_features(a.force)
     if a.stage in ('split', 'all'):
         stage_split(a.experiment)
