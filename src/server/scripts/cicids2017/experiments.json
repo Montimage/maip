@@ -51,5 +51,95 @@
         "wednesday-dos-hulk-w\\d+"
       ]
     }
+  },
+  "portscan": {
+    "description": "PortScan (Friday, nmap) vs normal traffic; its 3 capture windows split in time order.",
+    "splits": {
+      "train": [
+        "monday-benign-(0900|1100|1300|1500)-w\\d+",
+        "tuesday-benign-\\d+-w\\d+",
+        "wednesday-benign-\\d+-w\\d+",
+        "friday-portscan-w00"
+      ],
+      "val": [
+        "monday-benign-(1000|1400)-w\\d+",
+        "thursday-benign-\\d+-w\\d+",
+        "friday-portscan-w04"
+      ],
+      "test": [
+        "monday-benign-(1200|1600|1630)-w\\d+",
+        "friday-benign-\\d+-w\\d+",
+        "friday-portscan-w06"
+      ]
+    }
+  },
+  "bruteforce": {
+    "description": "FTP-Patator and SSH-Patator (Tuesday) vs normal traffic; each attack's 12 windows split in time order.",
+    "splits": {
+      "train": [
+        "monday-benign-(0900|1100|1300|1500)-w\\d+",
+        "tuesday-benign-\\d+-w\\d+",
+        "wednesday-benign-\\d+-w\\d+",
+        "tuesday-(ftp|ssh)-patator-w0[0-5]"
+      ],
+      "val": [
+        "monday-benign-(1000|1400)-w\\d+",
+        "thursday-benign-\\d+-w\\d+",
+        "tuesday-(ftp|ssh)-patator-w0[67]"
+      ],
+      "test": [
+        "monday-benign-(1200|1600|1630)-w\\d+",
+        "friday-benign-\\d+-w\\d+",
+        "tuesday-(ftp|ssh)-patator-w(0[89]|1[01])"
+      ]
+    }
+  },
+  "web": {
+    "description": "Web attacks (Thursday): brute force and XSS split in time order; SQL injection (24 flows) held out as unseen.",
+    "splits": {
+      "train": [
+        "monday-benign-(0900|1100|1300|1500)-w\\d+",
+        "tuesday-benign-\\d+-w\\d+",
+        "wednesday-benign-\\d+-w\\d+",
+        "thursday-web-attack-brute-force-w0[0-3]",
+        "thursday-web-attack-xss-w0[01]"
+      ],
+      "val": [
+        "monday-benign-(1000|1400)-w\\d+",
+        "thursday-benign-\\d+-w\\d+",
+        "thursday-web-attack-brute-force-w0[45]",
+        "thursday-web-attack-xss-w02"
+      ],
+      "test": [
+        "monday-benign-(1200|1600|1630)-w\\d+",
+        "friday-benign-\\d+-w\\d+",
+        "thursday-web-attack-brute-force-w0[67]",
+        "thursday-web-attack-xss-w03"
+      ],
+      "generalization": [
+        "thursday-web-attack-sql-injection-w\\d+"
+      ]
+    }
+  },
+  "bot": {
+    "description": "Ares botnet (Friday, internal hosts <-> C2 server) vs normal traffic; its 35 small windows split in time order.",
+    "splits": {
+      "train": [
+        "monday-benign-(0900|1100|1300|1500)-w\\d+",
+        "tuesday-benign-\\d+-w\\d+",
+        "wednesday-benign-\\d+-w\\d+",
+        "friday-bot-w(0\\d|1[01])"
+      ],
+      "val": [
+        "monday-benign-(1000|1400)-w\\d+",
+        "thursday-benign-\\d+-w\\d+",
+        "friday-bot-w1[2-9]"
+      ],
+      "test": [
+        "monday-benign-(1200|1600|1630)-w\\d+",
+        "friday-benign-\\d+-w\\d+",
+        "friday-bot-w(2\\d|3\\d)"
+      ]
+    }
   }
 }
