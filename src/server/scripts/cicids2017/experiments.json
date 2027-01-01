@@ -1,0 +1,11 @@
+{
+  "ddos": {
+    "description": "DDoS (LOIC, Friday) vs normal traffic. Split by capture and time: normal windows from different days/hours per part, DDoS windows in time order; Friday normal windows only in test (same day as the attack). 'generalization' holds similar attacks never trained on.",
+    "splits": {
+      "train": ["monday-benign-(0900|1100|1300|1500)-w\\d+", "tuesday-benign-\\d+-w\\d+", "wednesday-benign-\\d+-w\\d+", "friday-ddos-w0[01]"],
+      "val": ["monday-benign-(1000|1400)-w\\d+", "thursday-benign-\\d+-w\\d+", "friday-ddos-w02"],
+      "test": ["monday-benign-(1200|1600|1630)-w\\d+", "friday-benign-\\d+-w\\d+", "friday-ddos-w0[3-9]"],
+      "generalization": ["wednesday-dos-(hulk|goldeneye|slowloris|slowhttptest)-w\\d+"]
+    }
+  }
+}
