@@ -12,7 +12,9 @@ venv/
 src/server/mmt/outputs/*
 src/client/build/
 src/server/deep-learning/attacks/*
+!src/server/deep-learning/attacks/.gitkeep
 src/server/deep-learning/trainings/*
+!src/server/deep-learning/trainings/.gitkeep
 src/server/deep-learning/xai/*
 !src/server/deep-learning/xai/.gitkeep
 src/server/deep-learning/predictions/*

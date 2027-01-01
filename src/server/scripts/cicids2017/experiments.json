@@ -141,5 +141,50 @@
         "friday-bot-w(2\\d|3\\d)"
       ]
     }
+  },
+  "all": {
+    "description": "One model for all attack families: the union of the dos, portscan, bruteforce, web and bot splits (same windows in each part). Unseen: DoS Hulk, SQL injection. Needs the 1-minute PortScan build (see 'portscan').",
+    "splits": {
+      "train": [
+        "monday-benign-(0900|1100|1300|1500)-w\\d+",
+        "tuesday-benign-\\d+-w\\d+",
+        "wednesday-benign-\\d+-w\\d+",
+        "friday-ddos-w0[01]",
+        "wednesday-dos-goldeneye-w00",
+        "wednesday-dos-(slowloris|slowhttptest)-w0[01]",
+        "friday-portscan-w0[0-4]",
+        "tuesday-(ftp|ssh)-patator-w0[0-5]",
+        "thursday-web-attack-brute-force-w0[0-3]",
+        "thursday-web-attack-xss-w0[01]",
+        "friday-bot-w(0\\d|1[01])"
+      ],
+      "val": [
+        "monday-benign-(1000|1400)-w\\d+",
+        "thursday-benign-\\d+-w\\d+",
+        "friday-ddos-w02",
+        "wednesday-dos-(slowloris|slowhttptest)-w02",
+        "friday-portscan-w1[78]",
+        "tuesday-(ftp|ssh)-patator-w0[67]",
+        "thursday-web-attack-brute-force-w0[45]",
+        "thursday-web-attack-xss-w02",
+        "friday-bot-w1[2-9]"
+      ],
+      "test": [
+        "monday-benign-(1200|1600|1630)-w\\d+",
+        "friday-benign-\\d+-w\\d+",
+        "friday-ddos-w03",
+        "wednesday-dos-goldeneye-w01",
+        "wednesday-dos-(slowloris|slowhttptest)-w03",
+        "friday-portscan-w3[12]",
+        "tuesday-(ftp|ssh)-patator-w(0[89]|1[01])",
+        "thursday-web-attack-brute-force-w0[67]",
+        "thursday-web-attack-xss-w03",
+        "friday-bot-w(2\\d|3\\d)"
+      ],
+      "generalization": [
+        "wednesday-dos-hulk-w\\d+",
+        "thursday-web-attack-sql-injection-w\\d+"
+      ]
+    }
   }
 }
