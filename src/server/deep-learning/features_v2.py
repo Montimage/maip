@@ -188,6 +188,7 @@ META = ['src', 'dst', 'sport', 'dport', 't0', 't1']
 CONTEXT_FEATURES = [
     'ctx_src_flows', 'ctx_src_dsts', 'ctx_src_dports', 'ctx_src_flow_rate',
     'ctx_dst_flows', 'ctx_dst_srcs', 'ctx_dst_flow_rate', 'ctx_dst_dport_flows', 'ctx_dst_concurrent',
+    'ctx_dst_dports', 'ctx_dst_small_frac', 'ctx_dst_syn_nodata_frac',
     'ctx_pair_flows', 'ctx_pair_dports', 'ctx_pair_small_frac', 'ctx_pair_rst_frac', 'ctx_pair_syn_nodata_frac',
     'ctx_pair_slow_frac', 'ctx_pair_payload_mean', 'ctx_pair_duration_mean',
 ]
@@ -233,6 +234,9 @@ def add_context(df):
     d['ctx_dst_srcs'] = by_dst['src'].transform('nunique')
     d['ctx_dst_flow_rate'] = d['ctx_dst_flows'] / span
     d['ctx_dst_dport_flows'] = d.groupby(['dst', 'dport'])['pkts'].transform('size')
+    d['ctx_dst_dports'] = by_dst['dport'].transform('nunique')          # ports probed on this host (scans)
+    d['ctx_dst_small_frac'] = small.groupby(d['dst']).transform('mean')
+    d['ctx_dst_syn_nodata_frac'] = syn_nodata.groupby(d['dst']).transform('mean')
     d['ctx_dst_concurrent'] = _concurrent(d['dst'].astype(str).values, d['t0'].values.astype(float),
                                           d['t1'].values.astype(float))
     d['ctx_pair_flows'] = by_pair['pkts'].transform('size')

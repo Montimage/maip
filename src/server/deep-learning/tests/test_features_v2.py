@@ -144,6 +144,9 @@ class ContextFeatures(unittest.TestCase):
         self.assertEqual(a['ctx_src_dports'], 1)
         self.assertEqual(a['ctx_dst_flows'], 11)
         self.assertEqual(a['ctx_dst_srcs'], 2)
+        self.assertEqual(a['ctx_dst_dports'], 1)                       # 10.0.0.2 only hit on port 80
+        self.assertAlmostEqual(a['ctx_dst_small_frac'], 10 / 11)
+        self.assertAlmostEqual(a['ctx_dst_syn_nodata_frac'], 10 / 11)
         self.assertEqual(a['ctx_pair_flows'], 10)
         self.assertEqual(a['ctx_pair_small_frac'], 1.0)
         self.assertEqual(a['ctx_pair_rst_frac'], 1.0)
@@ -151,6 +154,14 @@ class ContextFeatures(unittest.TestCase):
         self.assertEqual(n['ctx_src_flows'], 2)
         self.assertEqual(n['ctx_src_dsts'], 2)
         self.assertAlmostEqual(a['ctx_src_flow_rate'], 10 / 30.0)
+
+    def test_scan_ports(self):
+        import pandas as pd
+        rows = [dict(src='10.0.0.66', dst='10.0.0.5', sport=40000, dport=p, t0=0.0, t1=0.01, pkts=1,
+                     payload_bytes=0, duration=0.01, flag_rst_frac=0.0, flag_syn_frac=1.0) for p in range(20, 120)]
+        d = fv.add_context(pd.DataFrame(rows))
+        self.assertEqual(d.iloc[0]['ctx_dst_dports'], 100)
+        self.assertEqual(d.iloc[0]['ctx_dst_syn_nodata_frac'], 1.0)
 
     def test_concurrency_and_slow(self):
         d = fv.add_context(self.table())

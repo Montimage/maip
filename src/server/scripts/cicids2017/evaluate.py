@@ -12,8 +12,8 @@ mixed with a normal window of the same part (times aligned), so context features
 normal traffic together, as in a real capture, instead of a slice filtered to attacker and victim
 (--no-mix turns this off). Normal traffic inside mixed captures counts as normal.
 
-Alerts are also scored per capture window: a window alerts when its share of flagged flows exceeds
-twice the highest share seen in a normal validation window (at least 1%).
+Alerts are also scored per capture window: a window alerts when one pair of hosts has more flagged
+flows than twice the most seen for a pair in a normal validation window (at least 5).
 
 Models: rf, et (extra trees), hgb (gradient boosting), mlp, dnn (wider MLP, batch norm, label
 smoothing), sae_cnn (the app's architecture), sae_dense (its autoencoder branches with a dense head,
@@ -86,8 +86,10 @@ def load(split, part, features='context', mix=True, max_flows=0, seed=0):
         frames.append(df)
     df = pd.concat(frames, ignore_index=True)
     cols = feature_columns(features)
+    a, b = df['src'].astype(str).values.astype('U'), df['dst'].astype(str).values.astype('U')
+    pair = np.where(a < b, np.char.add(np.char.add(a, '|'), b), np.char.add(np.char.add(b, '|'), a))
     return {'X': fv.clean(df, cols).values.astype(np.float32), 'y': df['malware'].values.astype(int),
-            'source': df['source'].values, 'attack': df['attack'].values}
+            'source': df['source'].values, 'attack': df['attack'].values, 'pair': pair}
 
 
 # ---------------------------------------------------------------- models
@@ -267,15 +269,24 @@ MODELS = {
 }
 
 
+def _window_scores(d, scores, thr):
+    """Per capture window: (label, most flagged flows between any one pair of hosts)."""
+    df = pd.DataFrame({'source': d['source'], 'pair': d['pair'], 'y': d['y'], 'flag': np.asarray(scores) >= thr})
+    per_pair = df.groupby(['source', 'pair'])['flag'].sum().groupby('source').max()
+    label = df.groupby('source')['y'].max()
+    return pd.DataFrame({'label': label, 'score': per_pair})
+
+
 def window_alerts(val, vs, test, ts, thr):
-    """Capture-level alerting: a window alerts when its flagged share exceeds twice the highest
-    share in any normal validation window (at least 1%)."""
-    normal_val = [w['flagged_frac'] for w in per_source(val['source'], val['y'], vs, thr) if not w['label']]
-    wthr = max(0.01, 2 * max(normal_val, default=0.0))
-    rows = per_source(test['source'], test['y'], ts, thr)
-    return {'threshold': wthr, 'windows': len(rows),
-            'missed': sorted(w['source'] for w in rows if w['label'] and w['flagged_frac'] <= wthr),
-            'false_alerts': sorted(w['source'] for w in rows if not w['label'] and w['flagged_frac'] > wthr)}
+    """Capture-level alerting: a window alerts when one pair of hosts has more flagged flows than twice
+    the most seen for any pair in a normal validation window (at least 5). Unlike a share of all
+    flows, this still fires for a small attack (a bot's few C2 flows) inside a busy capture."""
+    v = _window_scores(val, vs, thr)
+    wthr = max(5, 2 * int(v.loc[v['label'] == 0, 'score'].max() if (v['label'] == 0).any() else 0))
+    t = _window_scores(test, ts, thr)
+    return {'threshold': wthr, 'windows': len(t),
+            'missed': sorted(t.index[(t['label'] == 1) & (t['score'] <= wthr)]),
+            'false_alerts': sorted(t.index[(t['label'] == 0) & (t['score'] > wthr)])}
 
 
 def summarize(runs, key, part='test'):
