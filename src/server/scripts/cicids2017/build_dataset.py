@@ -6,8 +6,8 @@ Stages (each skips work already done; run them in order or all at once):
             same time limits (flow durations are cut at the capture edges; without this, a 20-min
             attack vs 5-min normal captures would leak through duration-based features)
   reports   mmt-probe on every window, with the app's config (mmt/mmt-probe.conf)
-  features  per-flow features (deep-learning/features_v2.py; FEATURE_VERSION=1 for the old
-            extractor) + label columns, one CSV per window (re-run after feature changes with --force)
+  features  per-flow features (deep-learning/features_v2.py) + label columns, one CSV per window
+            (re-run after feature changes with --force)
   split     assign windows to train / val / test for an experiment in experiments.json
 
 Usage: build_dataset.py [windows|reports|features|split|all] [--experiment ddos] [--force] [--only REGEX]
@@ -26,7 +26,6 @@ WINDOW_SEC = int(os.environ.get('WINDOW_SEC', 300))
 MIN_WINDOW_SEC = WINDOW_SEC / 2          # drop shorter tail windows
 MMT_CONF = os.path.join(SERVER, 'mmt', 'mmt-probe.conf')
 JOBS = int(os.environ.get('JOBS', 2))
-FEATURE_VERSION = int(os.environ.get('FEATURE_VERSION', 2))
 DIRS = {k: os.path.join(CIC_DIR, k) for k in ('pcaps', 'windows', 'reports', 'features', 'splits')}
 
 
@@ -151,12 +150,8 @@ def extract(args):
     csv = report_csv(name)
     if not csv:
         return name, 'no report'
-    if FEATURE_VERSION == 1:           # the old extractor, for comparisons only
-        from event_to_feature import eventsToFeatures
-        _, df = eventsToFeatures(csv)
-    else:
-        import features_v2
-        _, df = features_v2.extract(csv)
+    import features_v2
+    _, df = features_v2.extract(csv)
     if not hasattr(df, 'shape') or df.shape[0] == 0:
         return name, 'no flows'
     df['malware'] = 1 if meta['label'] == 'malicious' else 0

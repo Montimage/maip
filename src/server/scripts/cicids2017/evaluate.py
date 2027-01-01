@@ -145,13 +145,6 @@ def main():
                    for p, d in data.items()}, 'models': {}}
     out = os.path.join(CIC_DIR, 'results', a.experiment)
     prev_path = os.path.join(out, 'results.json')
-    if not a.fresh and os.path.exists(prev_path):      # keep other models' runs when only some are re-run
-        prev = json.load(open(prev_path))
-        same = all(prev.get(k) == results[k] for k in ('max_fpr', 'features', 'feature_version', 'data'))
-        if same:
-            results['models'] = {n: r for n, r in prev['models'].items() if n not in a.models.split(',')}
-        else:
-            print('[merge] earlier results use other data or settings: not merged')
     for name in a.models.split(','):
         runs = []
         for seed in range(a.seeds):
@@ -174,6 +167,13 @@ def main():
                   f'pr_auc {t.get("pr_auc", float("nan")):.4f}  gen {run.get("generalization")}')
         results['models'][name] = runs
 
+    if not a.fresh and os.path.exists(prev_path):      # read now, not at start: runs can overlap
+        prev = json.load(open(prev_path))
+        if all(prev.get(k) == results[k] for k in ('max_fpr', 'features', 'feature_version', 'data')):
+            results['models'] = {**{n: r for n, r in prev['models'].items() if n not in results['models']},
+                                 **results['models']}
+        else:
+            print('[merge] earlier results use other data or settings: not merged')
     os.makedirs(out, exist_ok=True)
     json.dump(results, open(os.path.join(out, 'results.json'), 'w'), indent=1, default=float)
     write_report(results, os.path.join(out, 'report.md'))
