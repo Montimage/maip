@@ -67,10 +67,47 @@ class Bundle:
         return self.X_train[rng.choice(len(self.X_train), n, replace=False)]
 
 
-def _timed(bundle, stats_file, fn):
+_BUNDLES = {}
+
+
+def bundle(model_id):
+    """Bundle of a model, kept while its model and sample files are unchanged (worker process)."""
+    d = paths.datasets_dir(model_id)
+    files = [os.path.join(paths.results_dir(model_id), 'model.json'),
+             os.path.join(d, 'Train_samples.csv'), os.path.join(d, 'Test_samples.csv')]
+    stamp = tuple(os.path.getmtime(f) if os.path.exists(f) else None for f in files)
+    name = paths.model_name(model_id)
+    hit = _BUNDLES.get(name)
+    if hit and hit[0] == stamp:
+        return hit[1]
+    _BUNDLES.clear()                      # one at a time: samples can be large
+    b = Bundle(model_id)
+    _BUNDLES[name] = (stamp, b)
+    return b
+
+
+def flow_instance(prediction_dir, session_id, direction=None):
+    """Feature values {feature: value} of one flow of a prediction (Predict page -> XAI), read from
+    attacks.csv if present, else predictions.csv. Without a direction, the first flow of the session."""
+    for name in ('attacks.csv', 'predictions.csv'):
+        path = os.path.join(prediction_dir, name)
+        if not os.path.isfile(path):
+            continue
+        df = pd.read_csv(path)
+        rows = df[df['ip.session_id'].astype(str) == str(session_id).strip()]
+        if direction is not None and len(rows):
+            rows = rows[rows['meta.direction'].astype(str) == str(direction)]
+        if len(rows):
+            row = rows.iloc[0].drop(labels=['ip.session_id', 'meta.direction', 'ip', 'malware_prob', LABEL],
+                                    errors='ignore')
+            return {k: float(v) if pd.notna(v) else 0.0 for k, v in pd.to_numeric(row, errors='coerce').items()}
+    raise ValueError(f'flow {session_id} not found in {prediction_dir}')
+
+
+def _timed(b, stats_file, fn):
     t0 = time.time()
     fn()
-    with open(os.path.join(bundle.out_dir, stats_file), 'w') as f:
+    with open(os.path.join(b.out_dir, stats_file), 'w') as f:
         f.write(str(time.time() - t0))
 
 
@@ -82,7 +119,7 @@ def _shap_pairs(features, values, limit=None):
 def shap_global(model_id, n_background=50, n_explained=50, max_display=20):
     """Mean |SHAP value| per feature over a sample of test flows."""
     import shap
-    b = Bundle(model_id)
+    b = bundle(model_id)
 
     def run():
         explainer = shap.KernelExplainer(b.malware, b.background(n_background))
@@ -99,7 +136,7 @@ def shap_global(model_id, n_background=50, n_explained=50, max_display=20):
 def shap_instance(model_id, instance, max_features=20):
     """SHAP values of one flow, plus its probabilities."""
     import shap
-    b = Bundle(model_id)
+    b = bundle(model_id)
     x = b.scaled_instance(instance)
     explainer = shap.KernelExplainer(b.malware, b.background(100))
     with warnings.catch_warnings():
@@ -124,7 +161,7 @@ def _lime(b, x, n_features):
 
 def lime_sample(model_id, sample_id, n_features=10):
     """LIME for row `sample_id` of the model's Test_samples.csv."""
-    b = Bundle(model_id)
+    b = bundle(model_id)
     idx = int(sample_id)
     if not 0 <= idx < len(b.X_test):
         raise ValueError(f'sample {idx} is out of range (the test set has {len(b.X_test)} flows)')
@@ -134,14 +171,10 @@ def lime_sample(model_id, sample_id, n_features=10):
 
 def lime_instance(model_id, instance, n_features=10):
     """LIME for one flow given as {feature: value}."""
-    b = Bundle(model_id)
+    b = bundle(model_id)
     x = b.scaled_instance(instance)
     _timed(b, 'time_stats_lime.txt', lambda: _lime(b, x, n_features))
     p = float(b.malware(x)[0])
     b.write('instance_probs.json', {'normal': 1 - p, 'malware': p})
     print('LIME instance explanation generated successfully')
 
-
-def read_instance(path):
-    with open(path) as f:
-        return json.load(f)

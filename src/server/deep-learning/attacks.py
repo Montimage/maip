@@ -5,10 +5,8 @@
   ctgan add synthetic flows from attacks/<model>/ctgan_samples.csv (must exist, same columns)
 
 Writes attacks/<model>/<type>_poisoned_dataset.csv with the columns of Train_samples.csv.
-Usage: python attacks.py <modelId> <ctgan|rsl|tlf> <poisoningRate: percent> <targetClass>
 """
 import os
-import sys
 from collections import Counter
 
 import numpy as np
@@ -58,8 +56,3 @@ def poison(model_id, attack, rate, target_class=None, seed=None):
     print(path)
     return path
 
-
-if __name__ == '__main__':
-    if len(sys.argv) != 5:
-        sys.exit('Usage: python attacks.py <modelId> <ctgan|rsl|tlf> <poisoningRate> <targetClass>')
-    poison(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] or None)

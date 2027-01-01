@@ -29,19 +29,19 @@ router.get('/', async (req, res, next) => {
       fs.mkdirSync(MODEL_PATH, { recursive: true });
     }
 
-    const files = await readdirAsync(MODEL_PATH);
-    // As users can change model's name, should return all files in this dir
-    const allModels = files; //.filter(file => path.extname(file) === '.h5');
+    // every file (users can rename models), except dotfiles such as .gitkeep
+    const allModels = (await readdirAsync(MODEL_PATH)).filter((file) => !file.startsWith('.'));
     const modelList = [];
 
     for (const modelId of allModels) {
-      const buildingStatusPath = path.join(TRAINING_PATH, modelId.replace('.h5', ''), 'buildingStatus.json');
-      const buildingStatus = await readFileAsync(buildingStatusPath);
-      const lastBuildAt = JSON.parse(buildingStatus).lastBuildAt;
-      const buildConfigPath = path.join(TRAINING_PATH, modelId.replace('.h5', ''), 'build-config.json');
-      const buildConfig = await readFileAsync(buildConfigPath);
-      const config = JSON.parse(buildConfig);
-      modelList.push({ modelId: modelId, lastBuildAt, buildConfig: config });
+      const trainingDir = path.join(TRAINING_PATH, modelId.replace('.h5', ''));
+      try {
+        const buildingStatus = JSON.parse(await readFileAsync(path.join(trainingDir, 'buildingStatus.json')));
+        const config = JSON.parse(await readFileAsync(path.join(trainingDir, 'build-config.json')));
+        modelList.push({ modelId, lastBuildAt: buildingStatus.lastBuildAt, buildConfig: config });
+      } catch (e) {
+        console.warn(`[models] skipping ${modelId}: ${e.message}`);
+      }
     }
     res.send({ models: modelList });
   } catch (err) {
@@ -53,12 +53,14 @@ router.get('/', async (req, res, next) => {
 /** Delete all models and everything derived from them (admins only) */
 router.delete('/', async (req, res) => {
   try {
+    const keep = (name) => name.startsWith('.');   // .gitkeep
     for (const file of await fsex.readdir(MODEL_PATH)) {
-      await fsex.unlink(`${MODEL_PATH}/${file}`);
+      if (!keep(file)) await fsex.remove(`${MODEL_PATH}/${file}`);
     }
     for (const dir of OUTPUT_DIRS) {
+      if (!fs.existsSync(dir)) continue;
       for (const folder of await fsex.readdir(dir)) {
-        await fsex.remove(`${dir}/${folder}`);
+        if (!keep(folder)) await fsex.remove(`${dir}/${folder}`);
       }
     }
     res.send({ result: 'Deletion of all models successful' });

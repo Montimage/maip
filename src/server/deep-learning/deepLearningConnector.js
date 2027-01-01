@@ -5,9 +5,7 @@ const {
   MODEL_PATH,
   PREDICTION_PATH,
   TRAINING_PATH,
-  DEEP_LEARNING_PATH,
   ATTACKS_PATH,
-  PYTHON_CMD,
 } = require('../constants');
 const { startMMTOnline } = require('../mmt/mmtConnector');
 const {
@@ -18,10 +16,8 @@ const {
   writeTextFile,
   listFilesByTypeAsync,
 } = require('../utils/fileUtils');
-const {
-  spawnCommand,
-  getUniqueId,
-} = require('../utils/utils');
+const { getUniqueId } = require('../utils/utils');
+const python = require('./pythonWorker');
 
 const fs = require('fs');
 const path = require('path');
@@ -84,7 +80,8 @@ const prepareTraining = (buildConfig, callback) => {
     }
     const csvFiles = listFilesAsync(datasetDataPath, '.csv');
     for (let index2 = 0; index2 < csvFiles.length; index2++) {
-      if (csvFiles[index2] !== 'security-reports.csv') {
+      // the mmt-probe report only: not the security report nor a .features.csv of the Features page
+      if (csvFiles[index2] !== 'security-reports.csv' && !csvFiles[index2].endsWith('.features.csv')) {
         buildDatasets.push({
           csvPath: `${datasetDataPath}${csvFiles[index2]}`,
           isAttack,
@@ -164,8 +161,9 @@ const startBuildingModel = (buildConfig, callback) => {
       buildingStatus.lastBuildAt = Date.now();
       buildingStatus.lastBuildId = ret.buildId;
       const logFilePath = `${LOG_PATH}training_${ret.buildId}.log`;
-      spawnCommand(PYTHON_CMD, [`${DEEP_LEARNING_PATH}/deep_learning.py`, ret.buildId, ret.buildConfig], logFilePath, () => {
+      python.runCallback('build', { build_id: ret.buildId, config_path: ret.buildConfig }, { logFile: logFilePath }, (err) => {
         buildingStatus.isRunning = false;
+        buildingStatus.lastError = err ? err.message : null;
       });
       callback(buildingStatus);
     }
@@ -182,13 +180,6 @@ const retrainModel = (retrainConfig, callback) => {
     training_parameters,
   } = retrainConfig;
   console.log(retrainConfig);
-  const {
-    nb_epoch_cnn,
-    nb_epoch_sae,
-    batch_size_cnn,
-    batch_size_sae,
-  } = training_parameters;
-
   if (retrainStatus.isRunning) {
     console.warn('An building process is on going. Only one process can be run at a time');
     return callback({
@@ -265,9 +256,14 @@ const retrainModel = (retrainConfig, callback) => {
   const logFile = `${LOG_PATH}retraining_${retrainId.replace('.h5', '')}.log`;
   const resultsPath = `${TRAINING_PATH}${retrainId.replace('.h5', '')}/results`;
   createFolderSync(resultsPath);
-  spawnCommand(PYTHON_CMD, [`${DEEP_LEARNING_PATH}/retrain.py`, trainingDatasetFile, testingDatasetFile, resultsPath, nb_epoch_cnn, nb_epoch_sae, batch_size_cnn, batch_size_sae,], logFile, () => {
+  python.runCallback('retrain', {
+    train_csv: trainingDatasetFile,
+    test_csv: testingDatasetFile,
+    out_dir: resultsPath,
+    training_parameters,
+  }, { logFile }, (err) => {
     retrainStatus.isRunning = false;
-    console.log('Finish retraining the model');
+    retrainStatus.lastError = err ? err.message : null;
   });
 
   return callback({
@@ -318,7 +314,7 @@ const startOnlinePrediction = (reportPath, modelPath, predictionPath, logPath, c
   // We have the .sem file, going to process the report
   console.log(`Got the sem file: ${currentSemFile}`);
   const csvPath = `${reportPath}/${currentReport}`;
-  spawnCommand(PYTHON_CMD, [`${DEEP_LEARNING_PATH}/prediction.py`, csvPath, modelPath, `${predictionPath}/${currentReport}/`], logPath, () => {
+  python.runCallback('predict', { csv_path: csvPath, model: modelPath, result_path: `${predictionPath}/${currentReport}/` }, { logFile: logPath }, () => {
     startOnlinePrediction(reportPath, modelPath, predictionPath, logPath, currentIndex + 1);
   });
 };
@@ -403,8 +399,7 @@ const startPredicting = async (predictConfig, callback) => {
               // Create session in session manager
               const session = sessionManager.createSession('prediction', predictionId, 'offline', { config: predictConfig });
               
-              spawnCommand(PYTHON_CMD, [`${DEEP_LEARNING_PATH}/prediction.py`, csvPath, modelPath, predictionPath], logFile, () => {
-                // Mark session as completed
+              python.runCallback('predict', { csv_path: csvPath, model: modelPath, result_path: predictionPath }, { logFile }, () => {
                 sessionManager.completeSession('prediction', predictionId);
               });
               
@@ -475,6 +470,25 @@ const getPredictingStatus = () => {
 };
 
 
+/**
+ * Flow features of an mmt-probe report folder for the Features page: writes <report>.features.csv
+ * next to the report. isMalicious true/false adds a `malware` label column; null leaves it out.
+ * Resolves with { csvFile, csvPath, csvContent, featureCount }.
+ */
+const extractFeatures = async (outputDir, isMalicious, logFile) => {
+  const csvFiles = (listFilesByTypeAsync(outputDir, '.csv') || [])
+    .filter((f) => f !== 'security-reports.csv' && !f.endsWith('.features.csv'));
+  if (!csvFiles.length) throw new Error('No CSV generated by mmt-probe');
+  const reportCsv = path.join(outputDir, csvFiles[0]);
+  const csvPath = path.join(outputDir, `${path.parse(csvFiles[0]).name}.features.csv`);
+  const labelled = isMalicious === true || isMalicious === false;
+  const result = await python.run('features', {
+    report_csv: reportCsv, out_csv: csvPath, is_malware: labelled ? isMalicious : null,
+  }, { logFile });
+  const csvContent = await fs.promises.readFile(csvPath, 'utf8');
+  return { csvFile: path.basename(csvPath), csvPath, csvContent, featureCount: result.flows };
+};
+
 module.exports = {
   getBuildingStatus,
   startBuildingModel,
@@ -482,4 +496,5 @@ module.exports = {
   retrainModel,
   getPredictingStatus,
   startPredicting,
+  extractFeatures,
 };

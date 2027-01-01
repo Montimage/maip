@@ -4,10 +4,8 @@ Writes to <result_path>/: predictions.csv (every flow), attacks.csv, normals.csv
 keys, `ip` ([src, dst]), the model's features, `malware_prob` (calibrated: 0.5 is the model's alert
 threshold) and `malware` (0/1); and stats.csv (header 0,1,2; one row normal,malicious,total).
 
-Usage: python prediction.py <report.csv> <model path or id> <result_path>
 """
 import os
-import sys
 
 import numpy as np
 import pandas as pd
@@ -38,8 +36,3 @@ def predict(csv_path, model_path, result_path, detector=None):
     print(f'Total flows: {len(flows)}, attacks: {len(attacks)}, normal: {len(normals)}')
     return flows
 
-
-if __name__ == '__main__':
-    if len(sys.argv) != 4:
-        sys.exit('Usage: python prediction.py <report.csv> <model path or id> <result_path>')
-    predict(*sys.argv[1:4])

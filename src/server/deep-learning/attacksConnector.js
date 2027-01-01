@@ -1,122 +1,50 @@
-/* eslint-disable no-plusplus */
-const {
-  LOG_PATH,
-  MODEL_PATH,
-  DEEP_LEARNING_PATH,
-  PYTHON_CMD,
-} = require('../constants');
-
-const {
-  spawnCommand,
-} = require('../utils/utils');
-
-const fs = require('fs');
-
 /**
- * The attack injection process status
+ * Data-poisoning attacks on a model's training set (attacks.py, run by the Python worker).
+ * The callback gets the status at once; the poisoned dataset is written in the background
+ * (or, with opts.wait, the callback is called when it is done: used by the attack queue).
  */
+const fs = require('fs');
+const path = require('path');
+const { LOG_PATH, MODEL_PATH } = require('../constants');
+const python = require('./pythonWorker');
+
 const attacksStatus = {
-  isRunning: false, // indicate if the attack injection process is ongoing
-  config: null, // the configuration of the last attack injection process
-  lastRunAt: null, // indicate the last time of the attack injection process
+  isRunning: false, // an attack is being generated
+  config: null, // configuration of the last one
+  lastRunAt: null,
+  lastError: null,
 };
 
 const getAttacksStatus = () => attacksStatus;
 
-const performPoisoningCTGAN = async (ctganConfig, callback) => {
-  const { poisoningAttacksConfig } = ctganConfig;
-  const {
-    modelId,
-    poisoningRate
-  } = poisoningAttacksConfig;
-
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    return callback({
-      error: `The given model file ${modelId} does not exist`,
-    });
+const poison = (attack, config, targetClass, callback, opts = {}) => {
+  const { modelId, poisoningRate } = config || {};
+  if (!modelId || !fs.existsSync(path.join(MODEL_PATH, path.basename(String(modelId))))) {
+    return callback({ error: `The given model file ${modelId} does not exist` });
   }
-
   attacksStatus.isRunning = true;
-  attacksStatus.config = poisoningAttacksConfig;
+  attacksStatus.config = targetClass === undefined ? config : { poisoningAttacksConfig: config, targetClass };
   attacksStatus.lastRunAt = Date.now();
+  attacksStatus.lastError = null;
 
-  const logFile = `${LOG_PATH}attacks_ctgan_${modelId}_${poisoningRate}.log`;
-  spawnCommand(PYTHON_CMD, [`${DEEP_LEARNING_PATH}/attacks.py`, modelId, 'ctgan', poisoningRate, ''], logFile, () => {
+  const name = [attack, path.basename(String(modelId)), poisoningRate, targetClass].filter((x) => x !== undefined && x !== '').join('_');
+  const args = { model: modelId, attack, rate: poisoningRate, target_class: targetClass === undefined ? null : targetClass };
+  python.runCallback('poison', args, { logFile: path.join(LOG_PATH, `attacks_${name}.log`) }, (err, result) => {
     attacksStatus.isRunning = false;
-    console.log('Finish performing poisoning attack using CTGAN');
+    attacksStatus.lastError = err ? err.message : null;
+    if (opts.wait) callback(err ? { error: err.message } : { ...attacksStatus, result });
   });
-
-  return callback(attacksStatus);
+  if (!opts.wait) callback(attacksStatus);
+  return null;
 };
 
-const performPoisoningRSL = async (randomSwappingLabelsConfig, callback) => {
-  const { poisoningAttacksConfig } = randomSwappingLabelsConfig;
-  const {
-    modelId,
-    poisoningRate
-  } = poisoningAttacksConfig;
-  //console.log(attacksStatus);
-  /*if (attacksStatus.isRunning) {
-    console.warn('An attack injection process is on going. Only one process can be run at a time');
-    return callback({
-      error: 'An attack injection process is on going',
-    });
-  }*/
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    return callback({
-      error: `The given model file ${modelId} does not exist`,
-    });
-  }
-
-  attacksStatus.isRunning = true;
-  attacksStatus.config = poisoningAttacksConfig;
-  attacksStatus.lastRunAt = Date.now();
-
-  const logFile = `${LOG_PATH}attacks_rsl_${modelId}_${poisoningRate}.log`;
-  spawnCommand(PYTHON_CMD, [`${DEEP_LEARNING_PATH}/attacks.py`, modelId, 'rsl', poisoningRate, ''], logFile, () => {
-    attacksStatus.isRunning = false;
-    console.log('Finish performing poisoning random swapping labels attack');
-  });
-
-  return callback(attacksStatus);
-};
-
-const performPoisoningTLF = async (targetLabelFlippingConfig, callback) => {
-  const {
-    poisoningAttacksConfig,
-    targetClass,
-  } = targetLabelFlippingConfig;
-  const {
-    modelId,
-    poisoningRate,
-  } = poisoningAttacksConfig;
-
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    return callback({
-      error: `The given model file ${modelId} does not exist`,
-    });
-  }
-
-  attacksStatus.isRunning = true;
-  attacksStatus.config = targetLabelFlippingConfig;
-  attacksStatus.lastRunAt = Date.now();
-
-  const logFile = `${LOG_PATH}attacks_tlf_${modelId}_${poisoningRate}_${targetClass}.log`;
-  spawnCommand(PYTHON_CMD, [`${DEEP_LEARNING_PATH}/attacks.py`, modelId, 'tlf', poisoningRate, targetClass], logFile, () => {
-    attacksStatus.isRunning = false;
-    console.log('Finish performing poisoning target label flipping attack');
-  });
-
-  return callback(attacksStatus);
-};
-
+const performPoisoningCTGAN = ({ poisoningAttacksConfig } = {}, callback, opts) => poison('ctgan', poisoningAttacksConfig, undefined, callback, opts);
+const performPoisoningRSL = ({ poisoningAttacksConfig } = {}, callback, opts) => poison('rsl', poisoningAttacksConfig, undefined, callback, opts);
+const performPoisoningTLF = ({ poisoningAttacksConfig, targetClass } = {}, callback, opts) => poison('tlf', poisoningAttacksConfig, targetClass, callback, opts);
 
 module.exports = {
   getAttacksStatus,
   performPoisoningCTGAN,
   performPoisoningRSL,
-  performPoisoningTLF
+  performPoisoningTLF,
 };

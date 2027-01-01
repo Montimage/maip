@@ -11,6 +11,7 @@ that reads predictions with a 0.5 cut-off (reports, comparisons) then uses the r
 """
 import json
 import os
+from collections import OrderedDict
 
 import numpy as np
 
@@ -92,13 +93,29 @@ class Detector:
         return cls(model, Preprocessor.from_dict(meta.pop('preprocess')), meta)
 
 
-def load(model_id):
-    """The Detector for a model id of the app (models/<id>.h5 + its model.json)."""
+_CACHE = OrderedDict()      # (model file, meta file) -> (mtimes, Detector), for the long-running worker
+CACHE_SIZE = 4
+
+
+def load(model_id, cache=True):
+    """The Detector for a model id of the app (models/<id>.h5 + its model.json). Kept in memory
+    (a few models, least recently used first out) until its files change."""
     import paths
     meta = os.path.join(paths.results_dir(model_id), 'model.json')
     if not os.path.isfile(meta):
         raise FileNotFoundError(f'{meta} is missing: the model was not trained by this version of MAIP')
-    return Detector.load(paths.model_file(model_id), meta)
+    key = (paths.model_file(model_id), meta)
+    stamp = tuple(os.path.getmtime(f) for f in key)
+    hit = _CACHE.get(key) if cache else None
+    if hit and hit[0] == stamp:
+        _CACHE.move_to_end(key)
+        return hit[1]
+    detector = Detector.load(*key)
+    if cache:
+        _CACHE[key] = (stamp, detector)
+        while len(_CACHE) > CACHE_SIZE:
+            _CACHE.popitem(last=False)
+    return detector
 
 
 def train(X_train, y_train, X_val, y_val, feature_names, feature_set, max_fpr=0.01, threshold_rule='fpr',

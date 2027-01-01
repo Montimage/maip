@@ -1,324 +1,106 @@
-/* eslint-disable no-plusplus */
-const {
-  LOG_PATH, MODEL_PATH,
-  DEEP_LEARNING_PATH,
-  PREDICTION_PATH,
-  PYTHON_CMD,
-} = require('../constants');
-const {
-  spawnCommand,
-} = require('../utils/utils');
-
+/**
+ * SHAP and LIME explanations, run by the Python worker (xai.py). Each kind can run directly
+ * (the route answers at once, the client polls GET /api/xai) or through the XAI queue.
+ */
 const fs = require('fs');
-const fsPromises = require('fs').promises;
 const path = require('path');
+const { LOG_PATH, MODEL_PATH, PREDICTION_PATH } = require('../constants');
+const python = require('./pythonWorker');
 
-/**
- * The XAI status
- */
- const xaiStatus = {
-  isRunning: false, // indicate if the XAI process is ongoing
-  config: null, // the configuration of the last XAI process
-  lastRunAt: null, // indicate the last time of the XAI process
-};
-
-/**
- * Extract a single instance feature vector for LIME from prediction outputs
- * The CSVs (attacks.csv or predictions.csv) use the header order of AD_FEATURES_OUTPUT,
- * where the first 3 columns are ['ip.session_id', 'meta.direction', 'ip'] and the last is 'malware'.
- * We therefore slice columns [3, len-1) to construct the feature vector.
- */
-const buildInstanceVectorFromPrediction = async (predictionId, sessionId) => {
-  const attackFile = path.join(PREDICTION_PATH, predictionId, 'attacks.csv');
-  const allFile = path.join(PREDICTION_PATH, predictionId, 'predictions.csv');
-  let csvPath = null;
-  if (fs.existsSync(attackFile)) {
-    csvPath = attackFile;
-  } else if (fs.existsSync(allFile)) {
-    csvPath = allFile;
-  } else {
-    throw new Error(`No prediction CSV found for ${predictionId}`);
-  }
-
-  const content = await fsPromises.readFile(csvPath, 'utf-8');
-  const lines = content.split('\n').filter(l => l.trim().length > 0);
-  if (lines.length < 2) throw new Error('Empty prediction CSV');
-  const header = lines[0].split(',');
-  const featureHeaders = header.slice(3, header.length - 1); // between ip and malware
-  // iterate rows
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(',');
-    if (cols.length < 5) continue; // too short
-    if (String(cols[0]).trim() === String(sessionId).trim()) {
-      // build name->value map for features, based on header
-      const featureVals = cols.slice(3, cols.length - 1);
-      const featureMap = {};
-      for (let j = 0; j < featureHeaders.length; j++) {
-        const key = featureHeaders[j];
-        const num = Number(featureVals[j]);
-        featureMap[key] = Number.isNaN(num) ? 0 : num;
-      }
-      return { featureMap, featureHeaders };
-    }
-  }
-  throw new Error(`Session ${sessionId} not found in prediction ${predictionId}`);
-}
-
-/**
- * Run LIME for a specific flow instance based on prediction outputs
- */
-const runLIMEForFlow = async (limeFlowConfig, callback) => {
-  const { modelId, predictionId, sessionId, numberFeature } = limeFlowConfig;
-
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    return callback({ error: `The given model file ${modelId} does not exist` });
-  }
-
-  xaiStatus.isRunning = true;
-  xaiStatus.config = limeFlowConfig;
-  xaiStatus.lastRunAt = Date.now();
-
-  try {
-    const { featureMap } = await buildInstanceVectorFromPrediction(predictionId, sessionId);
-    // write vector to temp JSON
-    const tmpDir = path.join(DEEP_LEARNING_PATH, 'xai', 'tmp');
-    if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
-    const instanceJsonPath = path.join(tmpDir, `${predictionId}_${sessionId}.json`);
-    await fsPromises.writeFile(instanceJsonPath, JSON.stringify(featureMap));
-
-    const logFile = `${LOG_PATH}xai_${modelId}.log`;
-    const scriptPath = `${DEEP_LEARNING_PATH}/xai_lime_instance.py`;
-    spawnCommand(PYTHON_CMD, [scriptPath, modelId, instanceJsonPath, numberFeature], logFile, () => {
-      xaiStatus.isRunning = false;
-      console.log('Finish producing LIME explanations for a specific flow instance');
-    });
-    return callback(xaiStatus);
-  } catch (e) {
-    xaiStatus.isRunning = false;
-    return callback({ error: e.message || String(e) });
-  }
-};
-
-/**
- * Run SHAP for a specific flow instance based on prediction outputs
- */
-const runSHAPForFlow = async (shapFlowConfig, callback) => {
-  const { modelId, predictionId, sessionId, numberFeature } = shapFlowConfig;
-
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    return callback({ error: `The given model file ${modelId} does not exist` });
-  }
-
-  xaiStatus.isRunning = true;
-  xaiStatus.config = shapFlowConfig;
-  xaiStatus.lastRunAt = Date.now();
-
-  try {
-    const { featureMap } = await buildInstanceVectorFromPrediction(predictionId, sessionId);
-    const tmpDir = path.join(DEEP_LEARNING_PATH, 'xai', 'tmp');
-    if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
-    const instanceJsonPath = path.join(tmpDir, `${predictionId}_${sessionId}_shap.json`);
-    await fsPromises.writeFile(instanceJsonPath, JSON.stringify(featureMap));
-
-    const logFile = `${LOG_PATH}xai_${modelId}.log`;
-    const scriptPath = `${DEEP_LEARNING_PATH}/xai_shap_instance.py`;
-    spawnCommand(PYTHON_CMD, [scriptPath, modelId, instanceJsonPath, numberFeature], logFile, () => {
-      xaiStatus.isRunning = false;
-      console.log('Finish producing SHAP explanations for a specific flow instance');
-    });
-    return callback(xaiStatus);
-  } catch (e) {
-    xaiStatus.isRunning = false;
-    return callback({ error: e.message || String(e) });
-  }
+const xaiStatus = {
+  isRunning: false, // an explanation is being computed
+  config: null, // configuration of the last one
+  lastRunAt: null,
+  lastError: null,
 };
 
 const getXAIStatus = () => xaiStatus;
 
-/**
- * Queue-based SHAP execution (non-blocking)
- */
-const runSHAPQueued = async (shapConfig) => {
-  const { queueXAI } = require('../queue/jobQueue');
-  const { modelId } = shapConfig;
-  
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    throw new Error(`The given model file ${modelId} does not exist`);
+const modelExists = (modelId) => Boolean(modelId) && fs.existsSync(path.join(MODEL_PATH, path.basename(String(modelId))));
+
+/** Worker operation and arguments for an explanation request (xaiType as used by the queue). */
+const xaiJob = (xaiType, config) => {
+  const model = config.modelId;
+  switch (xaiType) {
+    case 'shap':
+      return ['shap', {
+        model,
+        n_background: config.numberBackgroundSamples,
+        n_explained: config.numberExplainedSamples,
+        max_display: config.maxDisplay,
+      }];
+    case 'lime':
+      return ['lime', { model, sample_id: config.sampleId, n_features: config.numberFeature }];
+    case 'shap-flow':
+    case 'lime-flow':
+      if (!config.predictionId || config.sessionId === undefined) {
+        throw new Error('predictionId and sessionId are required');
+      }
+      return [xaiType === 'shap-flow' ? 'shap_flow' : 'lime_flow', {
+        model,
+        prediction_dir: path.join(PREDICTION_PATH, path.basename(String(config.predictionId))),
+        session_id: String(config.sessionId),
+        n_features: config.numberFeature,
+        ...(config.direction !== undefined ? { direction: config.direction } : {}),
+      }];
+    default:
+      throw new Error(`Unknown XAI type: ${xaiType}`);
   }
-  
-  const jobInfo = await queueXAI({
-    xaiType: 'shap',
-    modelId,
-    config: shapConfig
-  });
-  
-  return {
-    success: true,
-    useQueue: true,
-    jobId: jobInfo.jobId,
-    queueName: jobInfo.queueName,
-    position: jobInfo.position,
-    estimatedWait: jobInfo.estimatedWait,
-    message: 'SHAP explanation queued successfully'
-  };
 };
 
-/**
- * Queue-based LIME execution (non-blocking)
- */
-const runLIMEQueued = async (limeConfig) => {
-  const { queueXAI } = require('../queue/jobQueue');
-  const { modelId } = limeConfig;
-  
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    throw new Error(`The given model file ${modelId} does not exist`);
+const xaiLogFile = (xaiType, modelId) => path.join(LOG_PATH, `xai_${xaiType}_${path.basename(String(modelId))}.log`);
+
+/** Direct run: answer with the status at once, the explanation is computed in the background. */
+const runDirect = (xaiType) => (config, callback) => {
+  if (!modelExists(config.modelId)) {
+    return callback({ error: `The given model file ${config.modelId} does not exist` });
   }
-  
-  const jobInfo = await queueXAI({
-    xaiType: 'lime',
-    modelId,
-    config: limeConfig
-  });
-  
-  return {
-    success: true,
-    useQueue: true,
-    jobId: jobInfo.jobId,
-    queueName: jobInfo.queueName,
-    position: jobInfo.position,
-    estimatedWait: jobInfo.estimatedWait,
-    message: 'LIME explanation queued successfully'
-  };
-};
-
-/**
- * Queue-based SHAP for flow instance (non-blocking)
- */
-const runSHAPForFlowQueued = async (shapFlowConfig) => {
-  const { queueXAI } = require('../queue/jobQueue');
-  const { modelId } = shapFlowConfig;
-  
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    throw new Error(`The given model file ${modelId} does not exist`);
+  let job;
+  try {
+    job = xaiJob(xaiType, config);
+  } catch (e) {
+    return callback({ error: e.message });
   }
-  
-  const jobInfo = await queueXAI({
-    xaiType: 'shap-flow',
-    modelId,
-    config: shapFlowConfig
-  });
-  
-  return {
-    success: true,
-    useQueue: true,
-    jobId: jobInfo.jobId,
-    queueName: jobInfo.queueName,
-    position: jobInfo.position,
-    estimatedWait: jobInfo.estimatedWait,
-    message: 'SHAP flow explanation queued successfully'
-  };
-};
-
-/**
- * Queue-based LIME for flow instance (non-blocking)
- */
-const runLIMEForFlowQueued = async (limeFlowConfig) => {
-  const { queueXAI } = require('../queue/jobQueue');
-  const { modelId } = limeFlowConfig;
-  
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    throw new Error(`The given model file ${modelId} does not exist`);
-  }
-  
-  const jobInfo = await queueXAI({
-    xaiType: 'lime-flow',
-    modelId,
-    config: limeFlowConfig
-  });
-  
-  return {
-    success: true,
-    useQueue: true,
-    jobId: jobInfo.jobId,
-    queueName: jobInfo.queueName,
-    position: jobInfo.position,
-    estimatedWait: jobInfo.estimatedWait,
-    message: 'LIME flow explanation queued successfully'
-  };
-};
-
-const runSHAP = async (shapConfig, callback) => {
-  const {
-    modelId,
-    numberBackgroundSamples,
-    numberExplainedSamples,
-    maxDisplay,
-  } = shapConfig;
-
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    return callback({
-      error: `The given model file ${modelId} does not exist`,
-    });
-  }
-
   xaiStatus.isRunning = true;
-  xaiStatus.config = shapConfig;
+  xaiStatus.config = config;
   xaiStatus.lastRunAt = Date.now();
-
-  const logFile = `${LOG_PATH}xai_${modelId}.log`;
-  let scriptPath = `${DEEP_LEARNING_PATH}/xai_shap.py`;  // default path
-  spawnCommand(PYTHON_CMD, [scriptPath, modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay], logFile, () => {
+  xaiStatus.lastError = null;
+  python.runCallback(job[0], job[1], { logFile: xaiLogFile(xaiType, config.modelId) }, (err) => {
     xaiStatus.isRunning = false;
-    console.log('Finish producing SHAP feature importance explanations');
+    xaiStatus.lastError = err ? err.message : null;
   });
-
   return callback(xaiStatus);
 };
 
-const runLIME = async (limeConfig, callback) => {
-  const {
-    modelId,
-    sampleId,
-    numberFeature,
-  } = limeConfig;
-
-  const inputModelFilePath = MODEL_PATH + modelId;
-  if (!fs.existsSync(inputModelFilePath)) {
-    return callback({
-      error: `The given model file ${modelId} does not exist`,
-    });
+/** Queued run: returns the job information. */
+const runQueued = (xaiType) => async (config) => {
+  const { queueXAI } = require('../queue/jobQueue');
+  if (!modelExists(config.modelId)) {
+    throw new Error(`The given model file ${config.modelId} does not exist`);
   }
-
-  xaiStatus.isRunning = true;
-  xaiStatus.config = limeConfig;
-  xaiStatus.lastRunAt = Date.now();
-
-  const logFile = `${LOG_PATH}xai_${modelId}.log`;
-  let scriptPath = `${DEEP_LEARNING_PATH}/xai_lime.py`;  // default path
-  spawnCommand(PYTHON_CMD, [scriptPath, modelId, sampleId, numberFeature], logFile, () => {
-    xaiStatus.isRunning = false;
-    console.log('Finish producing LIME explanations for a particular instance');
-  });
-
-
-  return callback(xaiStatus);
+  xaiJob(xaiType, config); // validate before queueing
+  const jobInfo = await queueXAI({ xaiType, modelId: config.modelId, config });
+  return {
+    success: true,
+    useQueue: true,
+    jobId: jobInfo.jobId,
+    queueName: jobInfo.queueName,
+    position: jobInfo.position,
+    estimatedWait: jobInfo.estimatedWait,
+    message: `${xaiType.toUpperCase()} explanation queued successfully`,
+  };
 };
 
 module.exports = {
   getXAIStatus,
-  runSHAP,
-  runLIME,
-  runLIMEForFlow,
-  runSHAPForFlow,
-  runSHAPQueued,
-  runLIMEQueued,
-  runSHAPForFlowQueued,
-  runLIMEForFlowQueued,
+  xaiJob,
+  xaiLogFile,
+  runSHAP: runDirect('shap'),
+  runLIME: runDirect('lime'),
+  runSHAPForFlow: runDirect('shap-flow'),
+  runLIMEForFlow: runDirect('lime-flow'),
+  runSHAPQueued: runQueued('shap'),
+  runLIMEQueued: runQueued('lime'),
+  runSHAPForFlowQueued: runQueued('shap-flow'),
+  runLIMEForFlowQueued: runQueued('lime-flow'),
 };
