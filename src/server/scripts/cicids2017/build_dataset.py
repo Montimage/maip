@@ -6,7 +6,8 @@ Stages (each skips work already done; run them in order or all at once):
             same time limits (flow durations are cut at the capture edges; without this, a 20-min
             attack vs 5-min normal captures would leak through duration-based features)
   reports   mmt-probe on every window, with the app's config (mmt/mmt-probe.conf)
-  features  per-flow features (deep-learning/features_v2.py) + label columns, one CSV per window
+  features  per-flow features (deep-learning/features_v2.py) + flow endpoints/times (META, for
+            context features, computed per capture by evaluate.py) + label columns, one CSV per window
             (re-run after feature changes with --force)
   split     assign windows to train / val / test for an experiment in experiments.json
 
@@ -151,9 +152,11 @@ def extract(args):
     if not csv:
         return name, 'no report'
     import features_v2
-    _, df = features_v2.extract(csv)
-    if not hasattr(df, 'shape') or df.shape[0] == 0:
+    ips, df = features_v2.extract(csv)
+    if df.shape[0] == 0:
         return name, 'no flows'
+    # flow endpoints and times (features_v2.META) so context features can be computed per capture later
+    df = ips[features_v2.KEYS + features_v2.META].merge(df, on=features_v2.KEYS, how='inner')
     df['malware'] = 1 if meta['label'] == 'malicious' else 0
     df['attack'] = meta['attack'] or 'BENIGN'
     df['source'] = name

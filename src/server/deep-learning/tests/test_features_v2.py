@@ -121,5 +121,58 @@ class FeaturesV2(unittest.TestCase):
             os.remove(path)
 
 
+class ContextFeatures(unittest.TestCase):
+    """add_context on a small table: one source opening many tiny flows to one server, plus normal flows."""
+
+    def table(self):
+        import pandas as pd
+        rows = []
+        for i in range(10):              # attacker 10.0.0.66 -> server 10.0.0.2:80, tiny flows at t=i..i+0.5
+            rows.append(dict(src='10.0.0.66', dst='10.0.0.2', sport=40000 + i, dport=80, t0=float(i), t1=i + 0.5,
+                             pkts=2, payload_bytes=0, duration=0.5, flag_rst_frac=0.5, flag_syn_frac=0.5))
+        rows.append(dict(src='10.0.0.1', dst='10.0.0.2', sport=50000, dport=80, t0=0.0, t1=20.0,
+                         pkts=40, payload_bytes=5000, duration=20.0, flag_rst_frac=0.0, flag_syn_frac=0.05))
+        rows.append(dict(src='10.0.0.1', dst='10.0.0.3', sport=50001, dport=443, t0=0.0, t1=30.0,
+                         pkts=4, payload_bytes=20, duration=30.0, flag_rst_frac=0.0, flag_syn_frac=0.0))
+        return pd.DataFrame(rows)
+
+    def test_counts(self):
+        d = fv.add_context(self.table())
+        a, n = d.iloc[0], d.iloc[10]
+        self.assertEqual(a['ctx_src_flows'], 10)
+        self.assertEqual(a['ctx_src_dsts'], 1)
+        self.assertEqual(a['ctx_src_dports'], 1)
+        self.assertEqual(a['ctx_dst_flows'], 11)
+        self.assertEqual(a['ctx_dst_srcs'], 2)
+        self.assertEqual(a['ctx_pair_flows'], 10)
+        self.assertEqual(a['ctx_pair_small_frac'], 1.0)
+        self.assertEqual(a['ctx_pair_rst_frac'], 1.0)
+        self.assertEqual(a['ctx_pair_syn_nodata_frac'], 1.0)
+        self.assertEqual(n['ctx_src_flows'], 2)
+        self.assertEqual(n['ctx_src_dsts'], 2)
+        self.assertAlmostEqual(a['ctx_src_flow_rate'], 10 / 30.0)
+
+    def test_concurrency_and_slow(self):
+        d = fv.add_context(self.table())
+        self.assertEqual(d.iloc[0]['ctx_dst_concurrent'], 2)     # itself + the long normal flow
+        self.assertEqual(d.iloc[10]['ctx_dst_concurrent'], 1)    # at t=10 no attack flow is open
+        self.assertEqual(d.iloc[11]['ctx_pair_slow_frac'], 1.0)  # 30 s, 20 bytes
+        self.assertEqual(d.iloc[10]['ctx_pair_slow_frac'], 0.0)
+
+    def test_extract_with_context(self):
+        fd, path = tempfile.mkstemp(suffix='.csv')
+        with os.fdopen(fd, 'w') as f:
+            f.write('\n'.join(ROWS) + '\n')
+        try:
+            ips, f = fv.extract_with_context(path)
+        finally:
+            os.remove(path)
+        self.assertEqual(list(f.columns), fv.KEYS + fv.ALL_FEATURES)
+        self.assertTrue(np.isfinite(f[fv.ALL_FEATURES].values).all())
+        self.assertEqual(set(ips.columns), set(fv.KEYS + ['ip'] + fv.META))
+        r = ips[(ips['ip.session_id'] == 1) & (ips['meta.direction'] == 0)].iloc[0]
+        self.assertEqual((r['src'], r['dst'], r['sport'], r['dport']), ('10.0.0.1', '10.0.0.2', 40000, 80))
+
+
 if __name__ == '__main__':
     unittest.main()

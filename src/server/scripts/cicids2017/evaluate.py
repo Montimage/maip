@@ -2,9 +2,24 @@
 
 For every model and seed: train on `train`, pick the alert threshold on `val` for a 1% false-positive
 budget, then report once on `test` (flow level and per capture window) and on `generalization`
-(attacks never trained on). Results: $CIC_DIR/results/<experiment>/{results.json,report.md}
+(attacks never trained on). Results: $CIC_DIR/results/<experiment>/<features>/{results.json,report.md}
 
-Usage: evaluate.py [--experiment ddos] [--models rf,hgb,mlp,sae_cnn] [--seeds 5] [--max-fpr 0.01] [--fresh]
+Features: `base` = the per-flow features (features_v2.FEATURES); `context` (default) adds
+features_v2.CONTEXT_FEATURES computed over each capture. With context, every attack window is first
+mixed with a normal window of the same part (times aligned), so context features see attack and
+normal traffic together, as in a real capture, instead of a slice filtered to attacker and victim
+(--no-mix turns this off). Normal traffic inside mixed captures counts as normal.
+
+Alerts are also scored per capture window: a window alerts when its share of flagged flows exceeds
+twice the highest share seen in a normal validation window (at least 1%).
+
+Models: rf, et (extra trees), hgb (gradient boosting), mlp, dnn (wider MLP, batch norm, label
+smoothing), sae_cnn (the app's architecture), sae_dense (its autoencoder branches with a dense head,
+light regularisation), sae_pre (autoencoders pre-trained to reconstruct normal / attack traffic, then
+a classifier on their codes and reconstruction errors).
+
+Usage: evaluate.py [--experiment dos] [--features base|context] [--no-mix] [--models rf,hgb,mlp]
+                   [--seeds 5] [--max-fpr 0.01] [--fresh]
 (results of models not listed in --models are kept from an earlier run on the same data)
 """
 import argparse, json, os, sys, time
@@ -20,12 +35,42 @@ from evaluation import binary_metrics, per_source, threshold_at_fpr   # noqa: E4
 CIC_DIR = os.path.expanduser(os.environ.get('CIC_DIR', '~/cicids2017'))
 
 
-def load(split, part):
-    frames = [pd.read_csv(os.path.join(split['features_dir'], n + '.csv')) for n in split.get(part, [])]
-    if not frames:
+def _read(split, name):
+    return pd.read_csv(os.path.join(split['features_dir'], name + '.csv'))
+
+
+def _capture(frames):
+    """Flows of one capture made of one or more windows, times aligned to a common start, with context."""
+    parts = []
+    for df in frames:
+        df = df.copy()
+        t = df['t0'].min()
+        df['t0'] -= t
+        df['t1'] -= t
+        parts.append(df)
+    return fv.add_context(pd.concat(parts, ignore_index=True))
+
+
+def load(split, part, features='context', mix=True):
+    names = split.get(part, [])
+    if not names:
         return None
+    normal_pool = [n for n in names if '-benign-' in n] or [n for n in split.get('test', []) if '-benign-' in n]
+    frames, k = [], 0
+    for n in names:
+        df = _read(split, n)
+        if features == 'context':
+            if mix and '-benign-' not in n and normal_pool:
+                bg_name = normal_pool[k % len(normal_pool)]
+                k += 1
+                df = _capture([df, _read(split, bg_name)])
+                df['source'] = f'{n}+{bg_name}'
+            else:
+                df = _capture([df])
+        frames.append(df)
     df = pd.concat(frames, ignore_index=True)
-    return {'X': fv.clean(df).values.astype(np.float32), 'y': df['malware'].values.astype(int),
+    cols = fv.ALL_FEATURES if features == 'context' else fv.FEATURES
+    return {'X': fv.clean(df, cols).values.astype(np.float32), 'y': df['malware'].values.astype(int),
             'source': df['source'].values, 'attack': df['attack'].values}
 
 
@@ -47,14 +92,15 @@ class NNPreprocess:
         return np.clip((self._log(X) - self.lo) / np.where(self.hi > self.lo, self.hi - self.lo, 1), 0, 1.5)
 
 
-def keras_fit(build, train, val, seed, epochs=30, batch=256):
+def keras_fit(build, train, val, seed, epochs=30, batch=256, smoothing=0.0):
     import tensorflow as tf
     tf.keras.utils.set_random_seed(seed)
     pre = NNPreprocess().fit(train['X'])
     Xt, Xv = pre.transform(train['X']), pre.transform(val['X'])
     pos = train['y'].mean()
     model = build(Xt.shape[1])
-    model.compile(optimizer=tf.keras.optimizers.Adam(1e-3), loss='binary_crossentropy')
+    model.compile(optimizer=tf.keras.optimizers.Adam(1e-3),
+                  loss=tf.keras.losses.BinaryCrossentropy(label_smoothing=smoothing))
     model.fit(Xt, train['y'], validation_data=(Xv, val['y']), epochs=epochs, batch_size=batch, verbose=0,
               class_weight={0: 0.5 / (1 - pos), 1: 0.5 / pos},
               callbacks=[tf.keras.callbacks.EarlyStopping(monitor='val_loss', patience=4, restore_best_weights=True)])
@@ -103,6 +149,85 @@ def build_sae_cnn(d):
     return tf.keras.Model(inp, L.Dense(1, activation='sigmoid')(x))
 
 
+def build_dnn(d):
+    import tensorflow as tf
+    L = tf.keras.layers
+    layers = [L.Input((d,))]
+    for units in (256, 128, 64):
+        layers += [L.Dense(units), L.BatchNormalization(), L.ReLU(), L.Dropout(0.1)]
+    return tf.keras.Sequential(layers + [L.Dense(1, activation='sigmoid')])
+
+
+def build_sae_dense(d):
+    """The app's two autoencoder branches (lighter regularisation) with a dense head instead of the
+    kernel-1 Conv1D + pooling stack, which only mixed neighbouring, unrelated features."""
+    import tensorflow as tf
+    L = tf.keras.layers
+
+    def branch(name):
+        i = L.Input((d,))
+        x = i
+        for units in (d, d, d):
+            x = L.Dense(units, use_bias=False)(x)
+            x = L.BatchNormalization()(x)
+            x = L.LeakyReLU()(x)
+            x = L.Dropout(0.1)(x)
+        return tf.keras.Model(i, x, name=name)
+
+    inp = L.Input((d,))
+    x = L.Concatenate()([branch('ae_norm')(inp), branch('ae_mal')(inp)])
+    for units in (128, 64):
+        x = L.Dense(units, activation='relu')(x)
+        x = L.Dropout(0.2)(x)
+    return tf.keras.Model(inp, L.Dense(1, activation='sigmoid')(x))
+
+
+def sae_pre_fit(train, val, seed, code=16, epochs=30, batch=256):
+    """A real stacked-autoencoder detector: one autoencoder learns to reconstruct normal flows, one
+    attack flows; a classifier then reads both codes and both reconstruction errors (frozen
+    autoencoders first, then a short end-to-end fine-tune at a lower learning rate)."""
+    import tensorflow as tf
+    L = tf.keras.layers
+    tf.keras.utils.set_random_seed(seed)
+    pre = NNPreprocess().fit(train['X'])
+    Xt, Xv = pre.transform(train['X']), pre.transform(val['X'])
+    yt, yv = train['y'], val['y']
+    d = Xt.shape[1]
+    stop = lambda: [tf.keras.callbacks.EarlyStopping(monitor='val_loss', patience=3, restore_best_weights=True)]
+
+    def autoencoder(X, Xval, name):
+        i = L.Input((d,))
+        h = L.Dense(64, activation='relu')(i)
+        h = L.Dense(code, activation='relu', name=f'{name}_code')(h)
+        o = L.Dense(64, activation='relu')(h)
+        o = L.Dense(d)(o)
+        ae = tf.keras.Model(i, o, name=name)
+        ae.compile(optimizer=tf.keras.optimizers.Adam(1e-3), loss='mse')
+        ae.fit(X, X, validation_data=(Xval, Xval), epochs=epochs, batch_size=batch, verbose=0, callbacks=stop())
+        return ae, tf.keras.Model(i, h)
+
+    ae_n, enc_n = autoencoder(Xt[yt == 0], Xv[yv == 0], 'ae_norm')
+    ae_m, enc_m = autoencoder(Xt[yt == 1], Xv[yv == 1], 'ae_mal')
+    inp = L.Input((d,))
+    err = lambda ae: L.Lambda(lambda t: tf.reduce_mean(tf.square(t[0] - t[1]), axis=1, keepdims=True))([inp, ae(inp)])
+    x = L.Concatenate()([enc_n(inp), enc_m(inp), err(ae_n), err(ae_m)])
+    x = L.Dense(64, activation='relu')(x)
+    x = L.Dropout(0.2)(x)
+    x = L.Dense(32, activation='relu')(x)
+    model = tf.keras.Model(inp, L.Dense(1, activation='sigmoid')(x))
+    pos = yt.mean()
+    cw = {0: 0.5 / (1 - pos), 1: 0.5 / pos}
+    for ae in (ae_n, ae_m):
+        ae.trainable = False
+    for lr, trainable in ((1e-3, False), (1e-4, True)):
+        for ae in (ae_n, ae_m):
+            ae.trainable = trainable
+        model.compile(optimizer=tf.keras.optimizers.Adam(lr), loss='binary_crossentropy')
+        model.fit(Xt, yt, validation_data=(Xv, yv), epochs=epochs if not trainable else 10, batch_size=batch,
+                  verbose=0, class_weight=cw, callbacks=stop())
+    return lambda X: model.predict(pre.transform(X), batch_size=4096, verbose=0).ravel()
+
+
 def sk_fit(make, train, val, seed):
     m = make(seed)
     m.fit(train['X'], train['y'])
@@ -114,9 +239,25 @@ MODELS = {
         n_estimators=300, min_samples_leaf=2, class_weight='balanced', n_jobs=2, random_state=seed), tr, va, s),
     'hgb': lambda tr, va, s: sk_fit(lambda seed: __import__('sklearn.ensemble', fromlist=['x']).HistGradientBoostingClassifier(
         max_iter=300, learning_rate=0.1, class_weight='balanced', early_stopping=False, random_state=seed), tr, va, s),
+    'et': lambda tr, va, s: sk_fit(lambda seed: __import__('sklearn.ensemble', fromlist=['x']).ExtraTreesClassifier(
+        n_estimators=300, min_samples_leaf=2, class_weight='balanced', n_jobs=2, random_state=seed), tr, va, s),
     'mlp': lambda tr, va, s: keras_fit(build_mlp, tr, va, s),
+    'dnn': lambda tr, va, s: keras_fit(build_dnn, tr, va, s, smoothing=0.05),
     'sae_cnn': lambda tr, va, s: keras_fit(build_sae_cnn, tr, va, s),
+    'sae_dense': lambda tr, va, s: keras_fit(build_sae_dense, tr, va, s, smoothing=0.05),
+    'sae_pre': sae_pre_fit,
 }
+
+
+def window_alerts(val, vs, test, ts, thr):
+    """Capture-level alerting: a window alerts when its flagged share exceeds twice the highest
+    share in any normal validation window (at least 1%)."""
+    normal_val = [w['flagged_frac'] for w in per_source(val['source'], val['y'], vs, thr) if not w['label']]
+    wthr = max(0.01, 2 * max(normal_val, default=0.0))
+    rows = per_source(test['source'], test['y'], ts, thr)
+    return {'threshold': wthr, 'windows': len(rows),
+            'missed': sorted(w['source'] for w in rows if w['label'] and w['flagged_frac'] <= wthr),
+            'false_alerts': sorted(w['source'] for w in rows if not w['label'] and w['flagged_frac'] > wthr)}
 
 
 def summarize(runs, key, part='test'):
@@ -126,24 +267,28 @@ def summarize(runs, key, part='test'):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--experiment', default='ddos')
-    ap.add_argument('--models', default='rf,hgb,mlp,sae_cnn')
+    ap.add_argument('--experiment', default='dos')
+    ap.add_argument('--features', default='context', choices=['base', 'context'])
+    ap.add_argument('--no-mix', action='store_true', help='context: keep attack windows unmixed')
+    ap.add_argument('--models', default='rf,hgb,mlp')
     ap.add_argument('--seeds', type=int, default=5)
     ap.add_argument('--max-fpr', type=float, default=0.01)
     ap.add_argument('--fresh', action='store_true', help='drop earlier results instead of merging into them')
     a = ap.parse_args()
 
     split = json.load(open(os.path.join(CIC_DIR, 'splits', a.experiment + '.json')))
-    data = {p: load(split, p) for p in ('train', 'val', 'test', 'generalization')}
+    data = {p: load(split, p, a.features, not a.no_mix) for p in ('train', 'val', 'test', 'generalization')}
     for p, d in data.items():
         if d is not None:
             print(f'[data] {p}: {len(d["y"])} flows, {int(d["y"].sum())} malicious, {len(set(d["source"]))} windows')
 
-    results = {'experiment': a.experiment, 'max_fpr': a.max_fpr, 'features': fv.FEATURES,
+    feature_set = a.features + ('-nomix' if a.features == 'context' and a.no_mix else '')
+    results = {'experiment': a.experiment, 'feature_set': feature_set, 'max_fpr': a.max_fpr,
+               'features': fv.ALL_FEATURES if a.features == 'context' else fv.FEATURES,
                'feature_version': fv.FEATURE_VERSION, 'data': {p: None if d is None else {
                    'flows': int(len(d['y'])), 'malicious': int(d['y'].sum()), 'windows': sorted(set(d['source']))}
                    for p, d in data.items()}, 'models': {}}
-    out = os.path.join(CIC_DIR, 'results', a.experiment)
+    out = os.path.join(CIC_DIR, 'results', a.experiment, feature_set)
     prev_path = os.path.join(out, 'results.json')
     for name in a.models.split(','):
         runs = []
@@ -151,10 +296,12 @@ def main():
             t0 = time.time()
             predict = MODELS[name](data['train'], data['val'], seed)
             fit_s = time.time() - t0
-            thr = threshold_at_fpr(data['val']['y'], predict(data['val']['X']), a.max_fpr)
+            vs = predict(data['val']['X'])
+            thr = threshold_at_fpr(data['val']['y'], vs, a.max_fpr)
             run = {'seed': seed, 'fit_seconds': round(fit_s, 1), 'threshold': thr,
-                   'val': binary_metrics(data['val']['y'], predict(data['val']['X']), thr)}
+                   'val': binary_metrics(data['val']['y'], vs, thr)}
             ts = predict(data['test']['X'])
+            run['window_alerts'] = window_alerts(data['val'], vs, data['test'], ts, thr)
             run['test'] = binary_metrics(data['test']['y'], ts, thr)
             run['test_windows'] = per_source(data['test']['source'], data['test']['y'], ts, thr)
             run['test_attacks'] = {att: float((ts[data['test']['attack'] == att] >= thr).mean())
@@ -171,7 +318,7 @@ def main():
 
     if not a.fresh and os.path.exists(prev_path):      # read now, not at start: runs can overlap
         prev = json.load(open(prev_path))
-        if all(prev.get(k) == results[k] for k in ('max_fpr', 'features', 'feature_version', 'data')):
+        if all(prev.get(k) == results.get(k) for k in ('max_fpr', 'features', 'feature_version', 'data')):
             results['models'] = {**{n: r for n, r in prev['models'].items() if n not in results['models']},
                                  **results['models']}
         else:
@@ -184,13 +331,22 @@ def main():
 
 def write_report(res, path):
     fmt = lambda m: '–' if m[0] is None else f'{m[0]:.4f} ± {m[1]:.4f}'
-    lines = [f'# {res["experiment"]}: test results (threshold for ≤{res["max_fpr"]:.0%} FPR on validation)', '',
-             '| Model | Recall | FPR | ROC-AUC | PR-AUC | Precision @1% attacks | Fit (s) |', '|---|---|---|---|---|---|---|']
+    lines = [f'# {res["experiment"]} ({res.get("feature_set", "base")} features): test results '
+             f'(threshold for ≤{res["max_fpr"]:.0%} FPR on validation)', '',
+             '| Model | Seeds | Recall | FPR | ROC-AUC | PR-AUC | Precision @1% attacks | Windows missed / false alerts | Fit (s) |',
+             '|---|---|---|---|---|---|---|---|---|']
+
+    def windows(runs):
+        w = [r['window_alerts'] for r in runs if 'window_alerts' in r]
+        if not w:
+            return '–'
+        return (f'{np.mean([len(x["missed"]) for x in w]):.1f} / {np.mean([len(x["false_alerts"]) for x in w]):.1f}'
+                f' (of {w[0]["windows"]})')
     for name, runs in res['models'].items():
         fit = np.mean([r['fit_seconds'] for r in runs])
-        lines.append(f'| {name} | {fmt(summarize(runs, "recall"))} | {fmt(summarize(runs, "fpr"))} | '
+        lines.append(f'| {name} | {len(runs)} | {fmt(summarize(runs, "recall"))} | {fmt(summarize(runs, "fpr"))} | '
                      f'{fmt(summarize(runs, "roc_auc"))} | {fmt(summarize(runs, "pr_auc"))} | '
-                     f'{fmt(summarize(runs, "precision_at_base_rate"))} | {fit:.0f} |')
+                     f'{fmt(summarize(runs, "precision_at_base_rate"))} | {windows(runs)} | {fit:.0f} |')
     att = sorted({a for runs in res['models'].values() for a in runs[0].get('test_attacks', {})})
     if len(att) > 1:
         lines += ['', '## Test recall per attack (mean over seeds)', '',

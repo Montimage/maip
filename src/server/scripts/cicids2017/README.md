@@ -30,9 +30,21 @@ tcpdump rewrites them as classic pcap).
    build_dataset.py split --experiment ddos
    ```
    `--only '^friday-'` restricts a run to some slices; `--force` rebuilds them.
-4. Compare models: `evaluate.py --experiment ddos --models rf,hgb,mlp --seeds 5`, then for example
-   `evaluate.py --experiment ddos --models sae_cnn --seeds 2` (runs of other models are kept).
-   Report: `$CIC_DIR/results/ddos/report.md`.
+4. Compare models, e.g. on the DoS-family split:
+   ```
+   evaluate.py --experiment dos --features context --models rf,et,hgb,mlp,dnn --seeds 5
+   evaluate.py --experiment dos --features context --models sae_dense,sae_pre,sae_cnn --seeds 3
+   ```
+   Runs of models not listed are kept. Report: `$CIC_DIR/results/<experiment>/<features>/report.md`.
+   - `--features base`: the 53 per-flow features. `context` (default): plus 17 features computed over
+     the whole capture (flows per source/destination, distinct peers and ports, concurrent flows,
+     share of tiny / reset / idle flows per pair). Attack windows are mixed with a normal window of
+     the same part first, so context is computed on realistic captures (`--no-mix` to disable).
+   - Models: `rf`, `et`, `hgb` (trees), `mlp`, `dnn`, `sae_cnn` (the app's architecture), `sae_dense`
+     (its autoencoder branches + dense head), `sae_pre` (autoencoders pre-trained on normal and attack
+     traffic, classifier on their codes and reconstruction errors).
+   - Besides flow-level metrics, each test window gets an alert if its share of flagged flows exceeds
+     twice the highest share in a normal validation window.
 
 ## Slices
 

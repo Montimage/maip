@@ -9,8 +9,15 @@ Differences from v1 (event_to_feature.py, kept for models trained with it):
   - reverse-direction counterparts of the main volume features (same session, other direction)
   - one vectorised pass per event type (v1 used ~20 separate group-bys and per-group lambdas)
 
-extract(csv_path) -> (ips, features): `ips` has the flow keys and IPs (for display), `features`
-has the flow keys followed by FEATURES in this exact order. Train and predict must both use it.
+extract(csv_path) -> (ips, features): `ips` has the flow keys, IPs (for display) and META (flow
+endpoints and times, not features), `features` has the flow keys followed by FEATURES in this exact
+order. Train and predict must both use it.
+
+Context features (CONTEXT_FEATURES, add_context): what the rest of the capture says about a flow's
+endpoints, e.g. how many flows its source opened and to how many destinations, how many flows its
+destination receives at the same time, and how many of the pair's flows are tiny, reset or idle.
+Single-flow statistics can't see a flood or a slow attack spread over many connections; these can.
+They are computed over one capture (an uploaded pcap, or one dataset window).
 """
 import io
 import numpy as np
@@ -95,7 +102,7 @@ def extract(csv_path):
     ev = read_events(csv_path)
     ip = pd.concat([ev['ipv4-event'], ev['ipv6-event']], ignore_index=True, sort=False)
     if ip.empty:
-        return pd.DataFrame(columns=KEYS + ['ip']), pd.DataFrame(columns=KEYS + FEATURES)
+        return pd.DataFrame(columns=KEYS + ['ip'] + META), pd.DataFrame(columns=KEYS + FEATURES)
     for c in ('time', 'header_len', 'tot_len'):
         ip[c] = pd.to_numeric(ip.get(c), errors='coerce')
     ip[KEYS] = ip[KEYS].astype(int)
@@ -126,11 +133,13 @@ def extract(csv_path):
         f = f.join(_bin_fractions(ia['iat'].values, (ia['s'].values, ia['d'].values), IAT_BINS_MS, _iat_names))
 
     tcp = ev['tcp-event']
+    ports = None
     if not tcp.empty:
         tcp = tcp.apply(pd.to_numeric, errors='coerce').dropna(subset=KEYS)
         tcp[KEYS] = tcp[KEYS].astype(int)
         for fl in FLAGS:
             tcp[f'flag_{fl}_n'] = (tcp[fl] == 1).astype(int)
+        ports = tcp.groupby(KEYS)[['sport', 'dport']].first()
         t = tcp.groupby(KEYS).agg(tcp_pkts=('payload_len', 'size'), tcp_payload_mean=('payload_len', 'mean'),
                                   tcp_payload_std=('payload_len', 'std'), tcp_payload_max=('payload_len', 'max'),
                                   sport=('sport', 'first'), dport=('dport', 'first'),
@@ -166,11 +175,86 @@ def extract(csv_path):
     f = f.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan).fillna(0).astype(float)
     features = f.reset_index()
 
-    ips = ip.groupby(KEYS)[['ip.src', 'ip.dst']].first().reset_index()
-    ips['ip'] = ips[['ip.src', 'ip.dst']].values.tolist()
-    return ips[KEYS + ['ip']], features
+    ips = ip.groupby(KEYS).agg(src=('ip.src', 'first'), dst=('ip.dst', 'first'),
+                               t0=('time', 'min'), t1=('time', 'max'))
+    if not tcp.empty:
+        ips = ips.join(ports)
+    ips = ips.reindex(columns=['src', 'dst', 'sport', 'dport', 't0', 't1']).reset_index()
+    ips['ip'] = ips[['src', 'dst']].values.tolist()
+    return ips[KEYS + ['ip'] + META], features
 
 
-def clean(df):
+META = ['src', 'dst', 'sport', 'dport', 't0', 't1']
+CONTEXT_FEATURES = [
+    'ctx_src_flows', 'ctx_src_dsts', 'ctx_src_dports', 'ctx_src_flow_rate',
+    'ctx_dst_flows', 'ctx_dst_srcs', 'ctx_dst_flow_rate', 'ctx_dst_dport_flows', 'ctx_dst_concurrent',
+    'ctx_pair_flows', 'ctx_pair_dports', 'ctx_pair_small_frac', 'ctx_pair_rst_frac', 'ctx_pair_syn_nodata_frac',
+    'ctx_pair_slow_frac', 'ctx_pair_payload_mean', 'ctx_pair_duration_mean',
+]
+ALL_FEATURES = FEATURES + CONTEXT_FEATURES
+SMALL_FLOW_PKTS = 3                 # "tiny" flow: at most this many packets
+SLOW_MIN_DURATION = 10.0            # "idle" flow: open at least this long (s) ...
+SLOW_MAX_BYTE_RATE = 50.0           # ... carrying less payload than this (bytes/s)
+
+
+def _concurrent(group, t0, t1):
+    """Per flow: flows of the same group active at the flow's midpoint (itself included)."""
+    codes, _ = pd.factorize(group)
+    span = float(max(np.nanmax(t1) - np.nanmin(t0), 1.0)) + 1.0
+    base = codes * span * 4
+    start = np.sort(base + (t0 - np.nanmin(t0)))
+    end = np.sort(base + (t1 - np.nanmin(t0)))
+    mid = base + ((t0 + t1) / 2 - np.nanmin(t0))
+    lo = base - 1.0
+    started = np.searchsorted(start, mid, side='right') - np.searchsorted(start, lo, side='left')
+    ended = np.searchsorted(end, mid, side='left') - np.searchsorted(end, lo, side='left')
+    return started - ended
+
+
+def add_context(df):
+    """Add CONTEXT_FEATURES to a table of one capture's flows (META + FEATURES columns)."""
+    d = df.copy()
+    if d.empty:
+        return d.assign(**{c: pd.Series(dtype=float) for c in CONTEXT_FEATURES})
+    d['dport'] = d['dport'].fillna(-1)
+    span = max(float(d['t1'].max() - d['t0'].min()), 1.0)
+    pair = d['src'].astype(str) + '>' + d['dst'].astype(str)
+    small = (d['pkts'] <= SMALL_FLOW_PKTS).astype(float)
+    rst = (d['flag_rst_frac'] > 0).astype(float)
+    syn_nodata = ((d['flag_syn_frac'] > 0) & (d['payload_bytes'] == 0)).astype(float)
+    slow = ((d['duration'] >= SLOW_MIN_DURATION) &
+            (d['payload_bytes'] / d['duration'].clip(lower=MIN_DURATION) < SLOW_MAX_BYTE_RATE)).astype(float)
+    by_src, by_dst, by_pair = d.groupby('src'), d.groupby('dst'), d.groupby(pair)
+    d['ctx_src_flows'] = by_src['pkts'].transform('size')
+    d['ctx_src_dsts'] = by_src['dst'].transform('nunique')
+    d['ctx_src_dports'] = by_src['dport'].transform('nunique')
+    d['ctx_src_flow_rate'] = d['ctx_src_flows'] / span
+    d['ctx_dst_flows'] = by_dst['pkts'].transform('size')
+    d['ctx_dst_srcs'] = by_dst['src'].transform('nunique')
+    d['ctx_dst_flow_rate'] = d['ctx_dst_flows'] / span
+    d['ctx_dst_dport_flows'] = d.groupby(['dst', 'dport'])['pkts'].transform('size')
+    d['ctx_dst_concurrent'] = _concurrent(d['dst'].astype(str).values, d['t0'].values.astype(float),
+                                          d['t1'].values.astype(float))
+    d['ctx_pair_flows'] = by_pair['pkts'].transform('size')
+    d['ctx_pair_dports'] = by_pair['dport'].transform('nunique')
+    d['ctx_pair_small_frac'] = small.groupby(pair).transform('mean')
+    d['ctx_pair_rst_frac'] = rst.groupby(pair).transform('mean')
+    d['ctx_pair_syn_nodata_frac'] = syn_nodata.groupby(pair).transform('mean')
+    d['ctx_pair_slow_frac'] = slow.groupby(pair).transform('mean')
+    d['ctx_pair_payload_mean'] = by_pair['payload_bytes'].transform('mean')
+    d['ctx_pair_duration_mean'] = by_pair['duration'].transform('mean')
+    return d
+
+
+def extract_with_context(csv_path):
+    """extract() plus META columns and CONTEXT_FEATURES over the whole capture: (ips, features)."""
+    ips, features = extract(csv_path)
+    flows = ips.merge(features, on=KEYS, how='inner')
+    flows = add_context(flows)
+    return ips, flows[KEYS + ALL_FEATURES]
+
+
+def clean(df, columns=None):
     """The cleaning applied to a feature table before scaling, in training and prediction alike."""
-    return df.reindex(columns=FEATURES).replace([np.inf, -np.inf], np.nan).fillna(0).astype(float)
+    cols = FEATURES if columns is None else columns
+    return df.reindex(columns=cols).replace([np.inf, -np.inf], np.nan).fillna(0).astype(float)
