@@ -6,6 +6,8 @@ const { promisify } = require('util');
 const readdirAsync = promisify(fs.readdir);
 const {
   getAttacksStatus,
+  getCTGANInfo,
+  generateCTGAN,
   performPoisoningCTGAN,
   performPoisoningRSL,
   performPoisoningTLF,
@@ -37,7 +39,7 @@ router.get('/:modelId/datasets', async (req, res, next) => {
     const files = await readdirAsync(datasetsPath);
     const allDatasets = files.filter(file => {
       const fileName = path.basename(file, '.csv');
-      return path.extname(file) === '.csv' && !fileName.includes('_view');
+      return path.extname(file) === '.csv' && !fileName.includes('_view') && fileName !== 'ctgan_samples';
     });
     res.send({ datasets: allDatasets });
   } catch (err) {
@@ -63,6 +65,19 @@ router.delete('/:modelId/datasets', async (req, res, next) => {
   } catch (err) {
     console.error(err);
     res.status(500).send('Server Error');
+  }
+});
+
+// Synthetic flows used by the GAN-driven poisoning: status, and (admin) generation in the background
+router.get('/ctgan/:modelId', (req, res) => {
+  res.send(getCTGANInfo(req.params.modelId));
+});
+
+router.post('/ctgan/:modelId', (req, res) => {
+  try {
+    res.status(202).send(generateCTGAN(req.params.modelId, req.body || {}));
+  } catch (err) {
+    res.status(err.status || 500).send({ error: err.message });
   }
 });
 

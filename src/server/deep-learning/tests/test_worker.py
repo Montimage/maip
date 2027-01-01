@@ -22,7 +22,7 @@ class DispatchTest(unittest.TestCase):
     def test_ops_cover_the_server(self):
         # operations used by deep-learning/*.js and queue/workers.js
         for op in ('features', 'predict', 'build', 'retrain', 'shap', 'lime', 'shap_instance',
-                   'lime_instance', 'shap_flow', 'lime_flow', 'poison'):
+                   'lime_instance', 'shap_flow', 'lime_flow', 'poison', 'ctgan_generate'):
             self.assertIn(op, worker.OPS)
 
 

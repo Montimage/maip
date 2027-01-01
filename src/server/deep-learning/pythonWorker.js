@@ -5,7 +5,7 @@
  * each lane keeps one worker process alive, sends it jobs one at a time (FIFO) and the worker keeps
  * loaded models in memory. Two lanes, so a long training does not hold up predictions:
  *   interactive  predict, features, LIME and per-flow explanations
- *   batch        build, retrain, global SHAP, poisoning
+ *   batch        build, retrain, global SHAP, poisoning, CTGAN generation
  * MAIP_PY_LANES=1 runs everything in one process (less memory).
  *
  * Requests go to the worker's stdin and replies come back on fd 3; whatever the job prints
@@ -23,9 +23,9 @@ const WORKER_SCRIPT = path.join(DEEP_LEARNING_PATH, 'worker.py');
 const IDLE_MS = Number(process.env.MAIP_PY_IDLE_MS || 15 * 60 * 1000);
 const SINGLE_LANE = process.env.MAIP_PY_LANES === '1';
 const LANE_OF = {
-  build: 'batch', retrain: 'batch', shap: 'batch', poison: 'batch',
+  build: 'batch', retrain: 'batch', shap: 'batch', poison: 'batch', ctgan_generate: 'batch',
 };
-const RECYCLE_AFTER = new Set(['build', 'retrain']);
+const RECYCLE_AFTER = new Set(['build', 'retrain', 'ctgan_generate']); // free TF/torch memory
 const EPOCH_RE = /Epoch\s+(\d+)\/(\d+)/g;
 
 const quiet = process.env.NODE_ENV === 'production' && process.env.VERBOSE_SPAWN !== 'true';

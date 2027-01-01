@@ -523,6 +523,25 @@ export const requestQueueAttack = async (modelId, selectedAttack, poisoningRate,
   };
 };
 
+// Synthetic flows for the GAN-driven poisoning of a model (attacks/<model>/ctgan_samples.csv)
+export const requestCTGANInfo = async (modelId) => {
+  const response = await fetch(`${SERVER_URL}/api/attacks/ctgan/${modelId}`);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `Failed to get the CTGAN dataset of ${modelId}`);
+  return data;
+};
+
+export const requestGenerateCTGAN = async (modelId, { epochs, samples, sourceClass } = {}) => {
+  const response = await fetch(`${SERVER_URL}/api/attacks/ctgan/${modelId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ epochs, samples, sourceClass }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Failed to start the CTGAN generation');
+  return data;
+};
+
 export const requestAttackJobStatus = async (jobId) => {
   const url = `${SERVER_URL}/api/queue/status/adversarial-attacks/${jobId}`;
   const response = await fetch(url);

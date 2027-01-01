@@ -18,10 +18,12 @@ import {
   requestViewPoisonedDatasets,
   requestQueueAttack,
   requestAttackJobStatus,
+  requestCTGANInfo,
+  requestGenerateCTGAN,
 } from "../api";
 import Papa from "papaparse";
 import { Column } from '../components/charts';
-import { Col, Row, Slider, Form, Button, Checkbox, Select, Tooltip, Flex, Typography } from 'antd';
+import { Col, Row, Slider, Form, Button, Checkbox, Select, Tooltip, Flex, Typography, InputNumber, Alert } from 'antd';
 import { SectionTitle, ModelSelect, EmptyState, Panel, StatTiles } from '../components/ui';
 import notify from '../utils/notify';
 import {
@@ -38,7 +40,7 @@ const ATTACKS_HELP = (
   <>
     <Typography.Paragraph>Poisoning attacks corrupt a model's training data to test how robust it is:</Typography.Paragraph>
     <ul style={{ margin: 0, paddingLeft: 18 }}>
-      <li><strong>GAN-driven data poisoning</strong> generates synthetic adversarial samples that shift the training distribution and quietly degrade the model.</li>
+      <li><strong>GAN-driven data poisoning</strong> trains a CTGAN on the model's malicious training flows and adds synthetic look-alikes labelled as normal traffic, so the model learns to let such flows through. The synthetic flows are generated once per model (this takes a few minutes), then reused by every attack.</li>
       <li><strong>Random swapping labels</strong> exchanges labels between random samples to inject noise into the learning signal.</li>
       <li><strong>Target labels flipping</strong> flips labels from or to a chosen class to bias predictions toward an attacker-defined outcome.</li>
     </ul>
@@ -64,6 +66,8 @@ class AttacksPage extends Component {
       jobStatus: null,
       queuePosition: null,
       progress: 0,
+      ctgan: null, // synthetic flows of the selected model, see requestCTGANInfo
+      ctganEpochs: 100,
     };
     this.handleTargetClass = this.handleTargetClass.bind(this);
   }
@@ -79,6 +83,37 @@ class AttacksPage extends Component {
   componentWillUnmount() {
     this.unmounted = true;
     clearInterval(this.intervalId);
+    clearTimeout(this.ctganTimer);
+  }
+
+  async refreshCTGAN() {
+    clearTimeout(this.ctganTimer);
+    const { modelId, selectedAttack } = this.state;
+    if (!modelId || selectedAttack !== 'ctgan') return;
+    try {
+      const ctgan = await requestCTGANInfo(modelId);
+      if (this.unmounted || modelId !== this.state.modelId) return;
+      const prev = this.state.ctgan;
+      this.setState({ ctgan });
+      if (prev?.isRunning && !ctgan.isRunning) {
+        if (ctgan.lastError) notify.error(ctgan.lastError, 'CTGAN generation failed', { duration: 6 });
+        else notify.success('Synthetic flows ready', `${ctgan.samples} flows generated for ${modelId}`, { duration: 4 });
+      }
+      if (ctgan.isRunning) this.ctganTimer = setTimeout(() => this.refreshCTGAN(), 5000);
+    } catch (error) {
+      console.error('Failed to get the CTGAN dataset:', error);
+    }
+  }
+
+  async handleGenerateCTGAN() {
+    const { modelId, ctganEpochs } = this.state;
+    try {
+      const ctgan = await requestGenerateCTGAN(modelId, { epochs: ctganEpochs });
+      this.setState({ ctgan });
+      this.ctganTimer = setTimeout(() => this.refreshCTGAN(), 5000);
+    } catch (error) {
+      notify.error(error.message, 'CTGAN generation', { duration: 6 });
+    }
   }
 
   handleTargetClass = (checkedValues) => {
@@ -127,6 +162,11 @@ class AttacksPage extends Component {
     const { modelId, selectedAttack } = this.state;
     const { attacksStatus } = this.props;
     const datasetType = "train";
+
+    if (selectedAttack === 'ctgan' && (prevState.modelId !== modelId || prevState.selectedAttack !== selectedAttack)) {
+      this.setState({ ctgan: null });
+      this.refreshCTGAN();
+    }
     
     if (prevProps.attacksStatus.isRunning === true && attacksStatus.isRunning === false) {
       this.setState({ isRunning: false });
@@ -307,6 +347,8 @@ class AttacksPage extends Component {
       selectedAttack,
       targetClass,
       isRunning,
+      ctgan,
+      ctganEpochs,
     } = this.state;
     const {
       models,
@@ -382,6 +424,30 @@ class AttacksPage extends Component {
               </Col>
             </Row>
           </Form>
+          {selectedAttack === 'ctgan' && modelId && (
+            <Alert
+              style={{ marginBottom: 16 }}
+              type={ctgan?.exists ? 'success' : 'info'}
+              showIcon
+              message={ctgan?.isRunning
+                ? `Generating synthetic flows (${ctgan.config?.epochs} epochs, started ${new Date(ctgan.startedAt).toLocaleTimeString()}) ...`
+                : ctgan?.exists
+                  ? `${ctgan.samples} synthetic flows, generated ${new Date(ctgan.createdAt).toLocaleString()}`
+                  : 'No synthetic flows for this model yet: generate them first (a few minutes on CPU).'}
+              description={ctgan?.lastError ? `Last generation failed: ${ctgan.lastError}` : undefined}
+              action={(
+                <Flex gap={8} align="center">
+                  <Tooltip title="CTGAN training epochs: more epochs give more realistic flows but take longer">
+                    <InputNumber min={1} max={1000} value={ctganEpochs} addonAfter="epochs" style={{ width: 150 }}
+                      disabled={ctgan?.isRunning} onChange={(v) => this.setState({ ctganEpochs: v || 100 })} />
+                  </Tooltip>
+                  <Button loading={ctgan?.isRunning} disabled={ctgan?.isRunning} onClick={() => this.handleGenerateCTGAN()}>
+                    {ctgan?.exists ? 'Regenerate' : 'Generate'}
+                  </Button>
+                </Flex>
+              )}
+            />
+          )}
           <Flex justify="flex-end" gap={8} wrap="wrap">
             <Button
               onClick={() => {
@@ -398,7 +464,8 @@ class AttacksPage extends Component {
                 this.handlePerformAttackClick(modelId, selectedAttack, poisoningRate, targetClass);
               }}
               disabled={ isRunning || !this.state.modelId || !this.state.selectedAttack ||
-                (this.state.selectedAttack === 'tlf' && this.state.targetClass === null) }
+                (this.state.selectedAttack === 'tlf' && this.state.targetClass === null) ||
+                (this.state.selectedAttack === 'ctgan' && (!ctgan?.exists || ctgan?.isRunning)) }
             >
               Perform Attack
             </Button>

@@ -96,6 +96,11 @@ def op_poison(model, attack, rate, target_class=None):
     return {'path': attacks.poison(model, attack, rate, target_class if target_class not in ('', None) else None)}
 
 
+def op_ctgan_generate(model, samples=None, epochs=100, source_class=1):
+    import attacks
+    return attacks.ctgan_generate(model, samples, epochs, source_class)
+
+
 def op_ping():
     return {'pid': os.getpid()}
 
