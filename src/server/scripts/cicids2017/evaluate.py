@@ -5,7 +5,9 @@ budget, then report once on `test` (flow level and per capture window) and on `g
 (attacks never trained on). Results: $CIC_DIR/results/<experiment>/<features>/{results.json,report.md}
 
 Features: `base` = the per-flow features (features_v2.FEATURES); `context` (default) adds
-features_v2.CONTEXT_FEATURES computed over each capture. With context, every attack window is first
+features_v2.CONTEXT_FEATURES computed over each capture; `context-dst` adds only the destination-side
+ones (in CIC-IDS2017 every attack comes from one NAT address, so per-source counts are easier than
+in a distributed attack). With context, every attack window is first
 mixed with a normal window of the same part (times aligned), so context features see attack and
 normal traffic together, as in a real capture, instead of a slice filtered to attacker and victim
 (--no-mix turns this off). Normal traffic inside mixed captures counts as normal.
@@ -18,7 +20,7 @@ smoothing), sae_cnn (the app's architecture), sae_dense (its autoencoder branche
 light regularisation), sae_pre (autoencoders pre-trained to reconstruct normal / attack traffic, then
 a classifier on their codes and reconstruction errors).
 
-Usage: evaluate.py [--experiment dos] [--features base|context] [--no-mix] [--models rf,hgb,mlp]
+Usage: evaluate.py [--experiment dos] [--features base|context|context-dst] [--no-mix] [--models rf,hgb,mlp]
                    [--seeds 5] [--max-fpr 0.01] [--fresh]
 (results of models not listed in --models are kept from an earlier run on the same data)
 """
@@ -51,6 +53,16 @@ def _capture(frames):
     return fv.add_context(pd.concat(parts, ignore_index=True))
 
 
+def feature_columns(features):
+    """base: per-flow only; context: + all context features; context-dst: + only the context seen from
+    the destination (no per-source or per-pair counts), as a distributed attack would look."""
+    if features == 'base':
+        return fv.FEATURES
+    if features == 'context-dst':
+        return fv.FEATURES + [c for c in fv.CONTEXT_FEATURES if c.startswith('ctx_dst_')]
+    return fv.ALL_FEATURES
+
+
 def load(split, part, features='context', mix=True):
     names = split.get(part, [])
     if not names:
@@ -59,7 +71,7 @@ def load(split, part, features='context', mix=True):
     frames, k = [], 0
     for n in names:
         df = _read(split, n)
-        if features == 'context':
+        if features.startswith('context'):
             if mix and '-benign-' not in n and normal_pool:
                 bg_name = normal_pool[k % len(normal_pool)]
                 k += 1
@@ -69,7 +81,7 @@ def load(split, part, features='context', mix=True):
                 df = _capture([df])
         frames.append(df)
     df = pd.concat(frames, ignore_index=True)
-    cols = fv.ALL_FEATURES if features == 'context' else fv.FEATURES
+    cols = feature_columns(features)
     return {'X': fv.clean(df, cols).values.astype(np.float32), 'y': df['malware'].values.astype(int),
             'source': df['source'].values, 'attack': df['attack'].values}
 
@@ -268,7 +280,7 @@ def summarize(runs, key, part='test'):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--experiment', default='dos')
-    ap.add_argument('--features', default='context', choices=['base', 'context'])
+    ap.add_argument('--features', default='context', choices=['base', 'context', 'context-dst'])
     ap.add_argument('--no-mix', action='store_true', help='context: keep attack windows unmixed')
     ap.add_argument('--models', default='rf,hgb,mlp')
     ap.add_argument('--seeds', type=int, default=5)
@@ -282,9 +294,9 @@ def main():
         if d is not None:
             print(f'[data] {p}: {len(d["y"])} flows, {int(d["y"].sum())} malicious, {len(set(d["source"]))} windows')
 
-    feature_set = a.features + ('-nomix' if a.features == 'context' and a.no_mix else '')
+    feature_set = a.features + ('-nomix' if a.features != 'base' and a.no_mix else '')
     results = {'experiment': a.experiment, 'feature_set': feature_set, 'max_fpr': a.max_fpr,
-               'features': fv.ALL_FEATURES if a.features == 'context' else fv.FEATURES,
+               'features': feature_columns(a.features),
                'feature_version': fv.FEATURE_VERSION, 'data': {p: None if d is None else {
                    'flows': int(len(d['y'])), 'malicious': int(d['y'].sum()), 'windows': sorted(set(d['source']))}
                    for p, d in data.items()}, 'models': {}}
