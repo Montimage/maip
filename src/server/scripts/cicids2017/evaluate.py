@@ -22,6 +22,7 @@ a classifier on their codes and reconstruction errors).
 
 Usage: evaluate.py [--experiment dos] [--features base|context|context-dst] [--no-mix] [--models rf,hgb,mlp]
                    [--seeds 5] [--max-fpr 0.01] [--fresh]
+                   [--max-flows-per-window 5000] [--epochs 15] [--patience 3] [--batch 512]
 (results of models not listed in --models are kept from an earlier run on the same data)
 """
 import argparse, json, os, sys, time
@@ -35,6 +36,7 @@ import features_v2 as fv                     # noqa: E402
 from evaluation import binary_metrics, per_source, threshold_at_fpr   # noqa: E402
 
 CIC_DIR = os.path.expanduser(os.environ.get('CIC_DIR', '~/cicids2017'))
+NN = {'epochs': 15, 'patience': 3, 'batch': 512}      # neural-net training budget (set from the command line)
 
 
 def _read(split, name):
@@ -63,7 +65,7 @@ def feature_columns(features):
     return fv.ALL_FEATURES
 
 
-def load(split, part, features='context', mix=True):
+def load(split, part, features='context', mix=True, max_flows=0, seed=0):
     names = split.get(part, [])
     if not names:
         return None
@@ -79,6 +81,8 @@ def load(split, part, features='context', mix=True):
                 df['source'] = f'{n}+{bg_name}'
             else:
                 df = _capture([df])
+        if max_flows and len(df) > max_flows:     # cap per window (train/val only): keeps floods from dominating
+            df = df.sample(max_flows, random_state=seed)
         frames.append(df)
     df = pd.concat(frames, ignore_index=True)
     cols = feature_columns(features)
@@ -104,7 +108,7 @@ class NNPreprocess:
         return np.clip((self._log(X) - self.lo) / np.where(self.hi > self.lo, self.hi - self.lo, 1), 0, 1.5)
 
 
-def keras_fit(build, train, val, seed, epochs=30, batch=256, smoothing=0.0):
+def keras_fit(build, train, val, seed, smoothing=0.0):
     import tensorflow as tf
     tf.keras.utils.set_random_seed(seed)
     pre = NNPreprocess().fit(train['X'])
@@ -113,9 +117,10 @@ def keras_fit(build, train, val, seed, epochs=30, batch=256, smoothing=0.0):
     model = build(Xt.shape[1])
     model.compile(optimizer=tf.keras.optimizers.Adam(1e-3),
                   loss=tf.keras.losses.BinaryCrossentropy(label_smoothing=smoothing))
-    model.fit(Xt, train['y'], validation_data=(Xv, val['y']), epochs=epochs, batch_size=batch, verbose=0,
+    model.fit(Xt, train['y'], validation_data=(Xv, val['y']), epochs=NN['epochs'], batch_size=NN['batch'], verbose=0,
               class_weight={0: 0.5 / (1 - pos), 1: 0.5 / pos},
-              callbacks=[tf.keras.callbacks.EarlyStopping(monitor='val_loss', patience=4, restore_best_weights=True)])
+              callbacks=[tf.keras.callbacks.EarlyStopping(monitor='val_loss', patience=NN['patience'],
+                                                          restore_best_weights=True)])
     return lambda X: model.predict(pre.transform(X), batch_size=4096, verbose=0).ravel()
 
 
@@ -194,7 +199,7 @@ def build_sae_dense(d):
     return tf.keras.Model(inp, L.Dense(1, activation='sigmoid')(x))
 
 
-def sae_pre_fit(train, val, seed, code=16, epochs=30, batch=256):
+def sae_pre_fit(train, val, seed, code=16):
     """A real stacked-autoencoder detector: one autoencoder learns to reconstruct normal flows, one
     attack flows; a classifier then reads both codes and both reconstruction errors (frozen
     autoencoders first, then a short end-to-end fine-tune at a lower learning rate)."""
@@ -205,7 +210,8 @@ def sae_pre_fit(train, val, seed, code=16, epochs=30, batch=256):
     Xt, Xv = pre.transform(train['X']), pre.transform(val['X'])
     yt, yv = train['y'], val['y']
     d = Xt.shape[1]
-    stop = lambda: [tf.keras.callbacks.EarlyStopping(monitor='val_loss', patience=3, restore_best_weights=True)]
+    epochs, batch = NN['epochs'], NN['batch']
+    stop = lambda: [tf.keras.callbacks.EarlyStopping(monitor='val_loss', patience=NN['patience'], restore_best_weights=True)]
 
     def autoencoder(X, Xval, name):
         i = L.Input((d,))
@@ -286,16 +292,24 @@ def main():
     ap.add_argument('--seeds', type=int, default=5)
     ap.add_argument('--max-fpr', type=float, default=0.01)
     ap.add_argument('--fresh', action='store_true', help='drop earlier results instead of merging into them')
+    ap.add_argument('--max-flows-per-window', type=int, default=5000,
+                    help='sample at most this many flows per train/val window (0: all); test is never sampled')
+    ap.add_argument('--epochs', type=int, default=15)
+    ap.add_argument('--patience', type=int, default=3)
+    ap.add_argument('--batch', type=int, default=512)
     a = ap.parse_args()
+    NN.update(epochs=a.epochs, patience=a.patience, batch=a.batch)
 
     split = json.load(open(os.path.join(CIC_DIR, 'splits', a.experiment + '.json')))
-    data = {p: load(split, p, a.features, not a.no_mix) for p in ('train', 'val', 'test', 'generalization')}
+    cap = {'train': a.max_flows_per_window, 'val': a.max_flows_per_window}
+    data = {p: load(split, p, a.features, not a.no_mix, cap.get(p, 0)) for p in ('train', 'val', 'test', 'generalization')}
     for p, d in data.items():
         if d is not None:
             print(f'[data] {p}: {len(d["y"])} flows, {int(d["y"].sum())} malicious, {len(set(d["source"]))} windows')
 
     feature_set = a.features + ('-nomix' if a.features != 'base' and a.no_mix else '')
     results = {'experiment': a.experiment, 'feature_set': feature_set, 'max_fpr': a.max_fpr,
+               'settings': {'max_flows_per_window': a.max_flows_per_window, **NN},
                'features': feature_columns(a.features),
                'feature_version': fv.FEATURE_VERSION, 'data': {p: None if d is None else {
                    'flows': int(len(d['y'])), 'malicious': int(d['y'].sum()), 'windows': sorted(set(d['source']))}
@@ -330,7 +344,7 @@ def main():
 
     if not a.fresh and os.path.exists(prev_path):      # read now, not at start: runs can overlap
         prev = json.load(open(prev_path))
-        if all(prev.get(k) == results.get(k) for k in ('max_fpr', 'features', 'feature_version', 'data')):
+        if all(prev.get(k) == results.get(k) for k in ('max_fpr', 'features', 'feature_version', 'data', 'settings')):
             results['models'] = {**{n: r for n, r in prev['models'].items() if n not in results['models']},
                                  **results['models']}
         else:
