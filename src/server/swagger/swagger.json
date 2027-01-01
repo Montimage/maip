@@ -437,7 +437,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "cicids2017-demo.h5"
+            "example" : "sae-dense-cicids2017.h5"
           }
         } ],
         "requestBody" : {
@@ -596,7 +596,7 @@
                       "type" : "array",
                       "items" : {
                         "type" : "string",
-                        "example" : "cicids2017-demo.h5"
+                        "example" : "sae-dense-cicids2017.h5"
                       }
                     }
                   }
@@ -620,7 +620,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "cicids2017-demo.h5"
+            "example" : "sae-dense-cicids2017.h5"
           }
         } ],
         "responses" : {
@@ -693,7 +693,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "cicids2017-demo.h5"
+            "example" : "sae-dense-cicids2017.h5"
           }
         } ],
         "responses" : {
@@ -716,7 +716,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "cicids2017-demo.h5"
+            "example" : "sae-dense-cicids2017.h5"
           }
         } ],
         "responses" : {
@@ -750,7 +750,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "cicids2017-demo.h5"
+            "example" : "sae-dense-cicids2017.h5"
           }
         } ],
         "responses" : {
@@ -792,7 +792,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "cicids2017-demo.h5"
+            "example" : "sae-dense-cicids2017.h5"
           }
         }, {
           "name" : "datasetType",
@@ -836,7 +836,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "cicids2017-demo.h5"
+            "example" : "sae-dense-cicids2017.h5"
           }
         } ],
         "responses" : {
@@ -872,7 +872,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "cicids2017-demo.h5"
+            "example" : "sae-dense-cicids2017.h5"
           }
         } ],
         "responses" : {
@@ -901,7 +901,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "cicids2017-demo.h5"
+            "example" : "sae-dense-cicids2017.h5"
           }
         } ],
         "responses" : {
@@ -927,7 +927,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "cicids2017-demo.h5"
+            "example" : "sae-dense-cicids2017.h5"
           }
         } ],
         "responses" : {

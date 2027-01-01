@@ -1,5 +1,5 @@
 {
- "description": "Demo model: CIC-IDS2017, one model for DoS/DDoS, PortScan, brute force, web attacks and bot. Train_samples/Test_samples are small samples; metrics on the whole test part are in results/evaluation_full_test.json.",
+ "description": "Pretrained on CIC-IDS2017: one model for DoS/DDoS, PortScan, brute force, web attacks and bot. Train_samples/Test_samples are small samples; metrics on the whole test part are in results/evaluation_full_test.json.",
  "datasets": [
   {
    "csvPath": "cicids2017/features/friday-bot-w00.csv",

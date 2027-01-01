@@ -1,4 +1,4 @@
-"""Train the app's demo model on CIC-IDS2017 and install it like a model built from the Build page.
+"""Train the app's pretrained CIC-IDS2017 model and install it like a model built from the Build page.
 
 Same data as the "all" experiment (one model for DoS/DDoS, PortScan, brute force, web attacks and
 bot; DoS Hulk and SQL injection are kept out as unseen attacks), same features (the app's "context"
@@ -13,7 +13,7 @@ Writes, under src/server/deep-learning/:
   trainings/<id>/results/   model.h5, model.json, reports of the Test_samples sample, and
       evaluation_full_test.json: metrics on the whole test part, per attack and for unseen attacks
 
-Usage: python demo_model.py [--experiment all] [--model-id cicids2017-demo] [--epochs 15]
+Usage: python pretrained_model.py [--experiment all] [--model-id sae-dense-cicids2017] [--epochs 15]
 """
 import argparse
 import json
@@ -60,7 +60,7 @@ def per_attack(df, scores):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--experiment', default='all')
-    ap.add_argument('--model-id', default='cicids2017-demo')
+    ap.add_argument('--model-id', default='sae-dense-cicids2017')
     ap.add_argument('--epochs', type=int, default=15)
     ap.add_argument('--batch-size', type=int, default=512)
     ap.add_argument('--max-flows-per-window', type=int, default=5000)
@@ -115,7 +115,7 @@ def main():
 
     windows = lambda part: sorted(set(split.get(part, [])))
     build_config = {
-        'description': 'Demo model: CIC-IDS2017, one model for DoS/DDoS, PortScan, brute force, web attacks and '
+        'description': 'Pretrained on CIC-IDS2017: one model for DoS/DDoS, PortScan, brute force, web attacks and '
                        'bot. Train_samples/Test_samples are small samples; metrics on the whole test part are in '
                        'results/evaluation_full_test.json.',
         'datasets': [{'csvPath': f'cicids2017/features/{n}.csv', 'isAttack': '-benign-' not in n}

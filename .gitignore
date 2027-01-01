@@ -15,9 +15,9 @@ src/server/deep-learning/attacks/*
 !src/server/deep-learning/attacks/.gitkeep
 src/server/deep-learning/trainings/*
 !src/server/deep-learning/trainings/.gitkeep
-# demo model (scripts/cicids2017/demo_model.py); the Dataset page writes *_view.csv next to its samples
-!src/server/deep-learning/trainings/cicids2017-demo/
-src/server/deep-learning/trainings/cicids2017-demo/datasets/*_view.csv
+# pretrained model (scripts/cicids2017/pretrained_model.py); the Dataset page writes *_view.csv next to its samples
+!src/server/deep-learning/trainings/sae-dense-cicids2017/
+src/server/deep-learning/trainings/sae-dense-cicids2017/datasets/*_view.csv
 src/server/deep-learning/xai/*
 !src/server/deep-learning/xai/.gitkeep
 src/server/deep-learning/predictions/*
