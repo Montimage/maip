@@ -1,29 +1,23 @@
-"""Flow features, version 2: from an mmt-probe report (ipv4/ipv6/tcp/tls events) to one row per
-flow, where a flow is one direction of one session (ip.session_id, meta.direction), as in v1.
+"""Flow features from an mmt-probe report (ipv4/ipv6/tcp/tls events): one row per flow, where a flow
+is one direction of one session (ip.session_id, meta.direction).
 
-Differences from v1 (event_to_feature.py, kept for models trained with it):
-  - inter-arrival times are computed within each flow (v1: across the whole capture)
-  - rates use bytes for byte_rate, and a floor on duration (no inf for one-packet flows)
-  - packet-size and timing histograms are fractions of the flow's packets, zero included
-  - ports only as ranges (well-known / registered / dynamic); no raw port numbers, IPs or ids
-  - reverse-direction counterparts of the main volume features (same session, other direction)
-  - one vectorised pass per event type (v1 used ~20 separate group-bys and per-group lambdas)
+- Volume, rates (duration floored, so one-packet flows stay finite), packet sizes, inter-arrival
+  times within the flow and their histogram, TCP payload sizes and flags, port ranges (no raw
+  ports, IPs or ids, which a model would memorise), TLS share, and the reverse direction's volume.
+- Context features (add_context): what the rest of the capture says about a flow's endpoints, e.g.
+  how many flows its destination receives, from how many sources, on how many ports, how many are
+  open at once and how many are tiny or half-open. Single-flow statistics can't see a flood, a scan
+  or a slow attack spread over many connections; these can. They are computed over one capture.
 
-extract(csv_path) -> (ips, features): `ips` has the flow keys, IPs (for display) and META (flow
-endpoints and times, not features), `features` has the flow keys followed by FEATURES in this exact
-order. Train and predict must both use it.
-
-Context features (CONTEXT_FEATURES, add_context): what the rest of the capture says about a flow's
-endpoints, e.g. how many flows its source opened and to how many destinations, how many flows its
-destination receives at the same time, and how many of the pair's flows are tiny, reset or idle.
-Single-flow statistics can't see a flood or a slow attack spread over many connections; these can.
-They are computed over one capture (an uploaded pcap, or one dataset window).
+extract(csv) -> (ips, features): `ips` has the flow keys, IPs (for display) and META (endpoints and
+times, not features); `features` has the keys followed by FEATURES.
+extract_set(csv, feature_set) -> (ips, features) for one of FEATURE_SETS, as used by the models.
 """
 import io
 import numpy as np
 import pandas as pd
 
-FEATURE_VERSION = 2
+FEATURE_VERSION = 2                 # version 1 was the old event_to_feature.py extractor
 KEYS = ['ip.session_id', 'meta.direction']
 
 IAT_BINS_MS = [0, 1, 10, 50, 100, 250, 500, 1000, 5000]           # last bin: >= 5 s
@@ -193,6 +187,12 @@ CONTEXT_FEATURES = [
     'ctx_pair_slow_frac', 'ctx_pair_payload_mean', 'ctx_pair_duration_mean',
 ]
 ALL_FEATURES = FEATURES + CONTEXT_FEATURES
+DST_CONTEXT_FEATURES = [c for c in CONTEXT_FEATURES if c.startswith('ctx_dst_')]
+# The feature sets a model can be trained on. 'context' keeps only destination-side context: per-source
+# and per-pair counts are easy shortcuts when an attack comes from one address (as in most datasets),
+# but a distributed attack hides them, while the victim's side still shows it.
+FEATURE_SETS = {'flow': FEATURES, 'context': FEATURES + DST_CONTEXT_FEATURES}
+DEFAULT_FEATURE_SET = 'context'
 SMALL_FLOW_PKTS = 3                 # "tiny" flow: at most this many packets
 SLOW_MIN_DURATION = 10.0            # "idle" flow: open at least this long (s) ...
 SLOW_MAX_BYTE_RATE = 50.0           # ... carrying less payload than this (bytes/s)
@@ -251,11 +251,20 @@ def add_context(df):
 
 
 def extract_with_context(csv_path):
-    """extract() plus META columns and CONTEXT_FEATURES over the whole capture: (ips, features)."""
+    """extract() plus CONTEXT_FEATURES over the whole capture: (ips, features)."""
     ips, features = extract(csv_path)
-    flows = ips.merge(features, on=KEYS, how='inner')
-    flows = add_context(flows)
+    flows = add_context(ips.merge(features, on=KEYS, how='inner'))
     return ips, flows[KEYS + ALL_FEATURES]
+
+
+def extract_set(csv_path, feature_set=DEFAULT_FEATURE_SET):
+    """Flows of one report with the columns of FEATURE_SETS[feature_set]: (ips, features).
+    `ips` keeps META, so callers can split by time (t0) or show endpoints."""
+    if feature_set not in FEATURE_SETS:
+        raise ValueError(f'unknown feature set {feature_set!r}, expected one of {sorted(FEATURE_SETS)}')
+    ips, features = extract(csv_path) if feature_set == 'flow' else extract_with_context(csv_path)
+    flows = ips.merge(features, on=KEYS, how='inner')          # same rows, same order in both outputs
+    return flows[KEYS + ['ip'] + META], flows[KEYS + FEATURE_SETS[feature_set]]
 
 
 def clean(df, columns=None):

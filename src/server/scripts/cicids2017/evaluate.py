@@ -4,8 +4,8 @@ For every model and seed: train on `train`, pick the alert threshold on `val` fo
 budget, then report once on `test` (flow level and per capture window) and on `generalization`
 (attacks never trained on). Results: $CIC_DIR/results/<experiment>/<features>/{results.json,report.md}
 
-Features: `base` = the per-flow features (features_v2.FEATURES); `context` (default) adds
-features_v2.CONTEXT_FEATURES computed over each capture; `context-dst` adds only the destination-side
+Features: `base` = the per-flow features (features.FEATURES); `context` (default) adds
+features.CONTEXT_FEATURES computed over each capture; `context-dst` adds only the destination-side
 ones (in CIC-IDS2017 every attack comes from one NAT address, so per-source counts are easier than
 in a distributed attack). With context, every attack window is first
 mixed with a normal window of the same part (times aligned), so context features see attack and
@@ -32,7 +32,7 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 DL = os.path.abspath(os.path.join(HERE, '..', '..', 'deep-learning'))
 sys.path.insert(0, DL)
-import features_v2 as fv                     # noqa: E402
+import features as fv                     # noqa: E402
 from evaluation import binary_metrics, per_source, threshold_at_fpr   # noqa: E402
 
 CIC_DIR = os.path.expanduser(os.environ.get('CIC_DIR', '~/cicids2017'))

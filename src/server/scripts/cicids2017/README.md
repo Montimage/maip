@@ -9,7 +9,7 @@ every day is streamed once through a filter and only the slices are written.
 | `run.sh` | Downloads the labelled flows, builds `spec.json`, streams each day through the splitter, checks its MD5 |
 | `make_spec.py` | From the labelled flows: attacker/victim hosts and UTC time window per attack, plus benign windows |
 | `split_stream.py` | Reads a day pcap on stdin and writes every slice of that day in one pass |
-| `build_dataset.py` | Slices → 5-min windows → mmt-probe reports → per-flow features (`features_v2.py`) → train/val/test split |
+| `build_dataset.py` | Slices → 5-min windows → mmt-probe reports → per-flow features (`features.py`) → train/val/test split |
 | `experiments.json` | Which windows go to train / val / test / generalization, per experiment |
 | `evaluate.py` | Trains several models and seeds on a split, thresholds for a false-positive budget, writes a report |
 

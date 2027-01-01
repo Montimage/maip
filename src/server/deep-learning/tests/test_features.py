@@ -1,4 +1,4 @@
-"""Feature extraction v2 on a small hand-written mmt-probe report with known answers.
+"""Flow feature extraction on a small hand-written mmt-probe report with known answers.
 Run: python -m unittest discover -s src/server/deep-learning/tests"""
 import os
 import sys
@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-import features_v2 as fv  # noqa: E402
+import features as fv  # noqa: E402
 
 SRC = '"/x/capture.pcap"'
 
@@ -34,7 +34,7 @@ ROWS = [
 ]
 
 
-class FeaturesV2(unittest.TestCase):
+class Features(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fd, cls.path = tempfile.mkstemp(suffix='.csv')
