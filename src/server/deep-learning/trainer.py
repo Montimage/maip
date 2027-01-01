@@ -38,8 +38,8 @@ def train_model(train_data_path, test_data_path, result_path, nb_epoch_cnn, nb_e
     df = pd.DataFrame({'prediction': y_pred, 'true_label': true_labels})
     df.to_csv(f'{result_path}/predictions.csv', index=False, header=False)
 
-    # apply sigmoid to convert output to probability for both classes
-    y_prob = 1 / (1 + np.exp(-y_pred))
+    # the output layer is already a sigmoid: y_pred is P(malicious)
+    y_prob = y_pred
     df = pd.DataFrame(
         {'Malware_prob': y_prob, 'Normal_prob': 1 - y_prob},
         columns=['Normal_prob', 'Malware_prob'])
