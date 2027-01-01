@@ -22,7 +22,7 @@ a classifier on their codes and reconstruction errors).
 
 Usage: evaluate.py [--experiment dos] [--features base|context|context-dst] [--no-mix] [--models rf,hgb,mlp]
                    [--seeds 5] [--max-fpr 0.01] [--fresh]
-                   [--max-flows-per-window 5000] [--epochs 15] [--patience 3] [--batch 512]
+                   [--max-flows-per-window 5000] [--cap-scope all|attack] [--epochs 15] [--patience 3] [--batch 512]
 (results of models not listed in --models are kept from an earlier run on the same data)
 """
 import argparse, json, os, sys, time
@@ -65,7 +65,7 @@ def feature_columns(features):
     return fv.ALL_FEATURES
 
 
-def load(split, part, features='context', mix=True, max_flows=0, seed=0):
+def load(split, part, features='context', mix=True, max_flows=0, seed=0, cap_normal=True):
     names = split.get(part, [])
     if not names:
         return None
@@ -81,7 +81,8 @@ def load(split, part, features='context', mix=True, max_flows=0, seed=0):
                 df['source'] = f'{n}+{bg_name}'
             else:
                 df = _capture([df])
-        if max_flows and len(df) > max_flows:     # cap per window (train/val only): keeps floods from dominating
+        capped = cap_normal or '-benign-' not in n
+        if capped and max_flows and len(df) > max_flows:   # cap per window (train/val): keeps floods from dominating
             df = df.sample(max_flows, random_state=seed)
         frames.append(df)
     df = pd.concat(frames, ignore_index=True)
@@ -305,6 +306,8 @@ def main():
     ap.add_argument('--fresh', action='store_true', help='drop earlier results instead of merging into them')
     ap.add_argument('--max-flows-per-window', type=int, default=5000,
                     help='sample at most this many flows per train/val window (0: all); test is never sampled')
+    ap.add_argument('--cap-scope', default='all', choices=['all', 'attack'],
+                    help='attack: cap only attack windows, keep every normal flow')
     ap.add_argument('--epochs', type=int, default=15)
     ap.add_argument('--patience', type=int, default=3)
     ap.add_argument('--batch', type=int, default=512)
@@ -313,14 +316,17 @@ def main():
 
     split = json.load(open(os.path.join(CIC_DIR, 'splits', a.experiment + '.json')))
     cap = {'train': a.max_flows_per_window, 'val': a.max_flows_per_window}
-    data = {p: load(split, p, a.features, not a.no_mix, cap.get(p, 0)) for p in ('train', 'val', 'test', 'generalization')}
+    data = {p: load(split, p, a.features, not a.no_mix, cap.get(p, 0), cap_normal=a.cap_scope == 'all')
+            for p in ('train', 'val', 'test', 'generalization')}
     for p, d in data.items():
         if d is not None:
             print(f'[data] {p}: {len(d["y"])} flows, {int(d["y"].sum())} malicious, {len(set(d["source"]))} windows')
 
-    feature_set = a.features + ('-nomix' if a.features != 'base' and a.no_mix else '')
+    feature_set = a.features + ('-nomix' if a.features != 'base' and a.no_mix else '') + \
+        ('-attackcap' if a.cap_scope == 'attack' else '')
     results = {'experiment': a.experiment, 'feature_set': feature_set, 'max_fpr': a.max_fpr,
-               'settings': {'max_flows_per_window': a.max_flows_per_window, **NN},
+               'settings': {'max_flows_per_window': a.max_flows_per_window, **NN,
+                            **({'cap_scope': a.cap_scope} if a.cap_scope != 'all' else {})},
                'features': feature_columns(a.features),
                'feature_version': fv.FEATURE_VERSION, 'data': {p: None if d is None else {
                    'flows': int(len(d['y'])), 'malicious': int(d['y'].sum()), 'windows': sorted(set(d['source']))}
