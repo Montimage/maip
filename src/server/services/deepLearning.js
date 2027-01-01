@@ -7,7 +7,7 @@ const {
   TRAINING_PATH,
   ATTACKS_PATH,
 } = require('../constants');
-const { startMMTOnline } = require('../mmt/mmtConnector');
+const { startMMTOnline } = require('./mmt');
 const {
   isFileExist,
   isFileExistSync,

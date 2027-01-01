@@ -5,8 +5,8 @@ const path = require('path');
 const router = express.Router();
 
 const { REPORT_PATH } = require('../constants');
-const { extractFeatures } = require('../deep-learning/deepLearningConnector');
-const { startMMTOffline, getMMTStatus } = require('../mmt/mmtConnector');
+const { extractFeatures } = require('../services/deepLearning');
+const { startMMTOffline, getMMTStatus } = require('../services/mmt');
 const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
 

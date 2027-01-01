@@ -13,7 +13,7 @@ const {
   runLIMEQueued,
   runSHAPForFlowQueued,
   runLIMEForFlowQueued,
-} = require('../deep-learning/xaiConnector');
+} = require('../services/xai');
 const {
   isFileExist,
 } = require('../utils/fileUtils');

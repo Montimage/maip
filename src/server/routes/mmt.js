@@ -2,7 +2,7 @@ const express = require('express');
 const {
   getMMTStatus,
   startMMTOffline,
-} = require('../mmt/mmtConnector');
+} = require('../services/mmt');
 const fs = require('fs');
 const path = require('path');
 const { PCAP_PATH } = require('../constants');
@@ -12,7 +12,7 @@ const { setOwner, canAccess } = require('../utils/ownership');
 
 const router = express.Router();
 
-// Attach user identification to enable user-specific PCAP resolution in mmtConnector
+// Attach user identification to enable user-specific PCAP resolution in services/mmt.js
 router.use(identifyUser);
 
 /* GET home page. */

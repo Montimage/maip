@@ -20,16 +20,16 @@ const {
   ATTACKS_PATH,
 } = require('../constants');
 const { getUniqueId } = require('../utils/utils');
-const python = require('../deep-learning/pythonWorker');
-const { extractFeatures } = require('../deep-learning/deepLearningConnector');
-const { xaiJob, xaiLogFile } = require('../deep-learning/xaiConnector');
-const { startMMTOffline, getMMTStatus } = require('../mmt/mmtConnector');
+const python = require('../services/pythonWorker');
+const { extractFeatures } = require('../services/deepLearning');
+const { xaiJob, xaiLogFile } = require('../services/xai');
+const { startMMTOffline, getMMTStatus } = require('../services/mmt');
 const { resolvePcapPath } = require('../utils/pcapResolver');
 const {
   performPoisoningCTGAN,
   performPoisoningRSL,
   performPoisoningTLF,
-} = require('../deep-learning/attacksConnector');
+} = require('../services/attacks');
 
 // Configuration
 const CONCURRENCY = {
@@ -212,7 +212,7 @@ featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
 /**
  * Prediction Worker (Offline ML Prediction)
  * 
- * Wraps existing prediction code from deep-learning/deepLearningConnector.js
+ * Wraps existing prediction code from services/deepLearning.js
  */
 predictionQueue.process('predict', CONCURRENCY.prediction, async (job) => {
   const { modelId, reportId, reportFileName, predictionId } = job.data;
@@ -397,7 +397,7 @@ ruleBasedQueue.on('failed', (job, err) => {
 /**
  * XAI Worker (SHAP/LIME Explanations)
  * 
- * Wraps existing XAI code from deep-learning/xaiConnector.js
+ * Wraps existing XAI code from services/xai.js
  */
 xaiQueue.process('*', CONCURRENCY.xaiExplanations, async (job) => {
   const { xaiType, modelId, config } = job.data;
@@ -450,7 +450,7 @@ xaiQueue.on('failed', (job, err) => {
 /**
  * Adversarial Attack Worker
  * 
- * Wraps existing attack code from deep-learning/attacksConnector.js
+ * Wraps existing attack code from services/attacks.js
  */
 attackQueue.process('*', CONCURRENCY.adversarialAttacks, async (job) => {
   const { modelId, selectedAttack, poisoningRate, targetClass } = job.data;
@@ -543,7 +543,7 @@ attackQueue.on('failed', (job, err) => {
 /**
  * Model Retraining Worker (for Impact Metrics)
  * 
- * Wraps existing retraining code from deepLearningConnector.js
+ * Wraps existing retraining code from services/deepLearning.js
  */
 retrainQueue.process('retrain', CONCURRENCY.modelRetraining, async (job) => {
   const { modelId, trainingDataset, testingDataset, training_parameters } = job.data;

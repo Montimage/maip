@@ -1,4 +1,4 @@
-"""Long-running Python worker for the server (deep-learning/pythonWorker.js).
+"""Long-running Python worker for the server (services/pythonWorker.js).
 
 TensorFlow takes 8-15 s to import and models a few seconds to load: the server keeps this process
 alive and sends it jobs instead of starting Python for each one. Loaded models and explainer data

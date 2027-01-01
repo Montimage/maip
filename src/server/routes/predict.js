@@ -3,7 +3,7 @@ const { setOwner, canAccess, ownsSession, publicJobStatus } = require('../utils/
 const {
   getPredictingStatus,
   startPredicting,
-} = require('../deep-learning/deepLearningConnector');
+} = require('../services/deepLearning');
 const { listNetworkInterfaces } = require('../utils/utils');
 const { queuePrediction, getJobStatus } = require('../queue/jobQueue');
 const { v4: uuidv4 } = require('uuid');

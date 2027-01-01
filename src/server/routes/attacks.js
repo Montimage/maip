@@ -11,7 +11,7 @@ const {
   performPoisoningCTGAN,
   performPoisoningRSL,
   performPoisoningTLF,
-} = require('../deep-learning/attacksConnector');
+} = require('../services/attacks');
 const {
   ATTACKS_PATH,
 } = require('../constants');
