@@ -65,7 +65,8 @@ def feature_columns(features):
     return fv.ALL_FEATURES
 
 
-def load(split, part, features='context', mix=True, max_flows=0, seed=0, cap_normal=True):
+def load_frame(split, part, features='context', mix=True, max_flows=0, seed=0, cap_normal=True):
+    """Flows of one part of a split as a DataFrame (keys, META, features, labels), or None."""
     names = split.get(part, [])
     if not names:
         return None
@@ -85,7 +86,13 @@ def load(split, part, features='context', mix=True, max_flows=0, seed=0, cap_nor
         if capped and max_flows and len(df) > max_flows:   # cap per window (train/val): keeps floods from dominating
             df = df.sample(max_flows, random_state=seed)
         frames.append(df)
-    df = pd.concat(frames, ignore_index=True)
+    return pd.concat(frames, ignore_index=True)
+
+
+def load(split, part, features='context', mix=True, max_flows=0, seed=0, cap_normal=True):
+    df = load_frame(split, part, features, mix, max_flows, seed, cap_normal)
+    if df is None:
+        return None
     cols = feature_columns(features)
     a, b = df['src'].astype(str).values.astype('U'), df['dst'].astype(str).values.astype('U')
     pair = np.where(a < b, np.char.add(np.char.add(a, '|'), b), np.char.add(np.char.add(b, '|'), a))

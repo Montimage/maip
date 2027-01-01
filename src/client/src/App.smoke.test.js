@@ -18,13 +18,13 @@ jest.mock('remark-gfm', () => ({ __esModule: true, default: () => {} }));
 
 const ROUTES = [
   '/', '/about', '/features', '/dpi', '/network',
-  '/models', '/models/compare', '/models/retrain', '/models/retrain/model_1',
-  '/models/datasets/model_1/train', '/build',
-  '/predict', '/predict/model_1', '/rules',
-  '/attacks', '/attacks/model_1',
-  '/xai/shap', '/xai/shap/model_1', '/xai/lime', '/xai/lime/model_1',
-  '/metrics/accountability', '/metrics/accountability/model_1',
-  '/metrics/resilience', '/metrics/resilience/model_1',
+  '/models', '/models/compare', '/models/retrain', '/models/retrain/cicids2017-demo.h5',
+  '/models/datasets/cicids2017-demo.h5/train', '/build',
+  '/predict', '/predict/cicids2017-demo.h5', '/rules',
+  '/attacks', '/attacks/cicids2017-demo.h5',
+  '/xai/shap', '/xai/shap/cicids2017-demo.h5', '/xai/lime', '/xai/lime/cicids2017-demo.h5',
+  '/metrics/accountability', '/metrics/accountability/cicids2017-demo.h5',
+  '/metrics/resilience', '/metrics/resilience/cicids2017-demo.h5',
   '/edges',
 ];
 
@@ -105,7 +105,7 @@ describe('old paths redirect', () => {
     ['/models/comparison?model1=a&model2=b', '/models/compare?model1=a&model2=b'],
     ['/predict/rule-based', '/rules'],
     ['/predict/offline', '/predict'],
-    ['/predict/online/model_1', '/predict/model_1?mode=online'],
+    ['/predict/online/cicids2017-demo.h5', '/predict/cicids2017-demo.h5?mode=online'],
     ['/nope', '/nope'],
   ])('%s -> %s', async (from, to) => {
     window.history.pushState({}, '', from);

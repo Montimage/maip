@@ -43,8 +43,14 @@ tcpdump rewrites them as classic pcap).
    - Models: `rf`, `et`, `hgb` (trees), `mlp`, `dnn`, `sae_cnn` (the app's architecture), `sae_dense`
      (its autoencoder branches + dense head), `sae_pre` (autoencoders pre-trained on normal and attack
      traffic, classifier on their codes and reconstruction errors).
-   - Besides flow-level metrics, each test window gets an alert if its share of flagged flows exceeds
-     twice the highest share in a normal validation window.
+   - Besides flow-level metrics, each test window gets an alert if one pair of hosts has more flagged
+     flows than twice the most seen for any pair in a normal validation window (at least 5).
+
+5. Install the app's demo model (needs the 1-minute PortScan build and the `all` split):
+   `demo_model.py` trains SAE-dense on the `all` experiment with the app's training code and
+   "context" features, and writes `models/cicids2017-demo.h5` and `trainings/cicids2017-demo/`
+   (small Train/Test samples for the pages; metrics on the whole test part in
+   `results/evaluation_full_test.json`).
 
 ## Slices
 

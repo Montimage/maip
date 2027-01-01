@@ -198,7 +198,7 @@
                       "type" : "array",
                       "items" : {
                         "type" : "string",
-                        "example" : "report-3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace"
+                        "example" : "report-youtube7.pcap-624b4fe1-422c-4b81-bc4a-2d3a47919b8a"
                       }
                     }
                   }
@@ -222,7 +222,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "report-3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace"
+            "example" : "report-youtube7.pcap-624b4fe1-422c-4b81-bc4a-2d3a47919b8a"
           }
         } ],
         "responses" : {
@@ -437,7 +437,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace.h5"
+            "example" : "cicids2017-demo.h5"
           }
         } ],
         "requestBody" : {
@@ -596,7 +596,7 @@
                       "type" : "array",
                       "items" : {
                         "type" : "string",
-                        "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace.h5"
+                        "example" : "cicids2017-demo.h5"
                       }
                     }
                   }
@@ -620,7 +620,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace.h5"
+            "example" : "cicids2017-demo.h5"
           }
         } ],
         "responses" : {
@@ -693,7 +693,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace.h5"
+            "example" : "cicids2017-demo.h5"
           }
         } ],
         "responses" : {
@@ -716,7 +716,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace.h5"
+            "example" : "cicids2017-demo.h5"
           }
         } ],
         "responses" : {
@@ -750,7 +750,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace.h5"
+            "example" : "cicids2017-demo.h5"
           }
         } ],
         "responses" : {
@@ -792,7 +792,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace.h5"
+            "example" : "cicids2017-demo.h5"
           }
         }, {
           "name" : "datasetType",
@@ -836,7 +836,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace.h5"
+            "example" : "cicids2017-demo.h5"
           }
         } ],
         "responses" : {
@@ -872,7 +872,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace.h5"
+            "example" : "cicids2017-demo.h5"
           }
         } ],
         "responses" : {
@@ -901,7 +901,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "model_1"
+            "example" : "cicids2017-demo.h5"
           }
         } ],
         "responses" : {
@@ -927,7 +927,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "example" : "3c6e4cb4-9b74-40c8-8f4a-132c9d5e4ace.h5"
+            "example" : "cicids2017-demo.h5"
           }
         } ],
         "responses" : {
@@ -3331,7 +3331,7 @@
           },
           "sessionId" : {
             "type" : "string",
-            "example" : "bot-traffic.pcap-e312259a-8792-4ad6-a10d-9814c45b159d"
+            "example" : "youtube7.pcap-624b4fe1-422c-4b81-bc4a-2d3a47919b8a"
           },
           "isOnlineMode" : {
             "type" : "boolean",
