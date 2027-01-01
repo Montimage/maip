@@ -5,13 +5,30 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 
 
 def threshold_at_fpr(y_true, scores, max_fpr=0.01):
-    """Lowest threshold whose false-positive rate on the negatives stays within max_fpr."""
-    neg = np.sort(np.asarray(scores)[np.asarray(y_true) == 0])
+    """Alert threshold for a false-positive budget on validation data.
+
+    Starts from the lowest threshold whose false-positive rate stays within max_fpr (the most
+    recall the budget allows), then raises it as long as no more attacks are lost: halfway between
+    the lowest attack score still caught and the highest normal score below it. When attacks and
+    normal traffic are well separated this spends far less than the budget, with a safety margin.
+    """
+    y = np.asarray(y_true)
+    s = np.asarray(scores, dtype=float)
+    neg = np.sort(s[y == 0])
     if len(neg) == 0:
         return 0.5
     k = int(np.floor(max_fpr * len(neg)))          # negatives allowed above the threshold
     thr = neg[len(neg) - k - 1] if k < len(neg) else neg[0]
-    return float(np.nextafter(thr, np.inf))        # strictly above that negative
+    thr = float(np.nextafter(thr, np.inf))         # strictly above that negative
+    caught = s[(y == 1) & (s >= thr)]
+    if len(caught) == 0:
+        return thr
+    lowest_caught = caught.min()
+    below = neg[neg < lowest_caught]
+    highest_neg = below.max() if len(below) else -np.inf
+    if highest_neg < thr:                          # nothing to gain: the budget already binds
+        return thr
+    return float(max(thr, (lowest_caught + highest_neg) / 2 if np.isfinite(highest_neg) else lowest_caught))
 
 
 def binary_metrics(y_true, scores, threshold, base_rate=0.01):
