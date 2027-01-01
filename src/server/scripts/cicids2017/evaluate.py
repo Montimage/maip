@@ -157,6 +157,8 @@ def main():
             ts = predict(data['test']['X'])
             run['test'] = binary_metrics(data['test']['y'], ts, thr)
             run['test_windows'] = per_source(data['test']['source'], data['test']['y'], ts, thr)
+            run['test_attacks'] = {att: float((ts[data['test']['attack'] == att] >= thr).mean())
+                                   for att in sorted(set(data['test']['attack'])) if att != 'BENIGN'}
             if data['generalization'] is not None:
                 gs = predict(data['generalization']['X'])
                 run['generalization'] = {att: float((gs[data['generalization']['attack'] == att] >= thr).mean())
@@ -189,6 +191,14 @@ def write_report(res, path):
         lines.append(f'| {name} | {fmt(summarize(runs, "recall"))} | {fmt(summarize(runs, "fpr"))} | '
                      f'{fmt(summarize(runs, "roc_auc"))} | {fmt(summarize(runs, "pr_auc"))} | '
                      f'{fmt(summarize(runs, "precision_at_base_rate"))} | {fit:.0f} |')
+    att = sorted({a for runs in res['models'].values() for a in runs[0].get('test_attacks', {})})
+    if len(att) > 1:
+        lines += ['', '## Test recall per attack (mean over seeds)', '',
+                  '| Model | ' + ' | '.join(att) + ' |', '|---|' + '---|' * len(att)]
+        for name, runs in res['models'].items():
+            cells = [f'{np.mean([r["test_attacks"][a] for r in runs if a in r.get("test_attacks", {})]):.4f}'
+                     if any(a in r.get('test_attacks', {}) for r in runs) else '–' for a in att]
+            lines.append(f'| {name} | ' + ' | '.join(cells) + ' |')
     gen = {n: runs[0].get('generalization') for n, runs in res['models'].items()}
     if any(gen.values()):
         attacks = sorted({a for g in gen.values() if g for a in g})
