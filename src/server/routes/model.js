@@ -21,6 +21,28 @@ const {
   replaceDelimiterInCsv,
 } = require('../utils/utils');
 
+/**
+ * What the client needs from a model's model.json (written by deep-learning/models.py): its
+ * architecture, feature set and input features, and the alert threshold. null for older models.
+ */
+const readModelMeta = (trainingDir) => {
+  for (const file of [path.join(trainingDir, 'results', 'model.json'), path.join(trainingDir, 'model.json')]) {
+    try {
+      const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return {
+        architecture: m.architecture,
+        featureSet: m.feature_set,
+        features: m.features,
+        threshold: m.threshold,
+        thresholdRule: m.threshold_rule || 'fpr',
+        maxFpr: m.max_fpr,
+        epochsRun: m.epochs_run,
+      };
+    } catch (e) { /* next candidate */ }
+  }
+  return null;
+};
+
 /* GET built models with lastBuildAt */
 router.get('/', async (req, res, next) => {
   try {
@@ -38,7 +60,7 @@ router.get('/', async (req, res, next) => {
       try {
         const buildingStatus = JSON.parse(await readFileAsync(path.join(trainingDir, 'buildingStatus.json')));
         const config = JSON.parse(await readFileAsync(path.join(trainingDir, 'build-config.json')));
-        modelList.push({ modelId, lastBuildAt: buildingStatus.lastBuildAt, buildConfig: config });
+        modelList.push({ modelId, lastBuildAt: buildingStatus.lastBuildAt, buildConfig: config, meta: readModelMeta(trainingDir) });
       } catch (e) {
         console.warn(`[models] skipping ${modelId}: ${e.message}`);
       }

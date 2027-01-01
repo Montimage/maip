@@ -2,6 +2,14 @@ import React from 'react';
 import { Dropdown, Menu, Button } from 'antd';
 import Papa from 'papaparse';
 
+export const SCORE_COLUMN = 'malware_prob';
+
+/** "87.3%" for a score in [0, 1] (empty if missing). */
+export const formatScore = (value) => {
+  const v = parseFloat(value);
+  return Number.isNaN(v) ? '' : `${(v * 100).toFixed(1)}%`;
+};
+
 // Build malicious flows table data and an actions column menu
 // onAction signature: (key, record) => void
 // sortColumns: if true, sorts columns alphabetically by title
@@ -76,6 +84,20 @@ export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns =
     flowColumns = [...flowColumns].sort((a, b) => 
       String(a.title || '').localeCompare(String(b.title || ''))
     );
+  }
+
+  // The model's score (predictions.csv `malware_prob`, calibrated: 50% is the alert threshold) comes
+  // first, as a percentage, most suspicious flows on top
+  const scoreIndex = flowColumns.findIndex((c) => c.dataIndex === SCORE_COLUMN);
+  if (scoreIndex >= 0) {
+    const score = {
+      ...flowColumns[scoreIndex],
+      title: 'Score',
+      width: 90,
+      defaultSortOrder: 'descend',
+      render: formatScore,
+    };
+    flowColumns = [score, ...flowColumns.filter((_, i) => i !== scoreIndex)];
   }
 
   const actionsMenu = (record) => {

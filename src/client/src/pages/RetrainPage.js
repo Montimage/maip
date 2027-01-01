@@ -5,7 +5,7 @@ import { Row, Col, Tooltip, Button, Form, Select, Typography } from 'antd';
 import { RocketOutlined } from '@ant-design/icons';
 import { useUserRole } from '../hooks/useUserRole';
 import { Panel, SectionTitle, ModelSelect, StatTiles, StatusTag } from '../components/ui';
-import TrainingParams from '../components/TrainingParams';
+import TrainingParams, { DEFAULT_TRAINING_PARAMETERS } from '../components/TrainingParams';
 import notify from '../utils/notify';
 import {
   requestAllModels,
@@ -46,13 +46,7 @@ class RetrainPage extends Component {
       attacksDatasets: [],
       trainingDataset: null,
       testingDataset: null,
-      featureList: "Raw Features",
-      trainingParameters: {
-        nb_epoch_cnn: 2,
-        nb_epoch_sae: 5,
-        batch_size_cnn: 32,
-        batch_size_sae: 16,
-      },
+      trainingParameters: { epochs: DEFAULT_TRAINING_PARAMETERS.epochs, batch_size: DEFAULT_TRAINING_PARAMETERS.batch_size },
       isRunning: isRunningApp(this.props.retrainStatus),
       currentJobId: null,  // For queue-based retraining
       retrainId: null,     // Result from completed retrain
@@ -261,8 +255,7 @@ class RetrainPage extends Component {
         
         <Col xs={24} lg={12}>
           <TrainingParams
-            featureList={this.state.featureList}
-            onFeatureListChange={(value) => this.setState({ featureList: value })}
+            showFeatureSet={false}
             params={this.state.trainingParameters}
             onParamChange={(key, v) => this.setState((s) => ({ trainingParameters: { ...s.trainingParameters, [key]: v } }))}
             disabled={isRunningNow}

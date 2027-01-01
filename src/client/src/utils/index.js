@@ -1,5 +1,7 @@
 import {
   AD_FEATURES_DESCRIPTIONS,
+  FEATURE_SETS,
+  DEFAULT_FEATURE_SET,
   AD_OUTPUT_LABELS,
   AD_COLUMNS_PERF_STATS,
   HEADER_ACCURACY_STATS, LABEL_COLORS_AD,
@@ -100,17 +102,29 @@ export const getFilteredFeatures = () => AD_FEATURES_DESCRIPTIONS;
 
 export const getFilteredFeaturesModel = (modelId) => AD_FEATURES_DESCRIPTIONS;
 
-// TODO: remove the first two keys and the last one
-export const getFilteredFeaturesOptions = () => {
-  const features = Object.keys(AD_FEATURES_DESCRIPTIONS).sort();
-  return features.map((label, index) => ({
-    value: label, label,
-  }));
-}
+/** True for a model input (not a flow key such as ip.session_id, nor the label or the score). */
+export const isModelFeature = (name) => {
+  const d = AD_FEATURES_DESCRIPTIONS[name];
+  return d ? d.group === 'flow' || d.group === 'context' : !['key', 'ip', 'malware', 'malware_prob'].includes(name);
+};
 
-export const getNumberFeatures = () => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
+/**
+ * Input features of a model: from its model.json (GET /api/models `meta`), else from the feature set
+ * of its build configuration, else the default feature set.
+ */
+export const getModelFeatures = (modelId, models) => {
+  const model = (models || []).find((m) => m && m.modelId === modelId);
+  if (model && model.meta && Array.isArray(model.meta.features)) return model.meta.features;
+  const params = (model && model.buildConfig && model.buildConfig.training_parameters) || {};
+  return FEATURE_SETS[params.feature_set] || FEATURE_SETS[DEFAULT_FEATURE_SET];
+};
 
-export const getNumberFeaturesModel = (modelId) => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
+export const getFilteredFeaturesOptions = (modelId, models) =>
+  [...getModelFeatures(modelId, models)].sort().map((label) => ({ value: label, label }));
+
+export const getNumberFeatures = (modelId, models) => getModelFeatures(modelId, models).length;
+
+export const getNumberFeaturesModel = getNumberFeatures;
 
 const getLabelScatterPlot = (modelId, data) => {
   return LABEL_MAPPING_AD[data.malware];

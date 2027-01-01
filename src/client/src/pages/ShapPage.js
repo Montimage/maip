@@ -11,9 +11,10 @@ import { useUserRole } from '../hooks/useUserRole';
 import {
   requestAllModels,
   requestRunShap,
+  requestXAIStatus,
 } from "../actions";
 import { requestAssistantExplainXAI } from "../api";
-import { getFlowParams, runFlowAndPoll } from "../utils/xaiFlowHelpers";
+import { getFlowParams, runFlowAndPoll, flowConfig } from "../utils/xaiFlowHelpers";
 import {
   getFilteredModelsOptions,
   getFilteredFeatures,
@@ -98,13 +99,19 @@ class ShapPage extends Component {
   async handleShapFlow(modelId, predictionId, sessionId) {
     const { maxDisplay } = this.state;
     this.setState({ isRunning: true, shapValues: [], isLabelEnabled: false });
-    const payload = { shapFlowConfig: { modelId, predictionId, sessionId: Number(sessionId), numberFeature: maxDisplay } };
-    this.intervalId = await runFlowAndPoll({
-      endpointUrl: `${SHAP_URL}/flow`,
-      payload,
-      fetchXAIStatus: this.props.fetchXAIStatus,
-      pollMs: 1000,
-    });
+    const payload = { shapFlowConfig: flowConfig(modelId, maxDisplay) };
+    try {
+      this.intervalId = await runFlowAndPoll({
+        endpointUrl: `${SHAP_URL}/flow`,
+        payload,
+        fetchXAIStatus: this.props.fetchXAIStatus,
+        pollMs: 1000,
+      });
+    } catch (e) {
+      this.setState({ isRunning: false });
+      notify.error(e, 'SHAP failed');
+      return;
+    }
     if (this.unmounted) clearInterval(this.intervalId);
   }
 
@@ -142,6 +149,7 @@ class ShapPage extends Component {
     }
 
     if (prevProps.xaiStatus.isRunning === true && xaiStatus.isRunning === false) {
+      if (xaiStatus.lastError) notify.error(new Error(xaiStatus.lastError), 'Explanation failed');
       // Clear any old polling interval if it exists
       if (this.intervalId) {
         clearInterval(this.intervalId);
@@ -249,8 +257,8 @@ class ShapPage extends Component {
     const features = isModelIdPresent() ?
                       getFilteredFeaturesModel(modelId) : getFilteredFeatures();
     getFilteredFeatures();
-    const selectFeaturesOptions = getFilteredFeaturesOptions();
-    const numberFeatures = getNumberFeatures();
+    const selectFeaturesOptions = getFilteredFeaturesOptions(modelId, models);
+    const numberFeatures = getNumberFeatures(modelId, models);
     const labelsList = isModelIdPresent() ?
                         getLabelsListXAI(modelId) : getLabelsListAppXAI();
     const labelsOptions = labelsList
@@ -531,6 +539,7 @@ const mapPropsToStates = ({ models, xaiStatus }) => ({
 
 const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
+  fetchXAIStatus: () => dispatch(requestXAIStatus()),
   fetchRunShap: (modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay) =>
     dispatch(requestRunShap({ modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay })),
 });

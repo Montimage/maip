@@ -4,6 +4,7 @@ import {
   getBeforeLastPath,
   getLastPath,
   getNumberFeaturesModel,
+  isModelFeature,
   getFilteredFeaturesModel,
   getConfigScatterPlot,
 } from "../utils";
@@ -62,7 +63,9 @@ class DatasetPage extends Component {
       csvData, 
     } = this.state;
 
-    const numberFeatures = getNumberFeaturesModel(modelId);
+    // model inputs among the dataset's columns (not the flow keys nor the label)
+    const numberFeatures = csvData.length > 0 ?
+      Object.keys(csvData[0]).filter(isModelFeature).length : getNumberFeaturesModel(modelId);
     featuresDescriptions = getFilteredFeaturesModel(modelId);
 
     const categoricalFeatures = Object.entries(featuresDescriptions)

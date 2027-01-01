@@ -6,7 +6,7 @@ import { Row, Col, Tooltip, Upload, Button, Form, Select, Typography } from 'ant
 import { UploadOutlined, RocketOutlined } from "@ant-design/icons";
 import { useUserRole } from '../hooks/useUserRole';
 import { Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
-import TrainingParams from '../components/TrainingParams';
+import TrainingParams, { DEFAULT_TRAINING_PARAMETERS } from '../components/TrainingParams';
 import notify from '../utils/notify';
 import { requestMMTStatus, requestBuildModel, requestBuildStatus, requestAllReports } from "../actions";
 import { FORM_LAYOUT, SERVER_URL } from "../constants";
@@ -31,14 +31,8 @@ class BuildPage extends Component {
       attackPcapFile: null,
       normalDataset: null,
       normalPcapFile: null,
-      featureList: "Raw Features",
       training_ratio: 0.7,
-      training_parameters: {
-        nb_epoch_cnn: 5,
-        nb_epoch_sae: 3,
-        batch_size_cnn: 16,
-        batch_size_sae: 32,
-      },
+      training_parameters: { ...DEFAULT_TRAINING_PARAMETERS },
       isRunning: props.buildStatus.isRunning,
     };
     this.handleButtonBuild = this.handleButtonBuild.bind(this);
@@ -300,8 +294,6 @@ class BuildPage extends Component {
 
         <Col xs={24} lg={12}>
           <TrainingParams
-            featureList={this.state.featureList}
-            onFeatureListChange={(v) => this.setState({ featureList: v })}
             trainingRatio={this.state.training_ratio}
             onTrainingRatioChange={(v) => this.setState({ training_ratio: v })}
             params={this.state.training_parameters}

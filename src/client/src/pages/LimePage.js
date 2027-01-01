@@ -12,6 +12,7 @@ import { useUserRole } from '../hooks/useUserRole';
 import {
   requestAllModels,
   requestRunLime,
+  requestXAIStatus,
 } from "../actions";
 import { requestPredictionsModel, requestAssistantExplainXAI } from "../api";
 import {
@@ -22,7 +23,7 @@ import {
   getLabelsListAppXAI,
   getTrueLabel
 } from "../utils";
-import { getFlowParams, fetchInstanceProbs } from "../utils/xaiFlowHelpers";
+import { getFlowParams, fetchInstanceProbs, runFlowAndPoll, flowConfig } from "../utils/xaiFlowHelpers";
 import {
   AD_OUTPUT_LABELS,
   SERVER_URL,
@@ -139,6 +140,7 @@ class LimePage extends Component {
     }
 
     if (prevProps.xaiStatus.isRunning === true && xaiStatus.isRunning === false) {
+      if (xaiStatus.lastError) notify.error(new Error(xaiStatus.lastError), 'Explanation failed');
       // Clear any old polling interval if it exists
       if (this.intervalId) {
         clearInterval(this.intervalId);
@@ -208,7 +210,30 @@ class LimePage extends Component {
 
   async handleLimeClick() {
     const { modelId, sampleId, maxDisplay } = this.state;
-    const { predictionId: predictionIdParam } = getFlowParams();
+    const { predictionId: predictionIdParam, isFlowBased } = getFlowParams();
+
+    if (isFlowBased) {
+      // A flow of a prediction: explain that flow (the server reads it from the prediction), not a
+      // row of the model's test set
+      if (!predictionIdParam) {
+        notify.error(new Error('This flow has no saved prediction to explain'), 'LIME');
+        return;
+      }
+      clearInterval(this.intervalId);
+      this.setState({ isRunning: true, limeValues: [], pieData: [], dataTableProbs: [], isLabelEnabled: false, predictions: null });
+      try {
+        this.intervalId = await runFlowAndPoll({
+          endpointUrl: `${LIME_URL}/flow`,
+          payload: { limeFlowConfig: flowConfig(modelId, maxDisplay) },
+          fetchXAIStatus: this.props.fetchXAIStatus,
+          pollMs: 1000,
+        });
+      } catch (e) {
+        this.setState({ isRunning: false });
+        notify.error(e, 'LIME failed');
+      }
+      return;
+    }
 
     // Only fetch test-set predictions for non flow-based mode
     const predictions = predictionIdParam ? null : await requestPredictionsModel(modelId);
@@ -243,16 +268,16 @@ class LimePage extends Component {
       {
         key: 0,
         label: 'Normal traffic',
-        probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][0].toFixed(6) : '-'
+        probability: yProbs[sampleId] ? yProbs[sampleId][0].toFixed(6) : '-'
       },
       {
         key: 1,
         label: 'Malware traffic',
-        probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][1].toFixed(6) : '-'
+        probability: yProbs[sampleId] ? yProbs[sampleId][1].toFixed(6) : '-'
       }
     ];
 
-    pieData = sampleId ? yProbs[sampleId].map((prob, i) => {
+    pieData = yProbs[sampleId] ? yProbs[sampleId].map((prob, i) => {
       const percentage = parseFloat((prob * 100).toFixed(2));
       return {
         type: `${AD_OUTPUT_LABELS[i]}`,
@@ -309,7 +334,7 @@ class LimePage extends Component {
     const { models, } = this.props;
 
     const modelsOptions = getFilteredModelsOptions(models);
-    const selectFeaturesOptions = getFilteredFeaturesOptions();
+    const selectFeaturesOptions = getFilteredFeaturesOptions(modelId, models);
 
     // Check if this is from prediction context (either has predictionId or fromPrediction flag)
     const urlParams = new URLSearchParams(window.location.search);
@@ -588,6 +613,7 @@ const mapPropsToStates = ({ models, xaiStatus }) => ({
 
 const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
+  fetchXAIStatus: () => dispatch(requestXAIStatus()),
   fetchRunLime: (modelId, sampleId, numberFeatures) =>
     dispatch(requestRunLime({ modelId, sampleId, numberFeatures })),
 });

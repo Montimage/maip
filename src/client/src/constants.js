@@ -2,371 +2,85 @@
 const SERVER_URL = process.env.REACT_APP_API_URL || "http://localhost:31057";
 
 const AD_FEATURES_DESCRIPTIONS = {
-  'ip.session_id': {
-    description: 'Session ID',
-    type: 'numerical',
-  }, // don't use
-  'meta.direction': {
-    description: 'Flow direction (0 means uplink and 1 means downlink)',
-    type: 'categorical',
-  }, // don't use
-  'ip.pkts_per_flow': {
-    description: 'Total number of IP packets',
-    type: 'numerical',
-  },
-  'duration': {
-    description: 'Flow duration',
-    type: 'numerical',
-  },
-  'ip.header_len': {
-    description: 'Total length of IP header',
-    type: 'numerical',
-  },
-  'ip.payload_len': {
-    description: 'Total length of IP payload',
-    type: 'numerical',
-  },
-  'ip.avg_bytes_tot_len': {
-    description: 'Average of total length of IP header',
-    type: 'numerical',
-  },
-  'time_between_pkts_sum': {
-    description: 'Sum time between two flows',
-    type: 'numerical',
-  },
-  'time_between_pkts_avg': {
-    description: 'Average time between two flows',
-    type: 'numerical',
-  },
-  'time_between_pkts_max': {
-    description: 'Maximum time between two flows',
-    type: 'numerical',
-  },
-  'time_between_pkts_min': {
-    description: 'Minimum time between two flows',
-    type: 'numerical',
-  },
-  'time_between_pkts_std': {
-    description: 'Standard deviation time two flows',
-    type: 'numerical',
-  },
-  '(-0.001, 50.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 1',
-    type: 'categorical',
-  },
-  '(50.0, 100.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 2',
-    type: 'categorical',
-  },
-  '(100.0, 150.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 3',
-    type: 'categorical',
-  },
-  '(150.0, 200.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 4',
-    type: 'categorical',
-  },
-  '(200.0, 250.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 5',
-    type: 'categorical',
-  },
-  '(250.0, 300.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 6',
-    type: 'categorical',
-  },
-  '(300.0, 350.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 7',
-    type: 'categorical',
-  },
-  '(350.0, 400.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 8',
-    type: 'categorical',
-  },
-  '(400.0, 450.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 9',
-    type: 'categorical',
-  },
-  '(450.0, 500.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 10',
-    type: 'categorical',
-  },
-  '(500.0, 550.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 11',
-    type: 'categorical',
-  },
-  '(450, 600]': {
-    description: 'Sequence of Packet Time (STP) of bin 12',
-    type: 'categorical',
-  },
-  '(600, 750]': {
-    description: 'Sequence of Packet Time (STP) of bin 13',
-    type: 'categorical',
-  },
-  '(750, 900]': {
-    description: 'Sequence of Packet Time (STP) of bin 14',
-    type: 'categorical',
-  },
-  '(0, 50]': {
-    description: 'Sequence of Packet Time (STP) of bin 1',
-    type: 'categorical',
-  },
-  '(50, 100]': {
-    description: 'Sequence of Packet Time (STP) of bin 2',
-    type: 'categorical',
-  },
-  '(100, 150]': {
-    description: 'Sequence of Packet Time (STP) of bin 3',
-    type: 'categorical',
-  },
-  '(150, 200]': {
-    description: 'Sequence of Packet Time (STP) of bin 4',
-    type: 'categorical',
-  },
-  '(200, 250]': {
-    description: 'Sequence of Packet Time (STP) of bin 5',
-    type: 'categorical',
-  },
-  '(250, 300]': {
-    description: 'Sequence of Packet Time (STP) of bin 6',
-    type: 'categorical',
-  },
-  '(300, 350]': {
-    description: 'Sequence of Packet Time (STP) of bin 7',
-    type: 'categorical',
-  },
-  '(350, 400]': {
-    description: 'Sequence of Packet Time (STP) of bin 8',
-    type: 'categorical',
-  },
-  '(400, 450]': {
-    description: 'Sequence of Packet Time (STP) of bin 9',
-    type: 'categorical',
-  },
-  'tcp_pkts_per_flow': {
-    description: 'Total number of TCP packets',
-    type: 'numerical',
-  },
-  'pkts_rate': {
-    description: 'Number of packets per second',
-    type: 'numerical',
-  },
-  'tcp_bytes_per_flow': {
-    description: 'Total number of bytes of TCP packets',
-    type: 'numerical',
-  },
-  'byte_rate': {
-    description: 'Number of bytes per second',
-    type: 'numerical',
-  },
-  'tcp.tcp_session_payload_up_len': {
-    description: 'Upload ratio',
-    type: 'categorical',
-  },
-  'tcp.tcp_session_payload_down_len': {
-    description: 'Download ratio',
-    type: 'categorical',
-  },
-  '(-0.001, 150.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 1',
-    type: 'categorical',
-  },
-  '(150.0, 300.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 2',
-    type: 'categorical',
-  },
-  '(300.0, 450.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 3',
-    type: 'categorical',
-  },
-  '(450.0, 600.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 4',
-    type: 'categorical',
-  },
-  '(600.0, 750.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 5',
-    type: 'categorical',
-  },
-  '(750.0, 900.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 6',
-    type: 'categorical',
-  },
-  '(900.0, 1050.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 7',
-    type: 'categorical',
-  },
-  '(1050.0, 1200.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 8',
-    type: 'categorical',
-  },
-  '(1200.0, 1350.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 9',
-    type: 'categorical',
-  },
-  '(1350.0, 1500.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 10',
-    type: 'categorical',
-  },
-  '(1500.0, 10000.0]': {
-    description: 'Sequence of Packet Length (STL) of bin 11',
-    type: 'categorical',
-  },
-  '(0, 150]': {
-    description: 'Sequence of Packet Length (STL) of bin 1',
-    type: 'categorical',
-  },
-  '(150, 300]': {
-    description: 'Sequence of Packet Length (STL) of bin 2',
-    type: 'categorical',
-  },
-  '(300, 450]': {
-    description: 'Sequence of Packet Length (STL) of bin 3',
-    type: 'categorical',
-  },
-  '(450, 600]': {
-    description: 'Sequence of Packet Length (STL) of bin 4',
-    type: 'categorical',
-  },
-  '(600, 750]': {
-    description: 'Sequence of Packet Length (STL) of bin 5',
-    type: 'categorical',
-  },
-  '(750, 900]': {
-    description: 'Sequence of Packet Length (STL) of bin 6',
-    type: 'categorical',
-  },
-  '(900, 1050]': {
-    description: 'Sequence of Packet Length (STL) of bin 7',
-    type: 'categorical',
-  },
-  '(1050, 1200]': {
-    description: 'Sequence of Packet Length (STL) of bin 8',
-    type: 'categorical',
-  },
-  '(1200, 1350]': {
-    description: 'Sequence of Packet Length (STL) of bin 9',
-    type: 'categorical',
-  },
-  '(1350, 1500]': {
-    description: 'Sequence of Packet Length (STL) of bin 10',
-    type: 'categorical',
-  },
-  '(1500, 10000]': {
-    description: 'Sequence of Packet Length (STL) of bin 11',
-    type: 'categorical',
-  },
-  '(450, 500]': {
-    description: 'Sequence of Packet Time (STP) of bin 10',
-    type: 'categorical',
-  },
-  '(500, 550]': {
-    description: 'Sequence of Packet Time (STP) of bin 11',
-    type: 'categorical',
-  },
-  '(550, 600]': {
-    description: 'Sequence of Packet Time (STP) of bin 12',
-    type: 'categorical',
-  },
-  '(550.0, 600.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 12',
-    type: 'categorical',
-  },
-  '(900, 1800]': {
-    description: 'Sequence of Packet Time (STP) of bin 15',
-    type: 'categorical',
-  },
-  '(900.0, 1800.0]': {
-    description: 'Sequence of Packet Time (STP) of bin 15',
-    type: 'categorical',
-  },
-  'tcp.fin': {
-    description: 'Number of packets with flag FIN',
-    type: 'categorical',
-  },
-  'tcp.syn': {
-    description: 'Number of packets with flag SYN',
-    type: 'categorical',
-  },
-  'tcp.rst': {
-    description: 'Number of packets with flag RST',
-    type: 'categorical',
-  },
-  'tcp.psh': {
-    description: 'Number of packets with flag PSH',
-    type: 'categorical',
-  },
-  'tcp.ack': {
-    description: 'Number of packets with flag ACK',
-    type: 'categorical',
-  },
-  'tcp.urg': {
-    description: 'Number of packets with flag URG',
-    type: 'categorical',
-  },
-  'sport_g': {
-    description: 'Sum of ephemeral source ports (port number > 1024)',
-    type: 'categorical',
-  },
-  'sport_le': {
-    description: 'Sum of non-ephemeral source ports (port number <= 1024)',
-    type: 'categorical',
-  },
-  'dport_g': {
-    description: 'Sum of ephemeral destination ports (port number > 1024)',
-    type: 'categorical',
-  },
-  'dport_le': {
-    description: 'Sum of non-ephemeral destination ports (port number with <= 1024)',
-    type: 'categorical',
-  },
-  'mean_tcp_pkts': {
-    description: 'Average number of TCP packets',
-    type: 'numerical',
-  },
-  'std_tcp_pkts': {
-    description: 'Standard deviation of number of TCP packets',
-    type: 'numerical',
-  },
-  'min_tcp_pkts': {
-    description: 'Minimum number of TCP packets',
-    type: 'numerical',
-  },
-  'max_tcp_pkts': {
-    description: 'Maximum number of TCP packets',
-    type: 'numerical',
-  },
-  'entropy_tcp_pkts': {
-    description: 'Entropy of number of TCP packets',
-    type: 'numerical',
-  },
-  'mean_tcp_len': {
-    description: 'Average length of TCP packets',
-    type: 'numerical',
-  },
-  'std_tcp_len': {
-    description: 'Standard deviation of length of TCP packets',
-    type: 'numerical',
-  },
-  'min_tcp_len': {
-    description: 'Minimum length of TCP packets',
-    type: 'numerical',
-  },
-  'max_tcp_len': {
-    description: 'Maximum length of TCP packets',
-    type: 'numerical',
-  },
-  'entropy_tcp_len': {
-    description: 'Entropy of length of TCP packets',
-    type: 'numerical',
-  },
-  'ssl.tls_version': {
-    description: 'TLS version',
-    type: 'categorical',
-  },
-  'malware': {
-    description: 'Label (0 means Normal traffic and 1 means Malware traffic)', // output's label
-    type: 'categorical',
-  },
+  'ip.session_id': { description: "Session ID (flow key, not a model input)", type: 'categorical', group: 'key' },
+  'meta.direction': { description: "Direction of the flow within its session, 0 or 1 (flow key)", type: 'categorical', group: 'key' },
+  'ip': { description: "Source and destination IP addresses (shown, not a model input)", type: 'categorical', group: 'key' },
+  'pkts': { description: "Packets in the flow", type: 'numerical', group: 'flow' },
+  'bytes': { description: "Bytes in the flow (IP total length)", type: 'numerical', group: 'flow' },
+  'payload_bytes': { description: "Transport payload bytes in the flow", type: 'numerical', group: 'flow' },
+  'duration': { description: "Time between the first and last packet (s)", type: 'numerical', group: 'flow' },
+  'pkts_rate': { description: "Packets per second (duration floored at 1 ms)", type: 'numerical', group: 'flow' },
+  'byte_rate': { description: "Bytes per second (duration floored at 1 ms)", type: 'numerical', group: 'flow' },
+  'pkt_len_mean': { description: "Mean IP packet length (bytes)", type: 'numerical', group: 'flow' },
+  'pkt_len_std': { description: "Standard deviation of the IP packet length (bytes)", type: 'numerical', group: 'flow' },
+  'pkt_len_min': { description: "Smallest IP packet (bytes)", type: 'numerical', group: 'flow' },
+  'pkt_len_max': { description: "Largest IP packet (bytes)", type: 'numerical', group: 'flow' },
+  'iat_mean_ms': { description: "Mean time between consecutive packets of the flow (ms)", type: 'numerical', group: 'flow' },
+  'iat_std_ms': { description: "Standard deviation of the time between packets (ms)", type: 'numerical', group: 'flow' },
+  'iat_min_ms': { description: "Shortest time between packets (ms)", type: 'numerical', group: 'flow' },
+  'iat_max_ms': { description: "Longest time between packets (ms)", type: 'numerical', group: 'flow' },
+  'iat_frac_0_1ms': { description: "Share of times between packets of 0-1 ms", type: 'numerical', group: 'flow' },
+  'iat_frac_1_10ms': { description: "Share of times between packets of 1-10 ms", type: 'numerical', group: 'flow' },
+  'iat_frac_10_50ms': { description: "Share of times between packets of 10-50 ms", type: 'numerical', group: 'flow' },
+  'iat_frac_50_100ms': { description: "Share of times between packets of 50-100 ms", type: 'numerical', group: 'flow' },
+  'iat_frac_100_250ms': { description: "Share of times between packets of 100-250 ms", type: 'numerical', group: 'flow' },
+  'iat_frac_250_500ms': { description: "Share of times between packets of 250-500 ms", type: 'numerical', group: 'flow' },
+  'iat_frac_500_1000ms': { description: "Share of times between packets of 500-1000 ms", type: 'numerical', group: 'flow' },
+  'iat_frac_1000_5000ms': { description: "Share of times between packets of 1000-5000 ms", type: 'numerical', group: 'flow' },
+  'iat_frac_ge_5000ms': { description: "Share of times between packets of 5 s or more", type: 'numerical', group: 'flow' },
+  'tcp_pkts_frac': { description: "Share of the packets that are TCP", type: 'numerical', group: 'flow' },
+  'tcp_payload_mean': { description: "Mean TCP payload per packet (bytes)", type: 'numerical', group: 'flow' },
+  'tcp_payload_std': { description: "Standard deviation of the TCP payload per packet (bytes)", type: 'numerical', group: 'flow' },
+  'tcp_payload_max': { description: "Largest TCP payload (bytes)", type: 'numerical', group: 'flow' },
+  'payload_frac_0': { description: "Share of packets without payload", type: 'numerical', group: 'flow' },
+  'payload_frac_1_64': { description: "Share of packets with 1-63 payload bytes", type: 'numerical', group: 'flow' },
+  'payload_frac_64_150': { description: "Share of packets with 64-149 payload bytes", type: 'numerical', group: 'flow' },
+  'payload_frac_150_300': { description: "Share of packets with 150-299 payload bytes", type: 'numerical', group: 'flow' },
+  'payload_frac_300_600': { description: "Share of packets with 300-599 payload bytes", type: 'numerical', group: 'flow' },
+  'payload_frac_600_1000': { description: "Share of packets with 600-999 payload bytes", type: 'numerical', group: 'flow' },
+  'payload_frac_1000_1400': { description: "Share of packets with 1000-1399 payload bytes", type: 'numerical', group: 'flow' },
+  'payload_frac_ge_1400': { description: "Share of packets with 1400 payload bytes or more", type: 'numerical', group: 'flow' },
+  'flag_fin_frac': { description: "Share of TCP packets with the FIN flag", type: 'numerical', group: 'flow' },
+  'flag_syn_frac': { description: "Share of TCP packets with the SYN flag", type: 'numerical', group: 'flow' },
+  'flag_rst_frac': { description: "Share of TCP packets with the RST flag", type: 'numerical', group: 'flow' },
+  'flag_psh_frac': { description: "Share of TCP packets with the PSH flag", type: 'numerical', group: 'flow' },
+  'flag_ack_frac': { description: "Share of TCP packets with the ACK flag", type: 'numerical', group: 'flow' },
+  'flag_urg_frac': { description: "Share of TCP packets with the URG flag", type: 'numerical', group: 'flow' },
+  'sport_wellknown': { description: "Source port is well known (< 1024)", type: 'binary', group: 'flow' },
+  'sport_registered': { description: "Source port is registered (1024-49151)", type: 'binary', group: 'flow' },
+  'sport_dynamic': { description: "Source port is dynamic (>= 49152)", type: 'binary', group: 'flow' },
+  'dport_wellknown': { description: "Destination port is well known (< 1024)", type: 'binary', group: 'flow' },
+  'dport_registered': { description: "Destination port is registered (1024-49151)", type: 'binary', group: 'flow' },
+  'dport_dynamic': { description: "Destination port is dynamic (>= 49152)", type: 'binary', group: 'flow' },
+  'tls_pkts_frac': { description: "Share of the packets carrying TLS", type: 'numerical', group: 'flow' },
+  'rev_pkts': { description: "Packets of the reverse direction of the session", type: 'numerical', group: 'flow' },
+  'rev_bytes': { description: "Bytes of the reverse direction", type: 'numerical', group: 'flow' },
+  'rev_payload_bytes': { description: "Payload bytes of the reverse direction", type: 'numerical', group: 'flow' },
+  'pkts_ratio': { description: "This direction's share of the session's packets", type: 'numerical', group: 'flow' },
+  'bytes_ratio': { description: "This direction's share of the session's bytes", type: 'numerical', group: 'flow' },
+  'ctx_dst_flows': { description: "Flows to the flow's destination host in the capture", type: 'numerical', group: 'context' },
+  'ctx_dst_srcs': { description: "Distinct sources sending to the destination host", type: 'numerical', group: 'context' },
+  'ctx_dst_flow_rate': { description: "Flows per second to the destination host over the capture", type: 'numerical', group: 'context' },
+  'ctx_dst_dport_flows': { description: "Flows to the same destination host and port", type: 'numerical', group: 'context' },
+  'ctx_dst_concurrent': { description: "Flows to the destination host open at the same time as this one", type: 'numerical', group: 'context' },
+  'ctx_dst_dports': { description: "Distinct ports contacted on the destination host (scans)", type: 'numerical', group: 'context' },
+  'ctx_dst_small_frac': { description: "Share of the destination host's flows with at most 3 packets", type: 'numerical', group: 'context' },
+  'ctx_dst_syn_nodata_frac': { description: "Share of the destination host's flows with a SYN and no payload (half-open)", type: 'numerical', group: 'context' },
+  'malware_prob': { description: "Probability that the flow is malicious, calibrated so that 0.5 is the model's alert threshold", type: 'numerical', group: 'output' },
+  'malware': { description: "Label or prediction: 1 malicious, 0 normal", type: 'categorical', group: 'output' },
 };
+
+// Model inputs of each feature set (deep-learning/features.py FEATURE_SETS); the server builds with "context" by default
+const FLOW_FEATURES = Object.keys(AD_FEATURES_DESCRIPTIONS).filter((f) => AD_FEATURES_DESCRIPTIONS[f].group === 'flow');
+const FEATURE_SETS = {
+  flow: FLOW_FEATURES,
+  context: [...FLOW_FEATURES, ...Object.keys(AD_FEATURES_DESCRIPTIONS).filter((f) => AD_FEATURES_DESCRIPTIONS[f].group === 'context')],
+};
+const DEFAULT_FEATURE_SET = 'context';
+const FEATURE_SET_OPTIONS = [
+  { value: 'context', label: 'Flow + destination context (recommended)' },
+  { value: 'flow', label: 'Per-flow only' },
+];
 
 // Forms put labels above their fields on every page
 const FORM_LAYOUT = {
@@ -432,12 +146,6 @@ const ATTACK_DATASETS_MAPPING = {
   'ctgan_poisoned_dataset.csv': 'GAN-driven data poisoing'
 };
 
-// Build.js
-const FEATURES_OPTIONS = [
-  "Raw Features",
-  // "Top 10 Important Features",
-  // "Top 20 Important Features"
-];
 
 // DatasetPage.js
 const BIN_CHOICES = ['square-root', 'sturges', 'scott', 'freedman-diaconis'];
@@ -594,7 +302,9 @@ export {
   BOX_STYLE,
   SERVER_URL,
   AD_FEATURES_DESCRIPTIONS,
-  FEATURES_OPTIONS,
+  FEATURE_SETS,
+  DEFAULT_FEATURE_SET,
+  FEATURE_SET_OPTIONS,
   TABLE_BUILD_CONFIGS,
   AD_COLUMNS_PERF_STATS,
   ATTACK_OPTIONS,

@@ -230,12 +230,7 @@ class ResiliencePage extends Component {
             const transformedBuildConfig = removeCsvPath(JSON.parse(buildConfig));
             params = transformedBuildConfig.training_parameters || {};
           } catch (e) {
-            params = {
-              nb_epoch_cnn: 50,
-              nb_epoch_sae: 50,
-              batch_size_cnn: 32,
-              batch_size_sae: 32
-            };
+            params = { epochs: 15, batch_size: 256 };
           }
         }
         

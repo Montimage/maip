@@ -11,7 +11,7 @@ import { SERVER_URL } from "../constants";
 import { requestBuildConfigModel, requestAllReports, requestAllModels, requestPredict, requestPredictStatus, requestRunLime } from "../actions";
 import { requestMMTStatus, requestMMTOffline, requestCsvReports, requestPredictStats, requestPredictionAttack, requestAssistantExplainFlow, requestPredictStatus as apiRequestPredictStatus } from "../api";
 import { getLastPath, isModelIdInPath } from "../utils";
-import { buildAttackTable } from '../utils/attacksTable';
+import { buildAttackTable, SCORE_COLUMN } from '../utils/attacksTable';
 import { goTo } from "../utils/navigation";
 import * as configurationSection from "./predict/configuration";
 import * as resultsSection from "./predict/results";
@@ -630,7 +630,7 @@ class PredictPage extends Component {
             const di = String(col.dataIndex || '').toLowerCase();
             const isSessionCol = (di === 'ip.session_id' || di === 'session_id' || di.endsWith('session_id'));
             const isInternal = di.startsWith('__');
-            const isMalwareCol = di.includes('malware') || di.includes('malicious');
+            const isMalwareCol = (di.includes('malware') || di.includes('malicious')) && di !== SCORE_COLUMN;
             return !(isSessionCol || isInternal || isMalwareCol);
           });
         }
@@ -689,9 +689,13 @@ class PredictPage extends Component {
 
     if (key === 'explain-lime' || key === 'explain-shap') {
       const modelId = this.state.modelId;
-      const predictionId = this.props.predictStatus?.lastPredictedId || '';
+      // rows remember the prediction they come from (several predictions can be shown at once)
+      const predictionId = record.__predictionId || this.props.predictStatus?.lastPredictedId || '';
       if (modelId && sessionId) {
         const qp = new URLSearchParams({ sampleId: String(sessionId) });
+        if (record['meta.direction'] !== undefined && record['meta.direction'] !== '') {
+          qp.set('direction', String(record['meta.direction']));  // both directions of a session are flows
+        }
         // Always set predictionId or a flag to indicate this is from prediction context (not test dataset)
         if (predictionId) {
           qp.set('predictionId', predictionId);
