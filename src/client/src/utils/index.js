@@ -66,7 +66,7 @@ export const getLastPath = () => {
 
 /**
  * True when the URL ends with a model id rather than one of the page's base paths
- * (e.g. /xai/shap/model_1 vs /xai/shap). Read on each call: pages are reached without reloads.
+ * (e.g. /xai/shap/sae-dense-cicids2017.h5 vs /xai/shap). Read on each call: pages are reached without reloads.
  */
 export const isModelIdInPath = (...basePaths) => !basePaths.includes(getLastPath());
 

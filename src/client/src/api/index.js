@@ -314,9 +314,8 @@ export const requestBuildModel = async (datasets, ratio, params) => {
     },
     body: JSON.stringify({ buildConfig }),
   });
-  console.log(buildConfig);
-  const data = await response.json();
-  console.log(`Build a model on server with config ${buildConfig}`);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.error) throw new Error(data.error || `Build failed: ${response.status}`);
   return data;
 };
 
@@ -376,6 +375,9 @@ export const requestRetrainOfflineQueued = async (modelId, trainingDataset, test
   return response.json();
 };
 
+// A job that expired or was removed (e.g. Redis restarted): pollers treat it as failed and stop
+const JOB_NOT_FOUND = { status: 'failed', notFound: true, failedReason: 'Job not found (expired or removed)' };
+
 export const requestRetrainJobStatus = async (jobId) => {
   const url = `${SERVER_URL}/api/retrain/job/${jobId}`;
   const response = await fetch(url, {
@@ -385,6 +387,7 @@ export const requestRetrainJobStatus = async (jobId) => {
     },
     cache: 'no-store'  // Force fresh fetch, no cache
   });
+  if (response.status === 404) return JOB_NOT_FOUND;
   if (!response.ok) {
     throw new Error(`Failed to get retrain job status: ${response.statusText}`);
   }
@@ -546,6 +549,7 @@ export const requestAttackJobStatus = async (jobId) => {
   const url = `${SERVER_URL}/api/queue/status/adversarial-attacks/${jobId}`;
   const response = await fetch(url);
   
+  if (response.status === 404) return JOB_NOT_FOUND;
   if (!response.ok) {
     throw new Error(`Failed to fetch attack job status for ${jobId}`);
   }
@@ -628,6 +632,7 @@ export const requestPredictOfflineQueued = async (modelId, reportId, reportFileN
 export const requestPredictJobStatus = async (jobId) => {
   const url = `${SERVER_URL}/api/predict/job/${jobId}`;
   const response = await fetch(url);
+  if (response.status === 404) return JOB_NOT_FOUND;
   if (!response.ok) {
     throw new Error(`Failed to get job status: ${response.statusText}`);
   }
@@ -867,6 +872,7 @@ export const requestAssistantExplainXAI = async ({ method, modelId, label, expla
 export const requestJobStatus = async (jobId, queueName) => {
   const url = `${SERVER_URL}/api/queue/status/${queueName}/${jobId}`;
   const response = await fetch(url);
+  if (response.status === 404) return JOB_NOT_FOUND;
   const data = await response.json();
   if (!data.success) {
     throw new Error(data.message || 'Failed to get job status');

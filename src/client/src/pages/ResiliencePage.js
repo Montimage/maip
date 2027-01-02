@@ -60,7 +60,7 @@ class ResiliencePage extends Component {
       this.setState({ modelId });
       this.props.fetchModel(modelId);
       this.loadPredictions();
-      const buildConfig = requestBuildConfigModel(modelId);
+      const buildConfig = await requestBuildConfigModel(modelId);
       const attacksDatasets = await requestAttacksDatasets(modelId);
       
       // Check for attack_type parameter in URL

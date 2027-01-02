@@ -18,8 +18,10 @@ export function getFlowParams() {
 
 // Post a flow-based XAI request and start polling until finished.
 // Runs directly (not through the XAI queue): the page follows GET /api/xai, which only direct runs update.
+// setStatus stores the reply (isRunning: true) at once, so that a page waiting for isRunning to go
+// true -> false sees the end even when the job finishes before the first poll.
 // Returns the polling intervalId so callers can clear it on completion.
-export async function runFlowAndPoll({ endpointUrl, payload, fetchXAIStatus, onDone, pollMs = 1000 }) {
+export async function runFlowAndPoll({ endpointUrl, payload, fetchXAIStatus, setStatus, onDone, pollMs = 1000 }) {
   const res = await fetch(endpointUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -29,6 +31,8 @@ export async function runFlowAndPoll({ endpointUrl, payload, fetchXAIStatus, onD
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || `${res.status} ${res.statusText}`);
   }
+  const status = await res.json().catch(() => null);
+  if (setStatus && status) setStatus({ ...status, isRunning: true });
   const intervalId = setInterval(() => { fetchXAIStatus(); }, pollMs);
   if (onDone) onDone(intervalId);
   return intervalId;

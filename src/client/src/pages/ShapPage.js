@@ -12,6 +12,7 @@ import {
   requestAllModels,
   requestRunShap,
   requestXAIStatus,
+  setXAIStatus,
 } from "../actions";
 import { requestAssistantExplainXAI } from "../api";
 import { getFlowParams, runFlowAndPoll, flowConfig } from "../utils/xaiFlowHelpers";
@@ -105,6 +106,7 @@ class ShapPage extends Component {
         endpointUrl: `${SHAP_URL}/flow`,
         payload,
         fetchXAIStatus: this.props.fetchXAIStatus,
+        setStatus: this.props.setXAIStatus,
         pollMs: 1000,
       });
     } catch (e) {
@@ -540,6 +542,7 @@ const mapPropsToStates = ({ models, xaiStatus }) => ({
 const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
   fetchXAIStatus: () => dispatch(requestXAIStatus()),
+  setXAIStatus: (status) => dispatch(setXAIStatus(status)),
   fetchRunShap: (modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay) =>
     dispatch(requestRunShap({ modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay })),
 });

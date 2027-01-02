@@ -9,7 +9,7 @@ import { useUserRole } from '../hooks/useUserRole';
 import notify from '../utils/notify';
 import { SERVER_URL } from "../constants";
 import { requestBuildConfigModel, requestAllReports, requestAllModels, requestPredict, requestPredictStatus, requestRunLime } from "../actions";
-import { requestMMTStatus, requestMMTOffline, requestCsvReports, requestPredictStats, requestPredictionAttack, requestAssistantExplainFlow, requestPredictStatus as apiRequestPredictStatus } from "../api";
+import { requestMMTStatus, requestMMTOffline, requestCsvReports, requestPredictStats, requestPredictionAttack, requestAssistantExplainFlow, requestPredictOfflineQueued, requestPredictJobStatus } from "../api";
 import { getLastPath, isModelIdInPath } from "../utils";
 import { buildAttackTable, SCORE_COLUMN } from '../utils/attacksTable';
 import { goTo } from "../utils/navigation";
@@ -188,6 +188,7 @@ class PredictPage extends Component {
   }
   
   componentWillUnmount() {
+    this.unmounted = true;
     if (this.statusTimer) clearInterval(this.statusTimer);
     if (this.predictTimer) clearInterval(this.predictTimer);
     if (this.intervalId) clearInterval(this.intervalId);
@@ -355,7 +356,6 @@ class PredictPage extends Component {
             // Queue-based prediction
             
             // Call new queue-based API
-            const { requestPredictOfflineQueued, requestPredictJobStatus } = require('../api');
             
             try {
               const queueResponse = await requestPredictOfflineQueued(fetchModelId, updatedTestingDataset, csvReports[0]);
@@ -792,21 +792,25 @@ class PredictPage extends Component {
         this.setState({ isProcessingSlice: false });
         return;
       }
-      this.props.fetchPredict(this.state.modelId, groupedReportId, nextCsv);
       this.setState(prev => ({ processedCsvs: [...prev.processedCsvs, nextCsv] }));
-      
-      // Don't use predictTimer in online mode - we have manual polling loop below
-      // predictTimer is only needed for offline mode where Redux handles the prediction status
-      
-      for (let i = 0; i < 20; i++) {
-        try {
-          const st = await apiRequestPredictStatus();
-          if (st && !st.isRunning && st.lastPredictedId) {
-            await this.appendAttackRowsFromPredictionId(st.lastPredictedId);
-            break;
-          }
-        } catch (_) {}
+      // Queued prediction of this slice; poll its job, then append the flagged flows
+      const { jobId, predictionId } = await requestPredictOfflineQueued(this.state.modelId, groupedReportId, nextCsv);
+      for (let i = 0; i < 120 && !this.unmounted && this.state.mode === 'online'; i++) {
         await new Promise(r => setTimeout(r, 1500));
+        let job;
+        try {
+          job = await requestPredictJobStatus(jobId);
+        } catch (err) {
+          continue; // transient error
+        }
+        if (job.status === 'completed') {
+          await this.appendAttackRowsFromPredictionId(predictionId);
+          break;
+        }
+        if (job.status === 'failed') {
+          console.error(`Prediction of ${nextCsv} failed:`, job.failedReason);
+          break;
+        }
       }
     } catch (e) {
       console.error('processSlice error:', e);

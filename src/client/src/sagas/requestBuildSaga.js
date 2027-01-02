@@ -30,13 +30,13 @@ function* handleRequestBuildModel(action) {
   try {
     const { datasets, ratio, params } = action.payload;
     const buildStatus = yield call(() => requestBuildModel(datasets, ratio, params));
-    console.log(buildStatus);
     yield put(setBuildStatus(buildStatus));
     //yield put(setNotification({type: 'success', message: `Build a model!`}));
     // dispatch data
   } catch (error) {
     // dispatch error
-    yield put(setNotification({type: 'error', message: error}));
+    yield put(setNotification({ type: 'error', message: error.message || String(error) }));
+    yield put(setBuildStatus({ isRunning: false, lastError: error.message || String(error), failedToStart: true }));
   }
 }
 

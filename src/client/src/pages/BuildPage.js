@@ -171,11 +171,21 @@ class BuildPage extends Component {
   }
 
   componentDidUpdate(prevProps, prevState) {
+    // The server refused the build (busy, bad configuration): the saga already notified
+    if (this.props.buildStatus.failedToStart && prevProps.buildStatus !== this.props.buildStatus) {
+      clearInterval(this.intervalId);
+      this.setState({ isRunning: false });
+      return;
+    }
     if (prevProps.buildStatus.isRunning !== this.props.buildStatus.isRunning) {
       this.setState({ isRunning: this.props.buildStatus.isRunning });
       if (!this.props.buildStatus.isRunning) {
-        let builtModelId = this.props.buildStatus.lastBuildId;
+        const { lastBuildId: builtModelId, lastError } = this.props.buildStatus;
         clearInterval(this.intervalId);
+        if (lastError) {
+          notify.error(new Error(lastError), 'Build failed');
+          return;
+        }
         notify.success('Success', `The model ${builtModelId} was built successfully!`);
         this.setState({
           attackDataset: null,

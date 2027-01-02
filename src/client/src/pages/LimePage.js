@@ -13,6 +13,7 @@ import {
   requestAllModels,
   requestRunLime,
   requestXAIStatus,
+  setXAIStatus,
 } from "../actions";
 import { requestPredictionsModel, requestAssistantExplainXAI } from "../api";
 import {
@@ -226,6 +227,7 @@ class LimePage extends Component {
           endpointUrl: `${LIME_URL}/flow`,
           payload: { limeFlowConfig: flowConfig(modelId, maxDisplay) },
           fetchXAIStatus: this.props.fetchXAIStatus,
+          setStatus: this.props.setXAIStatus,
           pollMs: 1000,
         });
       } catch (e) {
@@ -614,6 +616,7 @@ const mapPropsToStates = ({ models, xaiStatus }) => ({
 const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
   fetchXAIStatus: () => dispatch(requestXAIStatus()),
+  setXAIStatus: (status) => dispatch(setXAIStatus(status)),
   fetchRunLime: (modelId, sampleId, numberFeatures) =>
     dispatch(requestRunLime({ modelId, sampleId, numberFeatures })),
 });
