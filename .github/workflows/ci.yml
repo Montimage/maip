@@ -87,3 +87,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Compile check
         run: python -m compileall -q src/server/deep-learning src/server/python_logger.py
+      - name: Feature extraction tests
+        run: |
+          pip install --quiet numpy==1.23.5 pandas==1.5.1
+          python -m unittest discover -s src/server/deep-learning/tests -v

@@ -1,18 +1,13 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
 import PageLayout from '../components/PageLayout';
-import { Spin, Table, Col, Row, Slider, Form, InputNumber, Checkbox, Select, Tooltip, Alert, Flex, Typography } from 'antd';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { Bar, Pie } from '../components/charts';
+import { Spin, Table, Col, Row, Slider, Form, Input, InputNumber, Checkbox, Select, Tooltip, Alert, Flex, Typography } from 'antd';
+import { Pie } from '../components/charts';
 import { AccessNotice, EmptyState, GatedButton, ModelSelect, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
 import { colors } from '../theme';
 import { useUserRole } from '../hooks/useUserRole';
-import {
-  requestAllModels,
-  requestRunLime,
-} from "../actions";
+import { requestAllModels } from "../actions";
 import { requestPredictionsModel, requestAssistantExplainXAI } from "../api";
 import {
   getFilteredFeaturesOptions,
@@ -22,12 +17,12 @@ import {
   getLabelsListAppXAI,
   getTrueLabel
 } from "../utils";
-import { getFlowParams, fetchInstanceProbs } from "../utils/xaiFlowHelpers";
-import {
-  AD_OUTPUT_LABELS,
-  SERVER_URL,
-  LIME_URL, XAI_SLIDER_MARKS, COLUMNS_TABLE_PROBS,
-} from "../constants";
+import { getFlowParams, flowConfig } from "../utils/xaiFlowHelpers";
+import { isAbort } from "../utils/jobs";
+import { runXaiJob, fetchXaiJobFile, filterContributions, probsToDisplay, XAI_FILES, XAI_MAX_FEATURES } from "../utils/xaiJobs";
+import XaiBar from './xai/XaiBar';
+import AssistantPanel from './xai/AssistantPanel';
+import { XAI_SLIDER_MARKS, COLUMNS_TABLE_PROBS } from "../constants";
 
 const isModelIdPresent = () => isModelIdInPath("lime");
 
@@ -45,6 +40,16 @@ const LIME_HELP = (
   </>
 );
 
+/** Number of rows of a model's test-set predictions file ("prob,label" per line). */
+const countSamples = (predictions) => (typeof predictions === 'string'
+  ? predictions.split('\n').filter((l) => l.trim() !== '').length
+  : null);
+
+const isMalwareType = (type) => {
+  const t = String(type).toLowerCase();
+  return t.includes('malware') || t.includes('attack') || t.includes('ddos') || t.includes('malicious') || type === '1';
+};
+
 class LimePage extends Component {
   constructor(props) {
     super(props);
@@ -52,31 +57,70 @@ class LimePage extends Component {
       modelId: null,
       label: getLabelsListAppXAI()[1],
       sampleId: 5,
-      numberSamples: 10,
       maxDisplay: 15,
       positiveChecked: true,
       negativeChecked: true,
       maskedFeatures: [],
       pieData: [],
       dataTableProbs: [],
-      isRunning: props.xaiStatus.isRunning,
+      isRunning: false,
+      progress: null,
+      jobId: null, // queued job whose results are shown
+      explainedSampleId: null, // sample of the results shown
       limeValues: [],
-      isLabelEnabled: false,
-      predictions: null,
+      predictions: null, // test-set predictions of the model (sample mode), for the ground truth
       assistantText: '',
       assistantLoading: false,
     };
-    this.handleContributionsChange = this.handleContributionsChange.bind(this);
-    this.handleLimeClick = this.handleLimeClick.bind(this);
+  }
+
+  componentDidMount() {
+    const { isFlowBased, predictionId, sampleId: sampleIdParam } = getFlowParams();
+    const sampleIdFromQuery = sampleIdParam !== null ? parseInt(sampleIdParam, 10) : null;
+    if (isModelIdPresent()) {
+      const modelId = getLastPath();
+      const next = { modelId, label: getLabelsListXAI(modelId)[1] };
+      if (Number.isInteger(sampleIdFromQuery)) next.sampleId = sampleIdFromQuery;
+      this.setState(next, async () => {
+        // the test-set size first, so that a sample past its end is refused before running
+        if (!isFlowBased) await this.loadPredictions(modelId);
+        if (this.unmounted) return;
+        // Auto-run for a sample / flow given in the URL (running LIME needs a sign-in)
+        const canRun = isFlowBased ? !!predictionId : Number.isInteger(sampleIdFromQuery);
+        if (canRun && this.props.userRole?.isSignedIn) this.runExplanation();
+      });
+    }
+    this.props.fetchAllModels();
+  }
+
+  componentWillUnmount() {
+    // Pages are left without a reload: stop following the job
+    this.unmounted = true;
+    if (this.runAbort) this.runAbort.abort();
+  }
+
+  /** Test-set predictions of a model, once per model (ground truth of the samples). */
+  async loadPredictions(modelId) {
+    if (!modelId || this.predictionsModel === modelId) return;
+    this.predictionsModel = modelId;
+    try {
+      const predictions = await requestPredictionsModel(modelId);
+      if (!this.unmounted && this.state.modelId === modelId) {
+        this.setState({ predictions: typeof predictions === 'string' ? predictions : null });
+      }
+    } catch (e) {
+      this.predictionsModel = null;
+      if (!this.unmounted) this.setState({ predictions: null });
+    }
   }
 
   handleAskAssistantLime = async () => {
-    const { modelId, label, limeValues, dataTableProbs, pieData, sampleId } = this.state;
+    const { modelId, label, limeValues, dataTableProbs, pieData, explainedSampleId } = this.state;
     const { userRole } = this.props;
     if (!modelId || !limeValues || limeValues.length === 0) return;
     this.setState({ assistantLoading: true, assistantText: '' });
     try {
-      const context = { dataTableProbs, pieData, sampleId };
+      const context = { dataTableProbs, pieData, sampleId: explainedSampleId };
       const resp = await requestAssistantExplainXAI({
         method: 'lime',
         modelId,
@@ -86,313 +130,122 @@ class LimePage extends Component {
         userId: userRole?.userId,
         isAdmin: userRole?.isAdmin,
       });
-      this.setState({ 
-        assistantText: resp.text, 
-        assistantLoading: false,
-      });
+      if (!this.unmounted) this.setState({ assistantText: resp.text, assistantLoading: false });
     } catch (e) {
       console.error(e);
-      this.setState({ assistantText: `Error: ${e.message}`, assistantLoading: false });
+      if (!this.unmounted) this.setState({ assistantText: `Error: ${e.message}`, assistantLoading: false });
       notify.error(e, 'AI Assistant Error');
     }
   }
 
-  async componentDidMount() {
-    const modelId = getLastPath();
-    // read optional sampleId from query string
-    const { sampleId: sampleIdParam, predictionId: predictionIdParam } = getFlowParams();
-    const sampleIdFromQuery = sampleIdParam !== null ? parseInt(sampleIdParam, 10) : null;
-    if (isModelIdPresent()) {
-      this.setState({ modelId, label: getLabelsListXAI(modelId)[1] });
-      // Only fetch test-set predictions for non flow-based mode
-      if (!predictionIdParam) {
-        const predictions = await requestPredictionsModel(modelId);
-        this.setState({ predictions });
-      }
-      if (Number.isInteger(sampleIdFromQuery)) {
-        // Apply the sampleId; auto-run LIME only for signed-in users (running LIME needs a sign-in)
-        this.setState({ sampleId: sampleIdFromQuery }, async () => {
-          if (this.props.userRole?.isSignedIn) await this.handleLimeClick();
-        });
-      }
-    }
-    this.props.fetchAllModels();
-  }
-
-  componentWillUnmount() {
-    // Pages are left without a reload: stop polling the explanation status
-    clearInterval(this.intervalId);
-  }
-
-  handleContributionsChange(checkedValues){
-    const positiveChecked = checkedValues.includes('Positive');
-    const negativeChecked = checkedValues.includes('Negative');
-    this.setState({ positiveChecked, negativeChecked });
-  };
-
-  async componentDidUpdate(prevProps, prevState) {
-    const { modelId, label, limeValues, sampleId } = this.state;
-    const { xaiStatus } = this.props;
-
-    if (prevState.label !== label && prevState.modelId === modelId) {
-      await this.fetchNewValues(modelId, label);
-    }
-
-    if (prevProps.xaiStatus.isRunning === true && xaiStatus.isRunning === false) {
-      // Clear any old polling interval if it exists
-      if (this.intervalId) {
-        clearInterval(this.intervalId);
-        this.intervalId = null;
-      }
-      this.setState({ isRunning: false, isLabelEnabled: true });
-      await this.fetchNewValues(modelId, label);
-      // If flow-based (predictionId present), fetch instance probabilities for pie chart
-      const { predictionId: predictionIdParam } = getFlowParams();
-      if (predictionIdParam && (!this.state.dataTableProbs || this.state.dataTableProbs.length === 0)) {
-        try {
-          const probs = await fetchInstanceProbs({ serverUrl: SERVER_URL, modelId });
-          if (probs) {
-            const malware = Number(probs.malware || 0);
-            const normal = Number(probs.normal || Math.max(0, 1 - malware));
-            const dataTableProbs = [
-              { key: 0, label: 'Normal traffic', probability: normal.toFixed(6) },
-              { key: 1, label: 'Malware traffic', probability: malware.toFixed(6) },
-            ];
-            const pieData = [
-              { type: 'Normal', value: parseFloat((normal * 100).toFixed(2)) },
-              { type: 'Malware', value: parseFloat((malware * 100).toFixed(2)) },
-            ];
-            this.setState({ dataTableProbs, pieData });
-          }
-        } catch (e) {
-          // ignore errors fetching instance probs
-        }
-      }
-    }
-
-    // Check if limeValues state is updated and clear the interval if it is
-    if (prevState.limeValues !== limeValues && limeValues.length > 0) {
-      this.setState({ isLabelEnabled: true });
-      clearInterval(this.intervalId);
-    }
-
-    if (prevState.sampleId !== sampleId || prevState.modelId !== modelId) {
-      if (modelId) {
-        const predictions = await requestPredictionsModel(modelId);
-        this.setState({ predictions });
-      } else {
-        this.setState({ predictions: null });
-      }
-    }
-  }
-
-  // Pay attention to re-render
-  shouldComponentUpdate(nextProps, nextState) {
-    const { models, xaiStatus } = this.props;
-    const { modelId, label, limeValues, positiveChecked, negativeChecked, maxDisplay, maskedFeatures, assistantLoading, assistantText } = this.state;
-    return (
-      models !== nextProps.models ||
-      modelId !== nextState.modelId ||
-      label !== nextState.label ||
-      limeValues !== nextState.limeValues ||
-      xaiStatus.isRunning !== nextProps.xaiStatus.isRunning ||
-      assistantLoading !== nextState.assistantLoading ||
-      assistantText !== nextState.assistantText ||
-      (limeValues === nextState.limeValues &&
-        (positiveChecked !== nextState.positiveChecked ||
-          negativeChecked !== nextState.negativeChecked ||
-          maxDisplay !== nextState.maxDisplay ||
-          maskedFeatures !== nextState.maskedFeatures))
-    );
-  }
-
-  async handleLimeClick() {
-    const { modelId, sampleId, maxDisplay } = this.state;
-    const { predictionId: predictionIdParam } = getFlowParams();
-
-    // Only fetch test-set predictions for non flow-based mode
-    const predictions = predictionIdParam ? null : await requestPredictionsModel(modelId);
-
+  handleContributionsChange = (checkedValues) => {
     this.setState({
-      isRunning: true,
-      limeValues: [],
-      pieData: [],
-      dataTableProbs: [],
-      isLabelEnabled: false,
-      predictions
+      positiveChecked: checkedValues.includes('Positive'),
+      negativeChecked: checkedValues.includes('Negative'),
     });
-
-    // Use Redux action which handles queue-based processing
-    // The saga will handle polling and updating status
-    this.props.fetchRunLime(modelId, sampleId, maxDisplay);
-
-    // TODO: refactor code ?
-    try {
-      const predictedProbsResponse = await fetch(`${SERVER_URL}/api/models/${modelId}/probabilities`, {
-        method: 'GET',
-      });
-      const predictedProbsData = await predictedProbsResponse.json();
-      const predictedProbs = predictedProbsData.probs;
-      const linesProbs = predictedProbs.split('\n');
-      const dataProbs = linesProbs.slice(1).map(line => line.split(','));
-      const yProbs = dataProbs.map(row => row.map(val => parseFloat(val)));
-
-    let dataTableProbs = [];
-    let pieData = [];
-    dataTableProbs = [
-      {
-        key: 0,
-        label: 'Normal traffic',
-        probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][0].toFixed(6) : '-'
-      },
-      {
-        key: 1,
-        label: 'Malware traffic',
-        probability: sampleId && yProbs[sampleId] ? yProbs[sampleId][1].toFixed(6) : '-'
-      }
-    ];
-
-    pieData = sampleId ? yProbs[sampleId].map((prob, i) => {
-      const percentage = parseFloat((prob * 100).toFixed(2));
-      return {
-        type: `${AD_OUTPUT_LABELS[i]}`,
-        value: percentage,
-      };
-    }) : [];
-
-      this.setState({
-        pieData: pieData,
-        dataTableProbs: dataTableProbs,
-      });
-    } catch (error) {
-      console.error('[LIME] Error fetching predicted probabilities:', error);
-      // Continue without probabilities - LIME can still work
-    }
   }
 
-  async fetchNewValues(modelId, label) {
-    const labelsList = getLabelsListXAI(this.state.modelId);
-    const labelIndex = labelsList.indexOf(label);
+  cancelRun() {
+    if (this.runAbort) this.runAbort.abort();
+    this.runAbort = null;
+  }
 
-    if (labelIndex === -1) {
-      console.error(`[LIME fetchNewValues] Invalid label: ${label}, labelsList:`, labelsList);
+  /** LIME Explain: the flow of the URL in flow mode, else the test-set sample. */
+  runExplanation = async () => {
+    const { modelId, sampleId, predictions } = this.state;
+    if (!modelId) return;
+    const { isFlowBased, predictionId, sampleId: flowSessionId } = getFlowParams();
+    if (isFlowBased && !predictionId) {
+      // A flow without a saved prediction: nothing the server can read it from
+      notify.error(new Error('This flow has no saved prediction to explain'), 'LIME');
       return;
     }
-
-    const limeValuesUrl = `${LIME_URL}/explanations/${modelId}/${labelIndex}`;
-    
-    try {
-      const limeValues = await fetch(limeValuesUrl).then(res => res.json());
-
-      if (JSON.stringify(limeValues) !== JSON.stringify(this.state.limeValues)) {
-        this.setState({ limeValues });
+    if (!isFlowBased) {
+      const count = countSamples(predictions);
+      if (!Number.isInteger(sampleId) || sampleId < 0 || (count !== null && sampleId >= count)) {
+        notify.error(new Error(count !== null
+          ? `Sample ID must be between 0 and ${count - 1} (the test set has ${count} samples)`
+          : 'Enter a sample ID'), 'LIME');
+        return;
       }
-    } catch (error) {
-      console.error('[LIME fetchNewValues] Error fetching LIME values:', error);
+    }
+    this.cancelRun();
+    const controller = new AbortController();
+    this.runAbort = controller;
+    const { signal } = controller;
+    this.setState({
+      isRunning: true, progress: null, jobId: null, limeValues: [], pieData: [], dataTableProbs: [],
+      assistantText: '', assistantLoading: false,
+      explainedSampleId: isFlowBased ? flowSessionId : sampleId,
+    });
+    try {
+      // LIME computes every feature: the slider only slices
+      const [kind, config] = isFlowBased
+        ? ['lime-flow', flowConfig(modelId, XAI_MAX_FEATURES)]
+        : ['lime', { modelId, sampleId, numberFeature: XAI_MAX_FEATURES }];
+      const { jobId } = await runXaiJob(kind, config, {
+        signal,
+        onQueued: (id) => this.setState({ jobId: id }),
+        onProgress: (s) => { if (!signal.aborted) this.setState({ progress: typeof s.progress === 'number' ? s.progress : null }); },
+      });
+      const [values, probs] = await Promise.all([
+        fetchXaiJobFile(jobId, XAI_FILES.limeConditions(this.state.label), { signal }),
+        fetchXaiJobFile(jobId, XAI_FILES.instanceProbs, { signal }),
+      ]);
+      if (signal.aborted || this.unmounted) return;
+      this.setState({
+        isRunning: false,
+        progress: null,
+        limeValues: Array.isArray(values) ? values : [],
+        ...probsToDisplay(probs),
+      });
+      if (!Array.isArray(values)) notify.warning('No LIME values', 'The explanation wrote no values');
+    } catch (e) {
+      if (isAbort(e) || signal.aborted) return;
+      this.setState({ isRunning: false, progress: null });
+      notify.error(e, 'LIME failed');
     }
   }
 
   render() {
     const {
-      modelId,
-      sampleId,
-      maxDisplay,
-      positiveChecked,
-      negativeChecked,
-      maskedFeatures,
-      isRunning,
-      limeValues,
-      pieData,
-      dataTableProbs,
-      predictions,
+      modelId, sampleId, maxDisplay, positiveChecked, negativeChecked, maskedFeatures, isRunning, progress,
+      limeValues, pieData, dataTableProbs, predictions, explainedSampleId,
     } = this.state;
-    const { models, } = this.props;
+    const { models } = this.props;
 
     const modelsOptions = getFilteredModelsOptions(models);
-    const selectFeaturesOptions = getFilteredFeaturesOptions();
+    const selectFeaturesOptions = getFilteredFeaturesOptions(modelId, models);
+    const { isFlowBased, sampleId: flowSessionId } = getFlowParams();
 
-    // Check if this is from prediction context (either has predictionId or fromPrediction flag)
-    const urlParams = new URLSearchParams(window.location.search);
-    const isFlowBased = !!(urlParams.get('predictionId') || urlParams.get('fromPrediction'));
-    
-    let sampleTrueLabel = "";
-    if (!isFlowBased && predictions && Number.isInteger(sampleId) && sampleId >= 0) {
-      sampleTrueLabel = getTrueLabel(modelId, predictions, sampleId);
-    }
+    const sampleCount = isFlowBased ? null : countSamples(predictions);
+    const shownSample = explainedSampleId !== null ? explainedSampleId : (isFlowBased ? flowSessionId : sampleId);
+    const sampleOutOfRange = !isFlowBased && sampleCount !== null && Number.isInteger(sampleId) && sampleId >= sampleCount;
+    // Ground truth of the explained test-set sample (none for flows of a prediction)
+    const sampleTrueLabel = (!isFlowBased && predictions && Number.isInteger(shownSample))
+      ? getTrueLabel(modelId, predictions, shownSample)
+      : '';
 
     const pieConfig = {
       appendPadding: 10,
       data: pieData,
       angleField: 'value',
       colorField: 'type',
-      color: ({ type }) => {
-        // Check if the type indicates malware/attack (case-insensitive)
-        const typeLower = String(type).toLowerCase();
-        const isMalware = typeLower.includes('malware') || 
-                         typeLower.includes('attack') || 
-                         typeLower.includes('ddos') ||
-                         typeLower.includes('malicious') ||
-                         type === '1';
-        return isMalware ? colors.error : colors.primary;
-      },
+      color: ({ type }) => (isMalwareType(type) ? colors.error : colors.primary),
       radius: 1,
       label: {
         type: 'inner',
         offset: '-50%',
         content: '{value}%',
-        style: {
-          textAlign: 'center',
-          fontSize: 18,
-          fill: '#fff',
-        },
+        style: { textAlign: 'center', fontSize: 18, fill: '#fff' },
         autoRotate: false,
       },
       interactions: [{ type: 'element-highlight' }],
     };
 
-    //const sortedValuesLime = limeValues.slice().sort((a, b) => b.value - a.value);
-    //const notZeroSortedValuesLime = sortedValuesLime.filter(d => d.value !== 0);
-    const filteredValuesLime = limeValues.filter((d) => {
-      if (d.value > 0 && positiveChecked) return true;
-      if (d.value < 0 && negativeChecked) return true;
-      return false;
+    const toDisplayLime = filterContributions(limeValues, {
+      valueKey: 'value', positive: positiveChecked, negative: negativeChecked, masked: maskedFeatures, max: maxDisplay,
     });
-
-    const filteredMaskedValuesLime = filteredValuesLime.filter(obj =>
-      !maskedFeatures.some(feature => obj.feature.includes(feature)));
-
-    const limeValuesBarConfig = {
-      data: filteredMaskedValuesLime.slice(0, maxDisplay),
-      isStack: true,
-      xField: 'value',
-      yField: 'feature',
-      //seriesField: "value",
-      label: false,
-      color: (d) => {
-        return d.value > 0 ? "#0693e3" : "#EB144C";
-      },
-      barStyle: (d) => {
-        return {
-          /* https://casesandberg.github.io/react-color/ */
-          //color: d.value > 0 ? "#0693e3" : "#EB144C",
-          fill: d.value > 0 ? "#0693e3" : "#EB144C"
-        };
-      },
-      legend: false,
-      tooltip: {
-        showMarkers: false,
-        customItems: (items) => {
-          return items.map((it) => {
-            const val = it?.data?.value ?? 0;
-            return {
-              ...it,
-              color: val > 0 ? '#0693e3' : '#EB144C',
-            };
-          });
-        },
-      },
-      interactions: [],
-    };
 
     const subTitle = isModelIdPresent() ?
       `Local Interpretable Model-Agnostic Explanations (LIME) of the model ${modelId}` :
@@ -401,9 +254,9 @@ class LimePage extends Component {
     return (
       <PageLayout pageTitle="LIME Explanations" pageSubTitle={subTitle} pageHelp={LIME_HELP}>
         <AccessNotice need="signin" action="run LIME explanations" />
-        
+
         <SectionTitle>Configuration</SectionTitle>
-        
+
         <Panel>
           <Form layout="vertical" name="control-hooks">
             <Row gutter={24}>
@@ -412,42 +265,45 @@ class LimePage extends Component {
                   <Tooltip title="Select a model to perform LIME method.">
                     <ModelSelect models={modelsOptions}
                       placeholder="Select a model ..."
-                      value={this.state.modelId}
+                      value={modelId}
                       disabled={isModelIdPresent()}
                       onChange={(value) => {
-                        if (value) {
-                          this.setState({ label: getLabelsListXAI(value)[1] });
-                        } else {
-                          this.setState({ label: getLabelsListAppXAI()[1] });
-                        }
+                        this.cancelRun();
+                        this.predictionsModel = null;
                         this.setState({
+                          label: value ? getLabelsListXAI(value)[1] : getLabelsListAppXAI()[1],
                           modelId: value,
+                          isRunning: false,
+                          jobId: null,
+                          explainedSampleId: null,
                           limeValues: [],
                           pieData: [],
                           dataTableProbs: [],
-                          isLabelEnabled: false,
                           predictions: null,
                           assistantText: '',
                           assistantLoading: false
-                        });
+                        }, () => { if (value && !isFlowBased) this.loadPredictions(value); });
                       }}
                     />
                   </Tooltip>
                 </Form.Item>
               </Col>
               <Col xs={24} lg={12}>
-                <Form.Item label="Sample ID">
-                  <Tooltip title="Select a sample to be explained.">
-                    <InputNumber min={1} defaultValue={6} style={{ width: '100%' }}
-                      value={this.state.sampleId}
-                      onChange={v => this.setState({
-                        sampleId: v,
-                        limeValues: [],
-                        pieData: [],
-                        dataTableProbs: [],
-                        isLabelEnabled: false
-                      })}
-                    />
+                <Form.Item
+                  label={isFlowBased ? 'Flow (session ID)' : 'Sample ID'}
+                  validateStatus={sampleOutOfRange ? 'error' : undefined}
+                  help={sampleOutOfRange ? `The test set has ${sampleCount} samples (0 to ${sampleCount - 1})` : undefined}
+                >
+                  <Tooltip title={isFlowBased ? 'The flow of the prediction being explained' : 'Row of the test set to explain (from 0).'}>
+                    {isFlowBased ? (
+                      <Input style={{ width: '100%' }} value={flowSessionId ?? ''} disabled data-testid="lime-sample-id" />
+                    ) : (
+                      <InputNumber min={0} precision={0}
+                        style={{ width: '100%' }} data-testid="lime-sample-id"
+                        value={sampleId}
+                        onChange={v => this.setState({ sampleId: v })}
+                      />
+                    )}
                   </Tooltip>
                 </Form.Item>
               </Col>
@@ -455,7 +311,7 @@ class LimePage extends Component {
                 <Form.Item label="Features to display">
                   <Slider
                     marks={XAI_SLIDER_MARKS}
-                    min={1} max={30}
+                    min={1} max={XAI_MAX_FEATURES}
                     value={maxDisplay}
                     onChange={v => this.setState({ maxDisplay: v })}
                   />
@@ -465,7 +321,7 @@ class LimePage extends Component {
                 <Form.Item label="Contributions to display">
                   <Checkbox.Group
                     options={['Positive', 'Negative']}
-                    defaultValue={['Positive', 'Negative']}
+                    value={[...(positiveChecked ? ['Positive'] : []), ...(negativeChecked ? ['Negative'] : [])]}
                     onChange={this.handleContributionsChange}
                   />
                 </Form.Item>
@@ -477,7 +333,8 @@ class LimePage extends Component {
                     style={{ width: '100%' }}
                     allowClear
                     placeholder="Select feature(s) ..."
-                    onChange={v => this.setState({ maskedFeatures: v })}
+                    value={maskedFeatures}
+                    onChange={v => this.setState({ maskedFeatures: v || [] })}
                     optionLabelProp="label"
                     options={selectFeaturesOptions}
                   />
@@ -485,18 +342,21 @@ class LimePage extends Component {
               </Col>
             </Row>
           </Form>
-          <Flex gap={8} justify="flex-end" wrap="wrap">
+          <Flex gap={8} justify="flex-end" wrap="wrap" align="center">
+            {isRunning && typeof progress === 'number' && (
+              <Typography.Text type="secondary" data-testid="lime-progress">{`Explaining... ${progress}%`}</Typography.Text>
+            )}
             <GatedButton need="admin" tooltip="Get AI explanation of LIME results"
               htmlType="button"
-              onClick={() => this.handleAskAssistantLime()}
-              disabled={!this.state.modelId || this.state.limeValues.length === 0}
+              onClick={this.handleAskAssistantLime}
+              disabled={!modelId || limeValues.length === 0}
               loading={this.state.assistantLoading}
             >
               Ask Assistant
             </GatedButton>
-            <GatedButton need="signin" type="primary"
-              onClick={this.handleLimeClick}
-              disabled={isRunning || !this.state.modelId}
+            <GatedButton need="signin" type="primary" data-testid="lime-explain"
+              onClick={this.runExplanation}
+              disabled={isRunning || !modelId || sampleOutOfRange}
               loading={isRunning}
             >
               LIME Explain
@@ -505,36 +365,38 @@ class LimePage extends Component {
         </Panel>
 
         <SectionTitle>Results</SectionTitle>
-        
+
         <Row gutter={16}>
           <Col xs={24} lg={12}>
             <Panel
+              data-testid="lime-chart"
               title="LIME Explanation"
               description="Local model explanation showing feature contributions to the prediction"
             >
-              {limeValuesBarConfig.data.length > 0 ? (
-                <Bar {...limeValuesBarConfig} />
+              {toDisplayLime.length > 0 ? (
+                <XaiBar data={toDisplayLime} valueKey="value" />
               ) : (
-                <EmptyState description="Run LIME Explain to see the feature contributions" />
+                isRunning
+                  ? <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spin /></div>
+                  : <EmptyState description="Run LIME Explain to see the feature contributions" />
               )}
             </Panel>
           </Col>
 
           <Col xs={24} lg={12}>
             <Panel
-              title={`Prediction - Sample ID ${sampleId}`}
+              data-testid="lime-prediction"
+              title={isFlowBased ? `Prediction - Flow ${shownSample ?? ''}` : `Prediction - Sample ID ${shownSample ?? ''}`}
               description="Model's predicted probabilities for normal and malicious traffic classes"
             >
-              {!isFlowBased && sampleTrueLabel && (() => {
-                const isMalware = sampleTrueLabel.toLowerCase().includes('malware') || sampleTrueLabel === '1';
-                return (
-                  <Alert
-                    type={isMalware ? 'error' : 'info'}
-                    style={{ marginBottom: 16 }}
-                    message={<><strong>Ground truth</strong> {sampleTrueLabel}</>}
-                  />
-                );
-              })()}
+              {sampleTrueLabel && (
+                <Alert
+                  type={isMalwareType(sampleTrueLabel) ? 'error' : 'info'}
+                  style={{ marginBottom: 16 }}
+                  data-testid="lime-ground-truth"
+                  message={<><strong>Ground truth</strong> {sampleTrueLabel}</>}
+                />
+              )}
               {pieData.length > 0 ? (
                 <Row gutter={16} align="middle">
                   <Col xs={24} md={8}>
@@ -543,9 +405,10 @@ class LimePage extends Component {
                       dataSource={dataTableProbs}
                       pagination={false}
                       size="small"
+                      data-testid="lime-probs"
                     />
                   </Col>
-                  <Col xs={24} md={16} style={{ minWidth: 0 }}>
+                  <Col xs={24} md={16} style={{ minWidth: 0 }} data-testid="lime-pie">
                     <Pie {...pieConfig} />
                   </Col>
                 </Row>
@@ -553,28 +416,12 @@ class LimePage extends Component {
                 <EmptyState description="Run LIME Explain to see the predicted probabilities" />
               )}
             </Panel>
-            
-            {/* AI Assistant Explanation Card - Right Side */}
-            {(this.state.assistantText || this.state.assistantLoading) && (
-              <Panel
-                title="AI Assistant Explanation"
-                description="AI-generated explanation of the LIME results to help interpret the model's decision"
-              >
-                {this.state.assistantLoading ? (
-                  <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
-                    <Spin size="large" />
-                  </div>
-                ) : (
-                  <>
-                    <div className="assistant-markdown">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {this.state.assistantText || ''}
-                      </ReactMarkdown>
-                    </div>
-                  </>
-                )}
-              </Panel>
-            )}
+
+            <AssistantPanel
+              text={this.state.assistantText}
+              loading={this.state.assistantLoading}
+              description="AI-generated explanation of the LIME results to help interpret the model's decision"
+            />
           </Col>
         </Row>
       </PageLayout>
@@ -582,14 +429,10 @@ class LimePage extends Component {
   }
 }
 
-const mapPropsToStates = ({ models, xaiStatus }) => ({
-  models, xaiStatus,
-});
+const mapPropsToStates = ({ models }) => ({ models });
 
 const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
-  fetchRunLime: (modelId, sampleId, numberFeatures) =>
-    dispatch(requestRunLime({ modelId, sampleId, numberFeatures })),
 });
 
 // HOC to inject userRole

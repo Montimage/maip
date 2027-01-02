@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layout, Card, Alert } from 'antd';
+import { Layout } from 'antd';
 import { Navigate } from 'react-router-dom';
 // Same import style as index.js: require() would load a second copy of Clerk without the provider
 import { SignIn } from '@clerk/clerk-react';

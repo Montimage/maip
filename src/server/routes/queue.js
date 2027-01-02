@@ -5,6 +5,7 @@
  */
 
 const express = require('express');
+const { QUEUES, TERMINAL, subscribe } = require('../queue/jobEvents');
 const { ownsSession, publicJobStatus } = require('../utils/ownership');
 const router = express.Router();
 
@@ -63,6 +64,7 @@ router.get('/status/:queueName/:jobId', async (req, res) => {
     const { queueName, jobId } = req.params;
     
     const status = await getJobStatus(jobId, queueName);
+    if (status.status === 'not-found') return res.status(404).json({ success: false, ...status });
     // Job ids are sequential: only the job's owner (or an admin) may read it
     if (status.data && !ownsSession(req, status.data)) {
       return res.status(404).json({ success: false, message: 'Job not found' });
@@ -80,6 +82,63 @@ router.get('/status/:queueName/:jobId', async (req, res) => {
       message: error.message
     });
   }
+});
+
+/**
+ * @route GET /api/queue/events/:queueName/:jobId
+ * @desc Server-Sent Events: a "status" event (same body as /status) now and on every progress,
+ *       completion or failure of the job; the stream ends when the job is completed or failed.
+ *       404 for unknown jobs and jobs of other users.
+ */
+router.get('/events/:queueName/:jobId', async (req, res) => {
+  const { queueName, jobId } = req.params;
+  if (!QUEUES[queueName]) return res.status(404).json({ success: false, message: `Unknown queue: ${queueName}` });
+
+  let closed = false;
+  let unsubscribe = () => {};
+  let ping = null;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    unsubscribe();
+    clearInterval(ping);
+    res.end();
+  };
+  const send = (status) => {
+    res.write(`event: status\ndata: ${JSON.stringify(publicJobStatus(req, status))}\n\n`);
+    if (res.flush) res.flush(); // compression middleware
+    if (TERMINAL.has(status.status)) close();
+  };
+  // Subscribe before the first read, so that a completion in between is not missed
+  let pending = Promise.resolve();
+  unsubscribe = subscribe(queueName, jobId, () => {
+    pending = pending.then(async () => {
+      if (closed) return;
+      try { send(await getJobStatus(jobId, queueName)); } catch (e) { close(); }
+    });
+  });
+
+  let status;
+  try {
+    status = await getJobStatus(jobId, queueName);
+  } catch (e) {
+    unsubscribe();
+    return res.status(500).json({ success: false, message: e.message });
+  }
+  if (status.status === 'not-found' || (status.data && !ownsSession(req, status.data))) {
+    unsubscribe();
+    return res.status(404).json({ success: false, status: 'not-found', message: 'Job not found' });
+  }
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no', // nginx: do not buffer the stream
+  });
+  ping = setInterval(() => { res.write(': ping\n\n'); if (res.flush) res.flush(); }, 20000);
+  req.on('close', close);
+  send(status);
+  return null;
 });
 
 /**

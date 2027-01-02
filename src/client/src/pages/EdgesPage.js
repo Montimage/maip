@@ -8,8 +8,10 @@ import {
 } from '@ant-design/icons';
 import PageLayout from '../components/PageLayout';
 import { SERVER_URL } from '../constants';
+import { apiError } from '../api';
 import { EmptyState, ModelSelect, Panel, SectionTitle, StatusTag } from '../components/ui';
 import notify from '../utils/notify';
+import { isAbort, pollUntil } from '../utils/jobs';
 
 const { Text, Paragraph } = Typography;
 const API = `${SERVER_URL}/api/edges`;
@@ -27,6 +29,29 @@ async function api(path, { method = 'GET', body } = {}) {
 
 const fail = (title) => (e) => notify.error(e, title);
 const when = (ms) => (ms ? new Date(ms).toLocaleString() : '-');
+const POLL_MS = 5000;
+// Auto-refresh stops after this long (e.g. an analysis stuck in "preparing"); Resume restarts it
+const MAX_FOLLOW_MS = 30 * 60 * 1000;
+const ANALYSING = ['preparing', 'predicting'];
+/** Short form of an SSH host key fingerprint ("SHA256:abcdef..." -> "abcdef123456…"). */
+const shortKey = (k) => {
+  const body = String(k || '').replace(/^SHA256:/i, '');
+  return body.length > 12 ? `${body.slice(0, 12)}…` : body;
+};
+
+/** Runs `fn` with a per-key busy flag (button loading states). */
+function useBusy() {
+  const [busy, setBusy] = useState({});
+  const run = useCallback(async (key, fn) => {
+    setBusy((b) => ({ ...b, [key]: true }));
+    try {
+      return await fn();
+    } finally {
+      setBusy((b) => { const next = { ...b }; delete next[key]; return next; });
+    }
+  }, []);
+  return [busy, run];
+}
 
 function AddEdgeModal({ open, onClose, onAdded }) {
   const [form] = Form.useForm();
@@ -171,7 +196,9 @@ function AlertsModal({ target, onClose }) {
   useEffect(() => {
     if (!target) return;
     setData(null);
-    api(`/${target.edge.id}/sessions/${target.session.sessionId}/alerts`).then(setData).catch(fail('Could not load the alerts'));
+    api(`/${target.edge.id}/sessions/${target.session.sessionId}/alerts`)
+      .then(setData)
+      .catch((e) => { setData({ alerts: [] }); fail('Could not load the alerts')(e); });
   }, [target]);
   if (!target) return null;
   const columns = [
@@ -188,7 +215,7 @@ function AlertsModal({ target, onClose }) {
         size="small"
         rowKey={(a, i) => `${a.code}-${a.srcIp}-${a.dstIp}-${i}`}
         loading={!data}
-        dataSource={data ? data.alerts : []}
+        dataSource={data && Array.isArray(data.alerts) ? data.alerts : []}
         columns={columns}
         pagination={{ pageSize: 10 }}
         locale={{ emptyText: 'No alerts yet. During a capture, alerts arrive a few seconds after they are detected.' }}
@@ -204,8 +231,9 @@ function AnalyseModal({ target, onClose, onStarted }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!target) return;
-    fetch(`${SERVER_URL}/api/models`).then((r) => r.json())
-      .then((d) => setModels(d.models || []))
+    fetch(`${SERVER_URL}/api/models`)
+      .then(async (r) => { if (!r.ok) throw await apiError(r); return r.json(); })
+      .then((d) => setModels(Array.isArray(d && d.models) ? d.models : []))
       .catch(fail('Could not load the models'));
   }, [target]);
   if (!target) return null;
@@ -265,16 +293,18 @@ function EdgeDetail({ edge, onChanged, onAlerts, onAnalyse }) {
   const [iface, setIface] = useState();
   const [engine, setEngine] = useState('both');
   const [busy, setBusy] = useState(false);
+  const [stopping, runStop] = useBusy();
 
   const load = useCallback(() => {
     if (!edge.agentPinned) return;
     setError(null);
     api(`/${edge.id}/status`).then((s) => {
-      setStatus(s);
-      setIface((cur) => cur || (s.interfaces.find((i) => i.state === 'up' && !/^(lo|docker|br-|veth)/.test(i.name)) || {}).name);
+      const interfaces = Array.isArray(s && s.interfaces) ? s.interfaces : [];
+      setStatus({ ...s, interfaces, versions: (s && s.versions) || {} });
+      setIface((cur) => cur || (interfaces.find((i) => i.state === 'up' && !/^(lo|docker|br-|veth)/.test(i.name)) || {}).name);
     }).catch((e) => setError(e.message));
   }, [edge.id, edge.agentPinned]);
-  useEffect(load, [load]);
+  useEffect(() => { load(); }, [load]);
 
   const start = async () => {
     setBusy(true);
@@ -287,9 +317,9 @@ function EdgeDetail({ edge, onChanged, onAlerts, onAnalyse }) {
       setBusy(false);
     }
   };
-  const stop = (s) => api(`/${edge.id}/sessions/${s.sessionId}`, { method: 'DELETE' })
+  const stop = (s) => runStop(s.sessionId, () => api(`/${edge.id}/sessions/${s.sessionId}`, { method: 'DELETE' })
     .then((r) => { notify.success('Capture stopped', `Files are in report ${r.reportId}.`); onChanged(); })
-    .catch(fail('Could not stop the capture'));
+    .catch(fail('Could not stop the capture')));
 
   if (!edge.agentPinned) return <Text type="secondary">Set up the agent to capture on this edge.</Text>;
   const sessionColumns = [
@@ -317,7 +347,7 @@ function EdgeDetail({ edge, onChanged, onAlerts, onAnalyse }) {
           {s.engine !== 'security' && (
             <Button
               size="small"
-              disabled={['preparing', 'predicting'].includes(s.analysis && s.analysis.status)}
+              disabled={ANALYSING.includes(s.analysis && s.analysis.status)}
               onClick={() => onAnalyse({ edge, session: s })}
             >
               Analyse
@@ -325,7 +355,7 @@ function EdgeDetail({ edge, onChanged, onAlerts, onAnalyse }) {
           )}
           {!s.stoppedAt && (
             <Popconfirm title="Stop this capture?" onConfirm={() => stop(s)}>
-              <Button size="small" danger>Stop</Button>
+              <Button size="small" danger loading={!!stopping[s.sessionId]} data-testid="edge-capture-stop">Stop</Button>
             </Popconfirm>
           )}
         </Space>
@@ -355,11 +385,11 @@ function EdgeDetail({ edge, onChanged, onAlerts, onAnalyse }) {
             { value: 'security', label: 'Rule-based alerts only (mmt-security)' },
           ]}
         />
-        <Button type="primary" onClick={start} loading={busy} disabled={!iface}>Start capture</Button>
+        <Button type="primary" onClick={start} loading={busy} disabled={!iface} data-testid="edge-capture-start">Start capture</Button>
         <Button icon={<ReloadOutlined />} onClick={load}>Refresh</Button>
-        {status && <Text type="secondary">MMT: probe {status.versions['mmt-probe']}, security {status.versions['mmt-security']}, dpi {status.versions['mmt-dpi']}</Text>}
+        {status && <Text type="secondary">MMT: probe {status.versions['mmt-probe'] || '?'}, security {status.versions['mmt-security'] || '?'}, dpi {status.versions['mmt-dpi'] || '?'}</Text>}
       </Space>
-      <Table size="small" rowKey="sessionId" dataSource={edge.sessions} columns={sessionColumns} scroll={{ x: 'max-content' }} pagination={{ pageSize: 5, hideOnSinglePage: true }} />
+      <Table size="small" rowKey="sessionId" dataSource={edge.sessions || []} columns={sessionColumns} scroll={{ x: 'max-content' }} pagination={{ pageSize: 5, hideOnSinglePage: true }} />
     </Space>
   );
 }
@@ -371,22 +401,43 @@ export default function EdgesPage() {
   const [credentials, setCredentials] = useState(null);
   const [alerts, setAlerts] = useState(null);
   const [analyse, setAnalyse] = useState(null);
+  const [busy, runBusy] = useBusy();
+  const [followPaused, setFollowPaused] = useState(false);
+  const [followRun, setFollowRun] = useState(0); // bumped by Resume
 
-  const load = useCallback(() => api('').then((r) => setEdges(r.edges || [])).catch(fail('Could not load the edges')).finally(() => setLoading(false)), []);
+  // silent: background refresh, errors only in the console (no notification every 5 s)
+  const load = useCallback(({ silent = false } = {}) => api('')
+    .then((r) => setEdges(Array.isArray(r.edges) ? r.edges : []))
+    .catch((e) => (silent ? console.warn('[edges] refresh failed:', e.message) : fail('Could not load the edges')(e)))
+    .finally(() => setLoading(false)), []);
+  const reload = useCallback(() => load(), [load]);
   useEffect(() => { load(); }, [load]);
-  // Follow running captures and analyses
+  // Follow running captures and analyses: every 5 s while the tab is visible, for at most MAX_FOLLOW_MS
   const active = edges.some((e) => (e.sessions || []).some((s) => !s.stoppedAt
-    || ['preparing', 'predicting'].includes(s.analysis && s.analysis.status)));
+    || ANALYSING.includes(s.analysis && s.analysis.status)));
   useEffect(() => {
     if (!active) return undefined;
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
-  }, [active, load]);
+    const ctl = new AbortController();
+    setFollowPaused(false);
+    let first = true; // the list was just loaded
+    pollUntil(async () => {
+      if (!first) await load({ silent: true });
+      first = false;
+      return false;
+    }, { intervalMs: POLL_MS, maxIntervalMs: POLL_MS, backoff: 1, timeoutMs: MAX_FOLLOW_MS, signal: ctl.signal })
+      .catch((e) => { if (!isAbort(e)) setFollowPaused(true); });
+    return () => ctl.abort();
+  }, [active, load, followRun]);
 
-  const sync = (edge) => api(`/${edge.id}/sync`, { method: 'POST' })
-    .then((r) => notify.success(`Rules sent to ${edge.name}`, `${r.rules.compiled} compiled, ${r.rules.failed} failed.`))
-    .catch(fail('Could not sync the rules'));
-  const remove = (edge) => api(`/${edge.id}`, { method: 'DELETE' }).then(load).catch(fail('Could not remove the edge'));
+  const sync = (edge) => runBusy(`sync-${edge.id}`, () => api(`/${edge.id}/sync`, { method: 'POST' })
+    .then((r) => {
+      const rules = (r && r.rules) || {};
+      notify.success(`Rules sent to ${edge.name}`, `${rules.compiled ?? 0} compiled, ${rules.failed ?? 0} failed.`);
+    })
+    .catch(fail('Could not sync the rules')));
+  const remove = (edge) => runBusy(`remove-${edge.id}`, () => api(`/${edge.id}`, { method: 'DELETE' })
+    .then(reload)
+    .catch(fail('Could not remove the edge')));
 
   const columns = [
     { title: 'Name', dataIndex: 'name', render: (n) => <Space><CloudServerOutlined />{n}</Space> },
@@ -396,7 +447,7 @@ export default function EdgesPage() {
       title: 'SSH host key',
       dataIndex: 'hostKey',
       render: (k) => (k
-        ? <Tooltip title={k}><Text copyable={{ text: k }} style={{ fontSize: 12, whiteSpace: 'nowrap' }}><SafetyCertificateOutlined /> {k.slice(7, 19)}…</Text></Tooltip>
+        ? <Tooltip title={k}><Text copyable={{ text: String(k) }} style={{ fontSize: 12, whiteSpace: 'nowrap' }}><SafetyCertificateOutlined /> {shortKey(k)}</Text></Tooltip>
         : <Text type="secondary">recorded at first setup</Text>),
     },
     { title: 'Set up', dataIndex: 'provisionedAt', render: when },
@@ -407,10 +458,10 @@ export default function EdgesPage() {
           <Button size="small" type={e.agentPinned ? 'default' : 'primary'} onClick={() => setCredentials({ edge: e, action: 'provision' })}>
             {e.agentPinned ? 'Update agent' : 'Set up agent'}
           </Button>
-          {e.agentPinned && <Button size="small" onClick={() => sync(e)}>Sync rules</Button>}
+          {e.agentPinned && <Button size="small" loading={!!busy[`sync-${e.id}`]} onClick={() => sync(e)}>Sync rules</Button>}
           {e.agentPinned && <Button size="small" onClick={() => setCredentials({ edge: e, action: 'uninstall' })}>Uninstall</Button>}
           <Popconfirm title="Forget this edge?" description="Running captures are stopped. The agent stays on the edge unless you uninstall it first." onConfirm={() => remove(e)}>
-            <Button size="small" danger>Remove</Button>
+            <Button size="small" danger loading={!!busy[`remove-${e.id}`]} data-testid={`edge-remove-${e.name}`}>Remove</Button>
           </Popconfirm>
         </Space>
       ),
@@ -431,30 +482,47 @@ export default function EdgesPage() {
         title={empty ? undefined : `${edges.length} device${edges.length === 1 ? '' : 's'}`}
         description={empty ? undefined : `${capturing} capturing`}
         extra={empty ? undefined : [
-          <Button key="add" type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Register edge</Button>,
-          <Button key="refresh" icon={<ReloadOutlined />} onClick={load}>Refresh</Button>,
+          <Button key="add" type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)} data-testid="edges-register">Register edge</Button>,
+          <Button key="refresh" icon={<ReloadOutlined />} onClick={reload} data-testid="edges-refresh">Refresh</Button>,
         ]}
       >
         {empty ? (
           <EmptyState
             description="No edge devices yet"
-            action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Register your first edge</Button>}
+            action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)} data-testid="edges-register">Register your first edge</Button>}
           />
         ) : (
+          <>
+          {followPaused && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message="Auto-refresh paused after 30 minutes."
+              action={<Button size="small" onClick={() => setFollowRun((n) => n + 1)}>Resume</Button>}
+            />
+          )}
           <Table
+            data-testid="edges-table"
             rowKey="id"
             loading={loading}
             dataSource={edges}
             columns={columns}
             pagination={false}
-            expandable={{ expandedRowRender: (e) => <EdgeDetail edge={e} onChanged={load} onAlerts={setAlerts} onAnalyse={setAnalyse} />, rowExpandable: () => true }}
+            expandable={{ expandedRowRender: (e) => <EdgeDetail edge={e} onChanged={reload} onAlerts={setAlerts} onAnalyse={setAnalyse} />, rowExpandable: () => true }}
           />
+          </>
         )}
       </Panel>
-      <AddEdgeModal open={adding} onClose={() => setAdding(false)} onAdded={load} />
-      <CredentialsModal target={credentials} onClose={() => setCredentials(null)} onDone={load} />
-      <AlertsModal target={alerts} onClose={() => setAlerts(null)} />
-      <AnalyseModal target={analyse} onClose={() => setAnalyse(null)} onStarted={load} />
+      <AddEdgeModal open={adding} onClose={() => setAdding(false)} onAdded={reload} />
+      {/* Keyed per target: each edge / capture starts with a fresh form and state */}
+      {credentials && (
+        <CredentialsModal key={`${credentials.edge.id}-${credentials.action}`} target={credentials} onClose={() => setCredentials(null)} onDone={reload} />
+      )}
+      {alerts && <AlertsModal key={`${alerts.edge.id}-${alerts.session.sessionId}`} target={alerts} onClose={() => setAlerts(null)} />}
+      {analyse && (
+        <AnalyseModal key={`${analyse.edge.id}-${analyse.session.sessionId}`} target={analyse} onClose={() => setAnalyse(null)} onStarted={reload} />
+      )}
     </PageLayout>
   );
 }

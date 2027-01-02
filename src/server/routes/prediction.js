@@ -19,7 +19,7 @@ router.get('/:predictionId/attack', (req, res, next) => {
   const predictionFilePath = `${PREDICTION_PATH}${predictionId}/attacks.csv`;
   isFileExist(predictionFilePath, (ret) => {
     if (!ret) {
-      res.status(401).send(`The prediction file for attack traffic of ${predictionId} does not exist`);
+      res.status(404).send(`The prediction file for attack traffic of ${predictionId} does not exist`);
     } else {
       res.sendFile(predictionFilePath);
     }
@@ -34,7 +34,9 @@ router.get('/:predictionId', (req, res, next) => {
   if (!canAccess(req, 'prediction', predictionId)) return res.status(404).send({ error: 'Prediction not found' });
   readTextFile(`${PREDICTION_PATH}${predictionId}/stats.csv`, (err, prediction) => {
     if (err) {
-      res.status(401).send({ error: 'Something went wrong!' });
+      // unknown prediction, or one still running: not a server error
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return res.status(404).send({ error: `Prediction ${predictionId} not found` });
+      res.status(500).send({ error: 'Something went wrong!' });
     } else {
       res.send({ prediction });
     }

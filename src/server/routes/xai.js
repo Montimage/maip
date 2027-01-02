@@ -1,23 +1,18 @@
 const express = require('express');
-const { canAccess } = require('../utils/ownership');
+const fs = require('fs');
+const path = require('path');
+const { canAccess, ownsSession } = require('../utils/ownership');
 
 const router = express.Router();
 
 const {
-  getXAIStatus,
-  runSHAP,
-  runLIME,
-  runLIMEForFlow,
-  runSHAPForFlow,
   runSHAPQueued,
   runLIMEQueued,
   runSHAPForFlowQueued,
   runLIMEForFlowQueued,
-} = require('../deep-learning/xaiConnector');
-const {
-  isFileExist,
-} = require('../utils/fileUtils');
-
+  xaiJobDir,
+  XAI_JOB_FILES,
+} = require('../services/xai');
 const {
   XAI_PATH,
   AD_OUTPUT_LABELS_SHORT,
@@ -25,255 +20,83 @@ const {
 
 const getLabelsListXAI = (modelId) => AD_OUTPUT_LABELS_SHORT;
 
-router.get('/', (_, res) => {
-  res.send({
-    xaiStatus: getXAIStatus(),
-  });
-});
-
-// Run SHAP for a specific flow instance based on prediction outputs
-router.post('/shap/flow', async (req, res) => {
-  try {
-    const { shapFlowConfig, useQueue } = req.body;
-    if (shapFlowConfig && shapFlowConfig.predictionId && !canAccess(req, 'prediction', shapFlowConfig.predictionId)) {
-      return res.status(404).send({ error: 'Prediction not found' });
-    }
-    if (!shapFlowConfig) {
-      return res.status(401).send({ error: 'Missing SHAP flow configuration. Please read the docs' });
-    }
-    
-    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
-    
-    if (shouldUseQueue) {
-      console.log('[XAI] Using queue-based processing for SHAP flow');
-      const result = await runSHAPForFlowQueued(shapFlowConfig);
-      return res.json(result);
-    }
-    
-    // OLD: Direct processing (blocking)
-    runSHAPForFlow(shapFlowConfig, (xaiStatus) => {
-      res.send(xaiStatus);
-    });
-  } catch (error) {
-    console.error('[XAI] SHAP flow error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
+/**
+ * Queues an explanation: { jobId, queueName: 'xai-explanations', ... }; results with
+ * GET /api/xai/jobs/:jobId/:file. Bad configurations get 400, an unknown model or prediction 404.
+ */
+const explain = (configKey, runQueued, label) => async (req, res) => {
+  const config = req.body && req.body[configKey];
+  if (!config) return res.status(400).send({ error: `Missing ${label} configuration. Please read the docs` });
+  if (config.predictionId && !canAccess(req, 'prediction', config.predictionId)) {
+    return res.status(404).send({ error: 'Prediction not found' });
   }
-});
-
-router.post('/shap', async (req, res) => {
+  const statusOf = (msg) => (/does not exist/.test(msg) ? 404 : 400);
   try {
-    const { shapConfig, useQueue } = req.body;
-    if (!shapConfig) {
-      return res.status(401).send({
-        error: 'Missing SHAP configuration. Please read the docs',
-      });
-    }
-    
-    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
-    
-    if (shouldUseQueue) {
-      console.log('[XAI] Using queue-based processing for SHAP');
-      const result = await runSHAPQueued(shapConfig);
-      return res.json(result);
-    }
-    
-    // OLD: Direct processing (blocking) - only if useQueue=false
-    console.log('[XAI] Using direct processing (blocking) for SHAP');
-    runSHAP(shapConfig, (xaiStatus) => {
-      res.send(xaiStatus);
-    });
+    return res.json(await runQueued(config, req.userId || null));
   } catch (error) {
-    console.error('[XAI] SHAP error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
+    // validation errors (unknown model, missing fields) are plain Errors; Redis/queue failures are not
+    console.error(`[XAI] ${label}:`, error.message);
+    return res.status(/does not exist|[Mm]issing|[Uu]nknown|required/.test(error.message) ? statusOf(error.message) : 500)
+      .send({ error: error.message });
   }
-});
+};
 
-// Get instance-level predicted probabilities (flow-based LIME)
-router.get('/lime/instance-probs/:modelId', (req, res) => {
-  const { modelId } = req.params;
-  const modelDir = modelId.replace('.h5', '');
-  const probsFile = `${XAI_PATH}${modelDir}/instance_probs.json`;
-  isFileExist(probsFile, (ret) => {
-    if (!ret) {
-      res.status(404).send(`The instance probabilities file ${probsFile} does not exist`);
-    } else {
-      res.sendFile(probsFile);
-    }
-  });
-});
+router.post('/shap', explain('shapConfig', runSHAPQueued, 'SHAP'));
+router.post('/lime', explain('limeConfig', runLIMEQueued, 'LIME'));
+router.post('/shap/flow', explain('shapFlowConfig', runSHAPForFlowQueued, 'SHAP flow'));
+router.post('/lime/flow', explain('limeFlowConfig', runLIMEForFlowQueued, 'LIME flow'));
 
-// Run LIME for a specific flow instance based on prediction outputs
-router.post('/lime/flow', async (req, res) => {
-  try {
-    const { limeFlowConfig, useQueue } = req.body;
-    if (limeFlowConfig && limeFlowConfig.predictionId && !canAccess(req, 'prediction', limeFlowConfig.predictionId)) {
-      return res.status(404).send({ error: 'Prediction not found' });
-    }
-    if (!limeFlowConfig) {
-      return res.status(401).send({ error: 'Missing LIME flow configuration. Please read the docs' });
-    }
-    
-    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
-    
-    if (shouldUseQueue) {
-      console.log('[XAI] Using queue-based processing for LIME flow');
-      const result = await runLIMEForFlowQueued(limeFlowConfig);
-      return res.json(result);
-    }
-    
-    // OLD: Direct processing (blocking)
-    runLIMEForFlow(limeFlowConfig, (xaiStatus) => {
-      res.send(xaiStatus);
-    });
-  } catch (error) {
-    console.error('[XAI] LIME flow error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
+/** Send xai/<model>/<file>, or 404. */
+const sendXaiFile = (res, modelId, file, what) => {
+  const filePath = path.join(XAI_PATH, path.basename(String(modelId)).replace(/\.h5$/, ''), file);
+  if (!fs.existsSync(filePath)) return res.status(404).send(`No ${what} for model ${modelId} yet`);
+  return res.sendFile(filePath);
+};
 
-router.post('/lime', async (req, res) => {
-  try {
-    const { limeConfig, useQueue } = req.body;
-    if (!limeConfig) {
-      return res.status(401).send({
-        error: 'Missing LIME configuration. Please read the docs',
-      });
-    }
-    
-    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
-    
-    if (shouldUseQueue) {
-      console.log('[XAI] Using queue-based processing for LIME');
-      const result = await runLIMEQueued(limeConfig);
-      return res.json(result);
-    }
-    
-    // OLD: Direct processing (blocking) - only if useQueue=false
-    console.log('[XAI] Using direct processing (blocking) for LIME');
-    runLIME(limeConfig, (xaiStatus) => {
-      res.send(xaiStatus);
-    });
-  } catch (error) {
-    console.error('[XAI] LIME error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
+/** Per-label explanation file: <label>_<suffix>, with labelId an index in the output labels. */
+const labelFile = (suffix, what) => (req, res) => {
+  const { modelId, labelId } = req.params;
+  const labels = getLabelsListXAI(modelId);
+  const label = labels[Number(labelId)];
+  if (!label) return res.status(400).send(`Invalid labelId ${labelId}. It should be between 0 and ${labels.length - 1}`);
+  return sendXaiFile(res, modelId, `${label}_${suffix}`, what);
+};
+
+// Predicted probabilities of the last explained instance (flow-based LIME)
+router.get('/lime/instance-probs/:modelId', (req, res) => sendXaiFile(res, req.params.modelId, 'instance_probs.json', 'instance probabilities'));
+router.get('/shap/explanations/:modelId/:labelId', labelFile('importance_values.json', 'SHAP values'));
+router.get('/lime/explanations/:modelId/:labelId', labelFile('lime_explanations.json', 'LIME explanations'));
+router.get('/lime/importance-values/:modelId/:labelId', labelFile('lime_values.json', 'LIME values'));
 
 /**
- * Get SHAP feature importance values of a specific model
+ * Results of one queued explanation: GET /api/xai/jobs/:jobId/:file, file one of XAI_JOB_FILES
+ * (the job result lists those it wrote). 404 for unknown jobs, jobs of other users, and files the
+ * job did not write (yet).
  */
-router.get('/shap/explanations/:modelId/:labelId', (req, res, next) => {
-  const { modelId, labelId } = req.params;
-  let label = null;
-
-  const labelsList = getLabelsListXAI(modelId);
-
-  // Check if labelId is within bounds of labelsList
-  if (labelId < 0 || labelId >= labelsList.length) {
-    console.error(`Invalid labelId ${labelId}. It should be between 0 and ${labelsList.length - 1}`);
-    res.status(400).send(`Invalid labelId ${labelId}. It should be between 0 and ${labelsList.length - 1}`);
-    return { error: "Invalid labelId provided" };
-  } else {
-    label = labelsList[labelId];
+router.get('/jobs/:jobId/:file', async (req, res) => {
+  const { jobId, file } = req.params;
+  if (!XAI_JOB_FILES.includes(file)) {
+    return res.status(400).send({ error: `Unknown file ${file}. Expected one of ${XAI_JOB_FILES.join(', ')}` });
   }
-
-  if (!label) {
-    return res.status(400).send(`Invalid labelId: ${labelId}`);
+  if (!/^\d+$/.test(String(jobId))) return res.status(404).send({ error: 'Job not found' });
+  let status;
+  try {
+    const { getJobStatus } = require('../queue/jobQueue');
+    status = await getJobStatus(jobId, 'xai-explanations');
+  } catch (error) {
+    console.error('[XAI] job files:', error.message);
+    return res.status(503).send({ error: 'The job queue is not available' });
   }
-
-  const xaiFilePath = `${XAI_PATH}${modelId.replace('.h5', '')}`;
-  const shapValuesFile = `${xaiFilePath}/${label}_importance_values.json`;
-  //console.log(shapValuesFile);
-
-  isFileExist(shapValuesFile, (ret) => {
-    if (!ret) {
-      res.status(401).send(`The SHAP values file ${shapValuesFile} does not exist`);
-    } else {
-      res.sendFile(shapValuesFile);
-    }
-  });
-});
-
-/**
- * Get LIME explanations of a specific model
- */
- router.get('/lime/explanations/:modelId/:labelId', (req, res, next) => {
-  const { modelId, labelId } = req.params;
-  let label = null;
-
-  const labelsList = getLabelsListXAI(modelId);
-
-  // Check if labelId is within bounds of labelsList
-  if (labelId < 0 || labelId >= labelsList.length) {
-    console.error(`Invalid labelId ${labelId}. It should be between 0 and ${labelsList.length - 1}`);
-    res.status(400).send(`Invalid labelId ${labelId}. It should be between 0 and ${labelsList.length - 1}`);
-    return { error: "Invalid labelId provided" };
-  } else {
-    label = labelsList[labelId];
+  // Job ids are sequential: only the job's owner (or an admin) may read its results
+  if (!status || status.status === 'not-found' || !status.data || !ownsSession(req, status.data)) {
+    return res.status(404).send({ error: 'Job not found' });
   }
-
-  if (!label) {
-    return res.status(400).send(`Invalid labelId: ${labelId}`);
+  const filePath = path.join(xaiJobDir(status.data.modelId, jobId), file);
+  if (!fs.existsSync(filePath)) {
+    return res.status(404).send({ error: `No ${file} for job ${jobId}${status.status === 'completed' ? '' : ` (job ${status.status})`}` });
   }
-
-  const xaiFilePath = `${XAI_PATH}${modelId.replace('.h5', '')}`;
-  const limeExpsFile = `${xaiFilePath}/${label}_lime_explanations.json`;
-  //console.log(limeExpsFile);
-
-  isFileExist(limeExpsFile, (ret) => {
-    if (!ret) {
-      res.status(401).send(`The LIME explanations file ${limeExpsFile} does not exist`);
-    } else {
-      res.sendFile(limeExpsFile);
-    }
-  });
-});
-
-/**
- * Get LIME feature importance values of a specific model
- */
- router.get('/lime/importance-values/:modelId/:labelId', (req, res, next) => {
-  const { modelId, labelId } = req.params;
-  let label = null;
-
-  const labelsList = getLabelsListXAI(modelId);
-
-  // Check if labelId is within bounds of labelsList
-  if (labelId < 0 || labelId >= labelsList.length) {
-    console.error(`Invalid labelId ${labelId}. It should be between 0 and ${labelsList.length - 1}`);
-    res.status(400).send(`Invalid labelId ${labelId}. It should be between 0 and ${labelsList.length - 1}`);
-    return { error: "Invalid labelId provided" };
-  } else {
-    label = labelsList[labelId];
-  }
-
-  if (!label) {
-    return res.status(400).send(`Invalid labelId: ${labelId}`);
-  }
-
-  const xaiFilePath = `${XAI_PATH}${modelId.replace('.h5', '')}`;
-  const limeValuesFile = `${xaiFilePath}/${label}_lime_values.json`;
-  //console.log(limeValuesFile);
-
-  isFileExist(limeValuesFile, (ret) => {
-    if (!ret) {
-      res.status(401).send(`The LIME values file ${limeValuesFile} does not exist`);
-    } else {
-      res.sendFile(limeValuesFile);
-    }
-  });
+  res.set('Cache-Control', 'no-store');
+  return res.sendFile(filePath);
 });
 
 module.exports = router;

@@ -89,8 +89,10 @@ router.get('/analysis', async (req, res) => {
 
     if (!csvFilePath || !fs.existsSync(csvFilePath)) {
       console.log('[Network API] CSV file not found for:', pcap);
+      // code: lets the client start a DPI run and retry without parsing the message
       return res.status(404).json({ 
         error: 'DPI results not found for this PCAP file. Please run DPI analysis first.',
+        code: 'DPI_REQUIRED',
         pcap: pcap
       });
     }

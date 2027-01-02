@@ -35,6 +35,8 @@ const edgesRouter = require('./routes/edges');
 
 // Initialize queue workers (this starts all background workers)
 require('./queue/workers');
+// Removal of old generated outputs (services/retention.js)
+require('./services/retention').startRetention();
 
 const app = express();
 var compression = require('compression');
@@ -49,7 +51,11 @@ const { allowedOrigins } = require('./utils/origins');
 // the same host), so clients cannot fake their IP for rate limiting
 app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 app.disable('x-powered-by');
-app.use(compression()); //Compress all routes
+// Compress responses, except event streams (GET /api/queue/events), which must not be buffered
+app.use(compression({
+  filter: (req, res) => !String(res.getHeader('Content-Type') || '').startsWith('text/event-stream')
+    && compression.filter(req, res),
+}));
 app.use(helmet());
 app.set("port", SERVER_PORT);
 app.use(logger('dev'));
@@ -119,6 +125,7 @@ app.use('/api/queue', queueRouter);
 app.use('/api/dpi', dpiRouter);
 app.use('/api/network', networkRouter);
 app.use('/api/edges', edgesRouter);
+app.use('/api/retention', require('./routes/retention'));
 
 // Swagger UI documentation
 // Swagger UI. "Try it out" is on for local installs; public deployments set

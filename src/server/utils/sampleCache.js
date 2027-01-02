@@ -48,4 +48,23 @@ function setShared(kind, sample, value) {
   save();
 }
 
-module.exports = { isSamplePcap, getShared, setShared };
+/**
+ * Session ids and output files of the shared results (kept by the retention of old outputs):
+ * a value is a session id, or an object with sessionId / outputFile.
+ */
+function sharedItems() {
+  const sessionIds = [];
+  const files = [];
+  for (const kind of Object.values(cache)) {
+    for (const v of Object.values(kind || {})) {
+      if (typeof v === 'string') sessionIds.push(v);
+      else if (v && typeof v === 'object') {
+        if (v.sessionId) sessionIds.push(String(v.sessionId));
+        if (v.outputFile) files.push(String(v.outputFile));
+      }
+    }
+  }
+  return { sessionIds, files };
+}
+
+module.exports = { isSamplePcap, getShared, setShared, sharedItems };

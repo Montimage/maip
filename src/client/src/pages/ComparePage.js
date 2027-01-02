@@ -3,7 +3,7 @@ import { connect } from "react-redux";
 import { Row, Col, Tooltip, Table, Tag, Alert, Typography } from "antd";
 import PageLayout from '../components/PageLayout';
 import { Heatmap, Column } from '../components/charts';
-import { SectionTitle, ModelSelect, EmptyState, Panel } from '../components/ui';
+import { SectionTitle, ModelSelect, EmptyState, ErrorAlert, Panel } from '../components/ui';
 import { colors } from '../theme';
 import {
   requestAllModels,
@@ -15,10 +15,8 @@ import {
   getConfigConfusionMatrix,
   getFilteredModels,
 } from "../utils";
-import {
-  requestBuildConfigModel,
-  requestPredictionsModel,
-} from "../api";
+import { fetchBuildConfig, fetchPredictions } from "../utils/modelLifecycle";
+import { isAbort } from "../utils/jobs";
 
 const { AD_OUTPUT_LABELS } = require('../constants');
 
@@ -65,106 +63,99 @@ const ConfigValue = ({ value, differs }) => (
   </Typography.Text>
 );
 
+/** Rows { parameter, value } of a build-config.json (built model) or retrain-config.json (retrained one). */
+const configRows = (config) => {
+  if (config && Array.isArray(config.datasets)) {
+    let cfg = config;
+    try { cfg = removeCsvPath(config); } catch (e) { /* keep the full paths */ }
+    return [
+      ...cfg.datasets.map(({ csvPath, isAttack }) => ({
+        parameter: isAttack ? 'attack dataset' : 'normal dataset',
+        value: csvPath,
+      })),
+      { parameter: 'training ratio', value: cfg.training_ratio },
+      ...Object.entries(cfg.training_parameters || {}).map(([parameter, value]) => ({ parameter, value })),
+    ];
+  }
+  if (config && (config.trainingDataset || config.testingDataset)) {
+    return [
+      { parameter: 'retrained from', value: config.modelId },
+      { parameter: 'training dataset', value: config.trainingDataset },
+      { parameter: 'testing dataset', value: config.testingDataset },
+      ...Object.entries(config.training_parameters || {}).map(([parameter, value]) => ({ parameter, value })),
+    ];
+  }
+  return [{ parameter: 'configuration', value: 'N/A' }];
+};
+
+const EMPTY_SIDE = (side) => ({
+  [`selectedModel${side}`]: null,
+  [`dataBuildConfig${side}`]: null,
+  [`dataStats${side}`]: null,
+  [`cmConfig${side}`]: null,
+  [`error${side}`]: null,
+  [`loading${side}`]: false,
+});
+
 class ComparePage extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      models: [],
-      dataStatsLeft: [],
-      dataStatsRight: [],
-      selectedModelLeft: null,
-      selectedModelRight: null,
-      buildConfigLeft: null,
-      buildConfigRight: null,
-      cmConfigLeft: null,
-      cmConfigRight: null,
-      isPreSelected: false, // Track if models were pre-selected from URL
+      ...EMPTY_SIDE('Left'),
+      ...EMPTY_SIDE('Right'),
+      isPreSelected: false, // both models given in the URL: the selects are locked
     };
+    this.tokens = { Left: 0, Right: 0 }; // latest request of each side: older answers are dropped
   }
 
   componentDidMount() {
+    this.abort = new AbortController();
     this.props.fetchAllModels();
-    
-    // Check for query parameters (model1, model2) to pre-select models
+
+    // Query parameters (model1, model2) pre-select the models
     const urlParams = new URLSearchParams(window.location.search);
     const model1 = urlParams.get('model1');
     const model2 = urlParams.get('model2');
-    
-    if (model1 && model2) {
-      // Both models pre-selected - disable dropdowns
-      this.setState({ isPreSelected: true });
-      this.loadPredictions(model1, true);
-      this.loadPredictions(model2, false);
-    } else if (model1) {
-      this.loadPredictions(model1, true);
-    } else if (model2) {
-      this.loadPredictions(model2, false);
-    }
+    if (model1 && model2) this.setState({ isPreSelected: true });
+    if (model1) this.loadPredictions(model1, true);
+    if (model2) this.loadPredictions(model2, false);
+  }
+
+  componentWillUnmount() {
+    if (this.abort) this.abort.abort();
+  }
+
+  clearSide(isLeft) {
+    const side = isLeft ? 'Left' : 'Right';
+    this.tokens[side] += 1;
+    this.setState(EMPTY_SIDE(side));
   }
 
   async loadPredictions(modelId, isLeft) {
-    const cutoffProb = 0.5; // default value
-    const buildConfig = await requestBuildConfigModel(modelId);
-
-    let dataBuildConfig;
+    const side = isLeft ? 'Left' : 'Right';
+    this.tokens[side] += 1;
+    const token = this.tokens[side];
+    const current = () => token === this.tokens[side];
+    this.setState({ ...EMPTY_SIDE(side), [`selectedModel${side}`]: modelId, [`loading${side}`]: true });
+    const { signal } = this.abort;
     try {
-      const transformedBuildConfig = removeCsvPath(JSON.parse(buildConfig));
-
-      const { datasets, training_ratio, training_parameters } = transformedBuildConfig;
-
-      dataBuildConfig = [
-        ...datasets.map(({ csvPath, isAttack }) => ({
-          parameter: isAttack ? 'attack dataset' : 'normal dataset',
-          value: csvPath,
-        })),
-        { parameter: 'training ratio', value: training_ratio },
-        ...Object.entries(training_parameters).map(([parameter, value]) => ({
-          parameter: parameter,
-          value: value,
-        })),
-      ];
+      const [config, predictions] = await Promise.all([
+        fetchBuildConfig(modelId, { signal }).catch((e) => { if (isAbort(e)) throw e; return null; }),
+        fetchPredictions(modelId, { signal }),
+      ]);
+      if (!current()) return;
+      if (!predictions.length) throw new Error(`No test predictions for ${modelId}`);
+      const { confusionMatrix, stats } = updateConfusionMatrix(predictions, 0.5);
+      this.setState({
+        [`dataBuildConfig${side}`]: configRows(config),
+        [`dataStats${side}`]: getTablePerformanceStats(modelId, stats, confusionMatrix),
+        [`cmConfig${side}`]: getConfigConfusionMatrix(modelId, confusionMatrix),
+        [`loading${side}`]: false,
+      });
     } catch (error) {
-      console.error('Error parsing build config:', error);
-      // Provide default config for retrained models or invalid configs
-      dataBuildConfig = [
-        { parameter: 'Model Type', value: 'Retrained Model' },
-        { parameter: 'Configuration', value: 'N/A' }
-      ];
-    }
-
-    const predictionsValues = await requestPredictionsModel(modelId);
-    const predictions = (predictionsValues || '').split('\n').map((d) => ({
-      prediction: parseFloat(d.split(',')[0]),
-      trueLabel: parseInt(d.split(',')[1]),
-    }));
-
-    const cm = updateConfusionMatrix(predictions, cutoffProb);
-    const confusionMatrix = cm.confusionMatrix;
-    const stats = cm.stats;
-    this.setState({
-      predictions,
-      stats,
-      confusionMatrix,
-      classificationData: cm.classificationData
-    });
-
-    const dataStats = getTablePerformanceStats(modelId, stats, confusionMatrix);
-    const configCM = confusionMatrix && getConfigConfusionMatrix(modelId, confusionMatrix);
-
-    if (isLeft) {
-      this.setState({
-        selectedModelLeft: modelId,
-        dataBuildConfigLeft: dataBuildConfig,
-        dataStatsLeft: dataStats,
-        cmConfigLeft: configCM,
-      });
-    } else {
-      this.setState({
-        selectedModelRight: modelId,
-        dataBuildConfigRight: dataBuildConfig,
-        dataStatsRight: dataStats,
-        cmConfigRight: configCM,
-      });
+      if (isAbort(error) || !current()) return;
+      console.error(`Could not load ${modelId}:`, error);
+      this.setState({ [`loading${side}`]: false, [`error${side}`]: error.message || String(error) });
     }
   }
 
@@ -181,12 +172,11 @@ class ComparePage extends Component {
       dataStatsRight,
       cmConfigLeft,
       cmConfigRight,
+      errorLeft,
+      errorRight,
+      loadingLeft,
+      loadingRight,
     } = this.state;
-
-    if (!models) {
-      console.error("No models")
-      return null;
-    }
 
     const filteredModels = getFilteredModels(models);
     const modelIds = filteredModels.map((model) => model.modelId);
@@ -204,12 +194,14 @@ class ComparePage extends Component {
               <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>Model 1</Typography.Text>
               <Tooltip title="Select the first model to compare">
                 <ModelSelect
+                  data-testid="compare-model-1"
+                  aria-label="Model 1"
                   models={modelOptions}
                   disabled={this.state.isPreSelected}
+                  loading={loadingLeft}
                   value={this.state.selectedModelLeft}
                   placeholder="Select first model ..."
-                  onChange={(modelId) => modelId && this.loadPredictions(modelId, true)}
-                  onClear={() => this.setState({ selectedModelLeft: null })}
+                  onChange={(modelId) => (modelId ? this.loadPredictions(modelId, true) : this.clearSide(true))}
                   filterOption={(input, option) => (option?.value ?? '').includes(input)}
                 />
               </Tooltip>
@@ -219,12 +211,14 @@ class ComparePage extends Component {
               <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>Model 2</Typography.Text>
               <Tooltip title="Select the second model to compare">
                 <ModelSelect
+                  data-testid="compare-model-2"
+                  aria-label="Model 2"
                   models={modelOptions}
                   disabled={this.state.isPreSelected}
+                  loading={loadingRight}
                   value={this.state.selectedModelRight}
                   placeholder="Select second model ..."
-                  onChange={(modelId) => modelId && this.loadPredictions(modelId, false)}
-                  onClear={() => this.setState({ selectedModelRight: null })}
+                  onChange={(modelId) => (modelId ? this.loadPredictions(modelId, false) : this.clearSide(false))}
                   filterOption={(input, option) => (option?.value ?? '').includes(input)}
                 />
               </Tooltip>
@@ -234,6 +228,8 @@ class ComparePage extends Component {
         
         {/* Results Section */}
         <SectionTitle>Comparison Results</SectionTitle>
+        <ErrorAlert title={`Could not load ${selectedModelLeft}`} error={errorLeft} />
+        <ErrorAlert title={`Could not load ${selectedModelRight}`} error={errorRight} />
         {selectedModelLeft && selectedModelRight && dataStatsLeft && dataStatsRight ? (() => {
           const m1 = selectedModelLeft;
           const m2 = selectedModelRight;
@@ -258,15 +254,16 @@ class ComparePage extends Component {
           ]);
 
           return (
-            <>
+            <div data-testid="compare-results">
               <Alert type="info" showIcon message={verdict} style={{ marginBottom: 16 }} />
 
               <Panel title="Summary" description="Key metrics averaged over both classes, and the better model for each">
                 <Row gutter={[16, 16]}>
-                  <Col xs={24} lg={12}>
+                  <Col xs={24} xxl={12}>
                     <Table
                       size="small"
                       pagination={false}
+                      scroll={{ x: 'max-content' }}
                       dataSource={summary}
                       columns={[
                         { title: 'Metric', dataIndex: 'metric', key: 'metric', render: (t) => <strong>{t}</strong> },
@@ -277,18 +274,19 @@ class ComparePage extends Component {
                       ]}
                     />
                   </Col>
-                  <Col xs={24} lg={12} style={{ minWidth: 0 }}>
+                  <Col xs={24} xxl={12} style={{ minWidth: 0 }}>
                     <Column
                       data={chartData}
                       xField="metric"
                       yField="value"
                       seriesField="model"
                       isGroup={true}
-                      height={240}
+                      height={260}
+                      appendPadding={[20, 0, 0, 0]}
                       columnStyle={{ radius: [8, 8, 0, 0] }}
                       color={[colors.primary, colors.success]}
-                      legend={{ position: 'top-right' }}
-                      label={{ position: 'top', style: { fill: 'rgba(128, 128, 128, 0.85)' }, formatter: (d) => d.value.toFixed(3) }}
+                      legend={{ position: 'bottom' }}
+                      label={{ position: 'top', style: { fill: 'rgba(128, 128, 128, 0.85)', fontSize: 11 }, formatter: (d) => d.value.toFixed(3) }}
                       yAxis={{ max: 1, label: { formatter: (v) => `${(v * 100).toFixed(0)}%` } }}
                       tooltip={{ formatter: (d) => ({ name: d.model, value: `${(d.value * 100).toFixed(2)}%` }) }}
                     />
@@ -340,7 +338,7 @@ class ComparePage extends Component {
                   />
                 </Panel>
               )}
-            </>
+            </div>
           );
         })() : (
           <Panel>

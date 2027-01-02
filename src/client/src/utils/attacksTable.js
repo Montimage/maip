@@ -2,10 +2,19 @@ import React from 'react';
 import { Dropdown, Menu, Button } from 'antd';
 import Papa from 'papaparse';
 
+export const SCORE_COLUMN = 'malware_prob';
+
+/** "87.3%" for a score in [0, 1] (empty if missing). */
+export const formatScore = (value) => {
+  const v = parseFloat(value);
+  return Number.isNaN(v) ? '' : `${(v * 100).toFixed(1)}%`;
+};
+
 // Build malicious flows table data and an actions column menu
 // onAction signature: (key, record) => void
 // sortColumns: if true, sorts columns alphabetically by title
-export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns = false }) {
+// testIds (optional): { actions, score } data-testid of the Actions buttons and of the score cells
+export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns = false, testIds = {} }) {
   // Parse CSV as arrays to manage duplicate headers ourselves
   const results = Papa.parse((csvString || '').trim(), {
     header: false,
@@ -78,6 +87,20 @@ export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns =
     );
   }
 
+  // The model's score (predictions.csv `malware_prob`, calibrated: 50% is the alert threshold) comes
+  // first, as a percentage, most suspicious flows on top
+  const scoreIndex = flowColumns.findIndex((c) => c.dataIndex === SCORE_COLUMN);
+  if (scoreIndex >= 0) {
+    const score = {
+      ...flowColumns[scoreIndex],
+      title: 'Score',
+      width: 90,
+      defaultSortOrder: 'descend',
+      render: testIds.score ? (v) => <span data-testid={testIds.score}>{formatScore(v)}</span> : formatScore,
+    };
+    flowColumns = [score, ...flowColumns.filter((_, i) => i !== scoreIndex)];
+  }
+
   const actionsMenu = (record) => {
     if (typeof buildMenu === 'function') return buildMenu(record, onAction);
     return (
@@ -101,7 +124,7 @@ export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns =
           trigger={["click"]}
           placement="bottomRight"
         >
-          <Button size="small">Actions</Button>
+          <Button size="small" data-testid={testIds.actions}>Actions</Button>
         </Dropdown>
       ),
     },

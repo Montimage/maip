@@ -102,6 +102,43 @@ const retrainQueue = new Queue('model-retraining', REDIS_URL, {
   }
 });
 
+// Model builds and CTGAN training: long and memory hungry, one at a time, never retried
+const trainingQueue = new Queue('model-training', REDIS_URL, {
+  defaultJobOptions: {
+    attempts: 1,
+    removeOnComplete: 50,
+    removeOnFail: 25,
+    timeout: 2 * 60 * 60 * 1000
+  },
+  settings: {
+    lockDuration: 30 * 60 * 1000,
+    stalledInterval: 5 * 60 * 1000,
+    maxStalledCount: 1
+  }
+});
+
+/** Every queue by name (job status, events, statistics, cleanup). */
+const QUEUES = {
+  'feature-extraction': featureQueue,
+  prediction: predictionQueue,
+  'rule-based-detection': ruleBasedQueue,
+  'xai-explanations': xaiQueue,
+  'adversarial-attacks': attackQueue,
+  'model-retraining': retrainQueue,
+  'model-training': trainingQueue,
+};
+
+/** Queue name -> key of CONCURRENCY and of the statistics. */
+const STAT_KEYS = {
+  'feature-extraction': 'featureExtraction',
+  prediction: 'prediction',
+  'rule-based-detection': 'ruleBasedDetection',
+  'xai-explanations': 'xaiExplanations',
+  'adversarial-attacks': 'adversarialAttacks',
+  'model-retraining': 'modelRetraining',
+  'model-training': 'modelTraining',
+};
+
 // Configure concurrency (number of parallel workers)
 const CONCURRENCY = {
   featureExtraction: 3,
@@ -109,7 +146,8 @@ const CONCURRENCY = {
   ruleBasedDetection: 2,
   xaiExplanations: 1,  // XAI is CPU intensive, keep it low
   adversarialAttacks: 1,  // Attacks are CPU/memory intensive
-  modelRetraining: 1  // Retraining is very resource intensive
+  modelRetraining: 1,  // Retraining is very resource intensive
+  modelTraining: 1  // Builds and CTGAN: one at a time
 };
 
 /**
@@ -276,6 +314,26 @@ const queueRetrain = async (data) => {
 };
 
 /**
+ * Add a job to the model training queue: type 'build' (data: buildId, configPath, ownerId) or
+ * 'ctgan' (data: modelId, args, ownerId).
+ */
+const queueTraining = async (type, data) => {
+  const job = await trainingQueue.add(type, data, { priority: data.priority || 5 });
+  let position = 0;
+  try {
+    position = typeof job.getPosition === 'function' ? await job.getPosition() : 0;
+  } catch (e) {
+    position = 0;
+  }
+  return {
+    jobId: job.id,
+    queueName: 'model-training',
+    position,
+    estimatedWait: await estimateWaitTime(trainingQueue, job)
+  };
+};
+
+/**
  * Estimate wait time based on queue position and average job duration
  */
 const estimateWaitTime = async (queue, job) => {
@@ -294,13 +352,14 @@ const estimateWaitTime = async (queue, job) => {
     const avgDuration = {
       'feature-extraction': 60,  // 1 minute
       'prediction': 30,          // 30 seconds
-      'rule-based-detection': 45 // 45 seconds
+      'rule-based-detection': 45, // 45 seconds
+      'model-training': 600
     }[queue.name] || 60;
     
     // Calculate estimated wait
     const activeJobs = metrics.active || 0;
     const waitingJobs = position || metrics.waiting || 0;
-    const workers = CONCURRENCY[queue.name.replace('-', '')] || 1;
+    const workers = CONCURRENCY[STAT_KEYS[queue.name]] || 1;
     
     const estimatedSeconds = Math.ceil((waitingJobs / workers) * avgDuration);
     
@@ -331,14 +390,7 @@ const formatDuration = (seconds) => {
  * Get job status
  */
 const getJobStatus = async (jobId, queueName) => {
-  const queue = {
-    'feature-extraction': featureQueue,
-    'prediction': predictionQueue,
-    'rule-based-detection': ruleBasedQueue,
-    'xai-explanations': xaiQueue,
-    'adversarial-attacks': attackQueue,
-    'model-retraining': retrainQueue
-  }[queueName];
+  const queue = QUEUES[queueName];
   
   if (!queue) {
     throw new Error(`Unknown queue: ${queueName}`);
@@ -381,69 +433,24 @@ const getJobStatus = async (jobId, queueName) => {
  * Get queue statistics
  */
 const getQueueStats = async () => {
-  const [featureStats, predictionStats, ruleBasedStats, xaiStats, attackStats, retrainStats] = await Promise.all([
-    featureQueue.getJobCounts(),
-    predictionQueue.getJobCounts(),
-    ruleBasedQueue.getJobCounts(),
-    xaiQueue.getJobCounts(),
-    attackQueue.getJobCounts(),
-    retrainQueue.getJobCounts()
-  ]);
-  
-  return {
-    featureExtraction: {
-      ...featureStats,
-      workers: CONCURRENCY.featureExtraction
-    },
-    prediction: {
-      ...predictionStats,
-      workers: CONCURRENCY.prediction
-    },
-    ruleBasedDetection: {
-      ...ruleBasedStats,
-      workers: CONCURRENCY.ruleBasedDetection
-    },
-    xaiExplanations: {
-      ...xaiStats,
-      workers: CONCURRENCY.xaiExplanations
-    },
-    adversarialAttacks: {
-      ...attackStats,
-      workers: CONCURRENCY.adversarialAttacks
-    },
-    modelRetraining: {
-      ...retrainStats,
-      workers: CONCURRENCY.modelRetraining
-    },
-    total: {
-      waiting: (featureStats.waiting || 0) + (predictionStats.waiting || 0) + (ruleBasedStats.waiting || 0) + (xaiStats.waiting || 0) + (attackStats.waiting || 0) + (retrainStats.waiting || 0),
-      active: (featureStats.active || 0) + (predictionStats.active || 0) + (ruleBasedStats.active || 0) + (xaiStats.active || 0) + (attackStats.active || 0) + (retrainStats.active || 0),
-      completed: (featureStats.completed || 0) + (predictionStats.completed || 0) + (ruleBasedStats.completed || 0) + (xaiStats.completed || 0) + (attackStats.completed || 0) + (retrainStats.completed || 0),
-      failed: (featureStats.failed || 0) + (predictionStats.failed || 0) + (ruleBasedStats.failed || 0) + (xaiStats.failed || 0) + (attackStats.failed || 0) + (retrainStats.failed || 0)
-    }
-  };
+  const names = Object.keys(QUEUES);
+  const counts = await Promise.all(names.map((name) => QUEUES[name].getJobCounts()));
+  const stats = {};
+  const total = { waiting: 0, active: 0, completed: 0, failed: 0 };
+  names.forEach((name, i) => {
+    const key = STAT_KEYS[name];
+    stats[key] = { ...counts[i], workers: CONCURRENCY[key] };
+    for (const k of Object.keys(total)) total[k] += counts[i][k] || 0;
+  });
+  return { ...stats, total };
 };
 
 /**
  * Clean up old completed/failed jobs
  */
 const cleanupOldJobs = async (olderThanHours = 24) => {
-  const timestamp = Date.now() - (olderThanHours * 60 * 60 * 1000);
-  
-  await Promise.all([
-    featureQueue.clean(olderThanHours * 60 * 60 * 1000, 'completed'),
-    featureQueue.clean(olderThanHours * 60 * 60 * 1000, 'failed'),
-    predictionQueue.clean(olderThanHours * 60 * 60 * 1000, 'completed'),
-    predictionQueue.clean(olderThanHours * 60 * 60 * 1000, 'failed'),
-    ruleBasedQueue.clean(olderThanHours * 60 * 60 * 1000, 'completed'),
-    ruleBasedQueue.clean(olderThanHours * 60 * 60 * 1000, 'failed'),
-    xaiQueue.clean(olderThanHours * 60 * 60 * 1000, 'completed'),
-    xaiQueue.clean(olderThanHours * 60 * 60 * 1000, 'failed'),
-    attackQueue.clean(olderThanHours * 60 * 60 * 1000, 'completed'),
-    attackQueue.clean(olderThanHours * 60 * 60 * 1000, 'failed'),
-    retrainQueue.clean(olderThanHours * 60 * 60 * 1000, 'completed'),
-    retrainQueue.clean(olderThanHours * 60 * 60 * 1000, 'failed')
-  ]);
+  const grace = olderThanHours * 60 * 60 * 1000;
+  await Promise.all(Object.values(QUEUES).flatMap((q) => [q.clean(grace, 'completed'), q.clean(grace, 'failed')]));
   
   console.log(`[Queue] Cleaned up jobs older than ${olderThanHours} hours`);
 };
@@ -461,6 +468,8 @@ module.exports = {
   xaiQueue,
   attackQueue,
   retrainQueue,
+  trainingQueue,
+  QUEUES,
   
   // Queue operations
   queueFeatureExtraction,
@@ -469,6 +478,7 @@ module.exports = {
   queueXAI,
   queueAttack,
   queueRetrain,
+  queueTraining,
   
   // Job operations
   getJobStatus,

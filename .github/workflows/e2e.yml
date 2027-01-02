@@ -1,0 +1,109 @@
+name: E2E
+
+# Browser tests of every page against a real API server (Redis, MMT, Python/TensorFlow), see e2e/README.md
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'e2e/**'
+      - 'package*.json'
+      - '.github/workflows/e2e.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'e2e/**'
+      - 'package*.json'
+      - '.github/workflows/e2e.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    # Same OS as Dockerfile.server (the MMT .deb packages target it)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      # e2e/run.js starts the servers without Clerk keys (every visitor is an admin, so admin pages
+      # are testable) and uses Redis database 14
+      E2E_REDIS_URL: redis://127.0.0.1:6379/14
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: MMT tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc libc6-dev libxml2-dev libpcap-dev libconfuse-dev tcpdump tcpreplay
+          # mmt-probe's install script would start a systemd service: stub systemctl like Dockerfile.server
+          sudo ln -s /bin/true /usr/local/sbin/systemctl
+          sudo dpkg -i src/server/mmt-packages/mmt-dpi*.deb src/server/mmt-packages/mmt-security*.deb src/server/mmt-packages/mmt-probe*.deb
+          sudo rm /usr/local/sbin/systemctl
+          sudo ldconfig
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: pip
+          cache-dependency-path: src/server/deep-learning/requirements.txt
+      - name: Python dependencies
+        run: pip install -r src/server/deep-learning/requirements.txt
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            src/client/package-lock.json
+            e2e/package-lock.json
+      - name: Server dependencies
+        run: npm ci
+      - name: Client dependencies
+        working-directory: src/client
+        run: npm ci --legacy-peer-deps
+      - name: Playwright browser cache
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+      - name: Playwright
+        working-directory: e2e
+        run: |
+          npm ci
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps --only-shell chromium
+          fi
+
+      # Builds the client with sign-in off, starts its own API and client servers, runs every spec,
+      # then stops them and cleans up (e2e/run.js)
+      - name: E2E tests
+        run: npm run e2e
+        env:
+          PYTHON_CMD: python
+
+      - name: Server log
+        if: failure()
+        run: tail -200 e2e/test-results-server.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+            e2e/test-results-server.log
+          retention-days: 7

@@ -91,14 +91,14 @@ export function PcapUploadButton({ canUpload, disabled, purpose, onUploaded, sty
 /**
  * PCAP choice for analysis pages. Once a file was uploaded (`uploaded`), shows its name with a
  * "Clear Upload" button; otherwise a select of existing files plus an upload button.
- * `children` (e.g. action buttons) follow in both cases.
+ * `children` (e.g. action buttons) follow in both cases. `testId`: optional data-testid of the wrapper.
  */
 export default function PcapPicker({
   pcaps, value, onChange, uploaded, onClear, onUploaded,
-  canUpload, disabled, uploadDisabled, purpose = 'analysis', selectStyle, children,
+  canUpload, disabled, uploadDisabled, purpose = 'analysis', selectStyle, children, testId,
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+    <div data-testid={testId} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
       {uploaded ? (
         <>
           <Tag color="green" style={{ margin: 0, padding: '4px 12px', fontSize: 14 }}>{value}</Tag>

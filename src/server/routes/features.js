@@ -1,36 +1,27 @@
 const express = require('express');
-const { setOwner, canAccess } = require('../utils/ownership');
+const { canAccess } = require('../utils/ownership');
 const fs = require('fs');
 const path = require('path');
 const router = express.Router();
 
-const {
-  REPORT_PATH,
-  DEEP_LEARNING_PATH,
-  PYTHON_CMD,
-} = require('../constants');
-const { listFilesByTypeAsync } = require('../utils/fileUtils');
-const { spawnCommand } = require('../utils/utils');
-const { startMMTOffline, getMMTStatus } = require('../mmt/mmtConnector');
+const { REPORT_PATH } = require('../constants');
 const { identifyUser } = require('../middleware/userAuth');
 const { resolvePcapPath } = require('../utils/pcapResolver');
 
 // Apply user identification middleware to all routes
 router.use(identifyUser);
 
-// Import queue functions
-const {
-  queueFeatureExtraction,
-  getJobStatus,
-} = require('../queue/jobQueue');
+const { queueFeatureExtraction } = require('../queue/jobQueue');
+const { waitForJob } = require('../queue/jobEvents');
 
 // POST /api/features/extract
-// Body: { pcapFile: string, isMalicious?: boolean, useQueue?: boolean }
-// NEW: Queue-based approach (non-blocking) - returns job ID immediately
-// OLD: Direct processing (blocking) - waits for completion
+// Body: { pcapFile: string, isMalicious?: boolean, wait?: boolean }
+// Queued on feature-extraction. wait: false answers at once 202 { queued, jobId, sessionId }: follow
+// the job with /api/queue/events|status/feature-extraction/:jobId, its result has
+// { sessionId, csvFile, csvContent }. Otherwise the reply is that result once the job is done.
 router.post('/extract', async (req, res) => {
   try {
-    const { pcapFile, isMalicious, useQueue } = req.body || {};
+    const { pcapFile, isMalicious, wait } = req.body || {};
     const userId = req.userId; // From identifyUser middleware
     
     if (!pcapFile || typeof pcapFile !== 'string') {
@@ -43,160 +34,38 @@ router.post('/extract', async (req, res) => {
       return res.status(404).send(`PCAP not found: ${pcapFile}`);
     }
 
-    // Queue-based approach is ENABLED BY DEFAULT for better performance with 30+ users
-    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
-    
-    if (shouldUseQueue) {
-      console.log('[Features] Using queue-based processing for:', pcapFile);
-      
-      const sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      
-      const result = await queueFeatureExtraction({
-        pcapFile,
-        sessionId,
-        isMalicious: isMalicious !== undefined ? isMalicious : null,
-        priority: 5,
-        userId: userId, // Pass userId for path resolution
-        ownerId: userId,
+    const sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const { jobId } = await queueFeatureExtraction({
+      pcapFile,
+      sessionId,
+      isMalicious: isMalicious !== undefined ? isMalicious : null,
+      priority: 5,
+      userId, // for path resolution
+      ownerId: userId,
+    });
+    if (wait === false) return res.status(202).json({ ok: true, queued: true, jobId, sessionId });
+
+    const status = await waitForJob('feature-extraction', jobId, { timeoutMs: 5 * 60 * 1000 });
+    if (status.status === 'completed') {
+      return res.json({
+        ok: true,
+        sessionId: status.result?.sessionId || sessionId, // the report folder is report-<sessionId>
+        csvFile: status.result?.csvFile || 'features.csv',
+        csvContent: status.result?.csvContent || '',
+        queued: true,
+        jobId
       });
-      
-      const jobId = result.jobId;
-      console.log('[Features] Job queued:', jobId, 'Waiting for completion...');
-      
-      // Poll for job completion (non-blocking for other users, but waits for this request)
-      const maxWaitTime = 5 * 60 * 1000; // 5 minutes max
-      const pollInterval = 2000; // 2 seconds
-      const startTime = Date.now();
-      
-      const pollJob = async () => {
-        while (Date.now() - startTime < maxWaitTime) {
-          const status = await getJobStatus(jobId, 'feature-extraction');
-          
-          if (status.status === 'completed') {
-            console.log('[Features] Job completed:', jobId);
-            // Return result in the format frontend expects
-            // Use the MMT sessionId from the worker result (actual directory name)
-            const actualSessionId = status.result?.sessionId || sessionId;
-            return res.json({
-              ok: true,
-              sessionId: actualSessionId,
-              csvFile: status.result?.csvFile || 'features.csv',
-              csvContent: status.result?.csvContent || '',
-              queued: true,
-              jobId: jobId
-            });
-          } else if (status.status === 'failed') {
-            console.error('[Features] Job failed:', jobId, status.failedReason);
-            return res.status(500).send(status.failedReason || 'Feature extraction failed');
-          }
-          
-          // Still processing, wait and check again
-          await new Promise(resolve => setTimeout(resolve, pollInterval));
-        }
-        
-        // Timeout
-        return res.status(408).json({
-          ok: false,
-          error: 'Feature extraction timeout',
-          jobId: jobId,
-          message: 'Job is still processing. Check status with /api/queue/status/feature-extraction/' + jobId
-        });
-      };
-      
-      return pollJob();
     }
-
-    // OLD: Direct processing (blocking) - only if useQueue=false
-    console.log('[Features] Using direct processing (blocking) for:', pcapFile);
-    startMMTOffline(pcapFile, (status) => {
-      if (status && status.error) {
-        return res.status(401).send(status.error);
-      }
-      const { sessionId } = status;
-      if (!sessionId) {
-        return res.status(500).send('Failed to start MMT offline');
-      }
-      const startedSessionId = sessionId;
-      setOwner('report', `report-${startedSessionId}`, userId);
-      const outputDir = path.join(REPORT_PATH, `report-${startedSessionId}`);
-      const logFile = path.join(outputDir, `features_${startedSessionId}.log`);
-      const intervalMs = 2000;
-      const maxAttempts = 150;
-      let attempts = 0;
-      const poll = setInterval(() => {
-        const s = getMMTStatus();
-        const done = !s.isRunning && s.sessionId === startedSessionId;
-        attempts += 1;
-        if (done || attempts >= maxAttempts) {
-          clearInterval(poll);
-          if (!fs.existsSync(outputDir)) {
-            return res.status(500).send('Output directory not found');
-          }
-          try {
-            const csvFiles = listFilesByTypeAsync(outputDir, '.csv') || [];
-            const picked = csvFiles.find(f => f !== 'security-reports.csv') || csvFiles[0];
-            if (!picked) {
-              return res.status(500).send('No CSV generated by mmt-probe');
-            }
-            const finalReportCsv = path.join(outputDir, picked);
-            const baseName = path.parse(picked).name;
-            const outPkl = path.join(outputDir, `${baseName}.pkl`);
-            const outCsv = path.join(outputDir, `${baseName}.features.csv`);
-
-            // Determine label choice
-            const hasLabel = (isMalicious === true || isMalicious === false);
-            const featParams = [
-              path.join(DEEP_LEARNING_PATH, 'traffic_to_feature.py'),
-              finalReportCsv,
-              outPkl,
-              String(Boolean(isMalicious)),
-            ];
-            spawnCommand(PYTHON_CMD, featParams, logFile, (err2) => {
-              if (err2) {
-                console.error('[features] traffic_to_feature.py failed:', err2.message || err2);
-                return res.status(500).send('Feature extraction failed');
-              }
-
-              const pyInline = [
-                '-c',
-                [
-                  'import pandas as pd, numpy as np, sys; ',
-                  'inp=sys.argv[1]; out=sys.argv[2]; drop=(len(sys.argv)>3 and sys.argv[3]=="1"); ',
-                  'df=pd.read_pickle(inp); ',
-                  'df=df[df.notnull().all(axis=1)]; ',
-                  'df=df.replace([np.inf, -np.inf], 0)\n',
-                  'if drop:\n',
-                  '    cols=list(df.columns)\n',
-                  '    norm=[str(c).strip().lower() for c in cols]\n',
-                  '    to_drop=[cols[i] for i,n in enumerate(norm) if n=="malware"]\n',
-                  '    if to_drop: df=df.drop(columns=to_drop)\n',
-                  'df.to_csv(out, index=False)'
-                ].join(''),
-                outPkl,
-                outCsv,
-                hasLabel ? '0' : '1',
-              ];
-              spawnCommand(PYTHON_CMD, pyInline, logFile, (err3) => {
-                if (err3) {
-                  console.error('[features] PKL->CSV conversion failed:', err3.message || err3);
-                  return res.status(500).send('Failed to convert features to CSV');
-                }
-                try {
-                  const content = fs.readFileSync(outCsv, 'utf8');
-                  return res.send({ ok: true, sessionId: startedSessionId, csvFile: path.basename(outCsv), csvContent: content });
-                } catch (e) {
-                  console.error('[features] Failed reading CSV:', e.message || e);
-                  return res.status(500).send('Failed to read generated CSV');
-                }
-              });
-            });
-          } catch (e) {
-            console.error('[features] Unexpected during post-MMT processing:', e.message || e);
-            return res.status(500).send('Post-processing error');
-          }
-        }
-      }, intervalMs);
-    }, null, false, userId);
+    if (status.status === 'failed') {
+      console.error('[Features] Job failed:', jobId, status.failedReason);
+      return res.status(500).send(status.failedReason || 'Feature extraction failed');
+    }
+    return res.status(408).json({
+      ok: false,
+      error: 'Feature extraction timeout',
+      jobId,
+      message: `Job is still processing. Check status with /api/queue/status/feature-extraction/${jobId}`
+    });
   } catch (e) {
     console.error('[features] unexpected error:', e);
     res.status(500).send(e.message || 'Unexpected error');

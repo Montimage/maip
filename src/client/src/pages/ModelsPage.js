@@ -11,14 +11,11 @@ import {
   LineChartOutlined, SolutionOutlined, BugOutlined, ExperimentOutlined,
   HourglassOutlined, CopyOutlined, EditOutlined, MoreOutlined
 } from '@ant-design/icons';
+import { requestAllModels } from "../actions";
 import {
-  requestAllModels,
-  requestDeleteAllModels,
-  requestDeleteModel,
-  requestUpdateModel,
-  requestDownloadModel,
-  requestDownloadDatasets,
-} from "../actions";
+  MODEL_NAME_RE, stripH5, renameModel, deleteModel, deleteAllModels,
+  downloadModelFile, downloadModelDataset,
+} from "../utils/modelLifecycle";
 import {
   getFilteredModels,
   convertBuildConfigStrToJson
@@ -30,9 +27,9 @@ class ModelsPage extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      models: [],
       editingModelId: null,
       editingValue: '',
+      saving: false,
     };
   }
 
@@ -46,33 +43,39 @@ class ModelsPage extends Component {
       okText: 'Yes',
       okType: 'danger',
       cancelText: 'No',
-      onOk: () => {
-        this.props.deleteAllModels();
+      // Resolving after the request keeps the dialog's spinner until the server answered
+      onOk: async () => {
+        try {
+          await deleteAllModels();
+          notify.success('All models have been deleted');
+        } catch (error) {
+          notify.error(error, 'Could not delete all models');
+        } finally {
+          this.props.fetchAllModels();
+        }
       },
     });
   };
 
-  render() {
-    const {
-      models,
-      downloadModel,
-      downloadDatasets,
-      deleteModel,
-      updateModel,
-    } = this.props;
-
-    if (!models) {
-      console.error("No models")
-      return null;
+  handleDownload = async (download, what) => {
+    try {
+      await download();
+    } catch (error) {
+      notify.error(error, `Could not download ${what}`);
     }
+  };
 
-    const filteredModels = getFilteredModels(models);
-    const dataSource = filteredModels.length ?
-                    filteredModels.map((model, index) => ({ ...model, key: index })) :
-                    [];
-    const handleCopyModelId = (modelId) => {
-      navigator.clipboard.writeText(modelId);
-      notify.success('Copied to clipboard', `Model ID: ${modelId}`, { duration: 2 });
+  render() {
+    const { models, fetchAllModels } = this.props;
+
+    const dataSource = getFilteredModels(models).map((model) => ({ ...model, key: model.modelId }));
+    const handleCopyModelId = async (modelId) => {
+      try {
+        await navigator.clipboard.writeText(modelId);
+        notify.success('Copied to clipboard', `Model ID: ${modelId}`, { duration: 2 });
+      } catch (error) {
+        notify.error(error, 'Could not copy the model ID');
+      }
     };
 
     const handleEditStart = (modelId) => {
@@ -83,15 +86,27 @@ class ModelsPage extends Component {
       this.setState({ editingModelId: null, editingValue: '' });
     };
 
-    const handleEditSave = (oldModelId) => {
-      const newModelId = this.state.editingValue.trim();
-      if (!newModelId) {
-        notify.error('Model name cannot be empty', 'Invalid model name');
+    const handleEditSave = async (oldModelId) => {
+      const newName = stripH5(this.state.editingValue);
+      if (!MODEL_NAME_RE.test(newName)) {
+        notify.error('Use letters, digits, dots, dashes or underscores (at most 100), starting with a letter or a digit', 'Invalid model name');
         return;
       }
-      updateModel(oldModelId, newModelId);
-      notify.success('Model name updated', `${oldModelId} → ${newModelId}`);
-      this.setState({ editingModelId: null, editingValue: '' });
+      if (newName === stripH5(oldModelId)) {
+        handleEditCancel();
+        return;
+      }
+      this.setState({ saving: true });
+      try {
+        const newModelId = await renameModel(oldModelId, newName);
+        notify.success('Model renamed', `${oldModelId} → ${newModelId}`);
+        this.setState({ editingModelId: null, editingValue: '' });
+        fetchAllModels();
+      } catch (error) {
+        notify.error(error, 'Could not rename the model');
+      } finally {
+        this.setState({ saving: false });
+      }
     };
 
     const confirmDelete = (modelId) => Modal.confirm({
@@ -99,9 +114,15 @@ class ModelsPage extends Component {
       okText: 'Delete',
       okType: 'danger',
       cancelText: 'Cancel',
-      onOk: () => {
-        deleteModel(modelId);
-        notify.success(`Model ${modelId} has been deleted`);
+      onOk: async () => {
+        try {
+          await deleteModel(modelId);
+          notify.success(`Model ${modelId} has been deleted`);
+        } catch (error) {
+          notify.error(error, `Could not delete ${modelId}`);
+        } finally {
+          fetchAllModels();
+        }
       },
     });
 
@@ -112,7 +133,7 @@ class ModelsPage extends Component {
     const modelMenu = (modelId) => [
       { key: 'rename', icon: <EditOutlined />, label: locked('Rename'), disabled: !isAdmin, onClick: () => handleEditStart(modelId) },
       { key: 'copy', icon: <CopyOutlined />, label: 'Copy ID', onClick: () => handleCopyModelId(modelId) },
-      { key: 'download', icon: <DownloadOutlined />, label: 'Download model', onClick: () => downloadModel(modelId) },
+      { key: 'download', icon: <DownloadOutlined />, label: 'Download model', onClick: () => this.handleDownload(() => downloadModelFile(modelId), modelId) },
       { type: 'divider' },
       { key: 'retrain', icon: <HourglassOutlined />, label: locked('Retrain'), disabled: !isAdmin, onClick: () => goTo(`/models/retrain/${modelId}`) },
       { key: 'predict', icon: <LineChartOutlined />, label: 'Predict', onClick: () => goTo(`/predict/${modelId}`) },
@@ -141,7 +162,7 @@ class ModelsPage extends Component {
         </Tooltip>
         <Tooltip title={`Download the ${type === 'train' ? 'training' : 'testing'} dataset`}>
           <Button size="small" icon={<DownloadOutlined />} aria-label={`Download ${type} dataset`}
-            onClick={() => downloadDatasets(modelId, type)} />
+            onClick={() => this.handleDownload(() => downloadModelDataset(modelId, type), `the ${type} dataset`)} />
         </Tooltip>
       </Space>
     );
@@ -154,14 +175,17 @@ class ModelsPage extends Component {
         render: (model) => (this.state.editingModelId === model.modelId ? (
           <Space.Compact style={{ width: '100%', maxWidth: 360 }}>
             <Input
+              data-testid="model-rename-input"
+              aria-label="New model name"
+              disabled={this.state.saving}
               value={this.state.editingValue}
               onChange={(e) => this.setState({ editingValue: e.target.value })}
               onPressEnter={() => handleEditSave(model.modelId)}
               onKeyDown={(e) => e.key === 'Escape' && handleEditCancel()}
               autoFocus
             />
-            <Button type="primary" onClick={() => handleEditSave(model.modelId)}>Save</Button>
-            <Button onClick={handleEditCancel}>Cancel</Button>
+            <Button type="primary" data-testid="model-rename-save" loading={this.state.saving} onClick={() => handleEditSave(model.modelId)}>Save</Button>
+            <Button onClick={handleEditCancel} disabled={this.state.saving}>Cancel</Button>
           </Space.Compact>
         ) : (
           <Typography.Text strong style={{ wordBreak: 'break-word' }}>{model.modelId}</Typography.Text>
@@ -174,6 +198,30 @@ class ModelsPage extends Component {
         sorter: (a, b) => a.lastBuildAt - b.lastBuildAt,
         defaultSortOrder: 'descend',
         render: (model) => dayjs(model.lastBuildAt).format('YYYY-MM-DD HH:mm:ss'),
+      },
+      {
+        title: "Features",
+        key: "featureSet",
+        width: 110,
+        responsive: ['xl'],
+        render: (model) => (model.meta && model.meta.featureSet) || '-',
+      },
+      {
+        title: "Threshold",
+        key: "threshold",
+        width: 110,
+        responsive: ['xl'],
+        render: (model) => {
+          const t = model.meta && Number(model.meta.threshold);
+          return Number.isFinite(t) ? t.toFixed(3) : '-';
+        },
+      },
+      {
+        title: "Epochs",
+        key: "epochsRun",
+        width: 90,
+        responsive: ['xl'],
+        render: (model) => (model.meta && model.meta.epochsRun != null ? model.meta.epochsRun : '-'),
       },
       {
         title: "Training dataset",
@@ -208,6 +256,7 @@ class ModelsPage extends Component {
           description="Expand a row to see how the model was built"
           extra={
             <GatedButton need="admin" tooltip="Delete all models from the database"
+              data-testid="models-delete-all"
               danger
               icon={<DeleteOutlined />}
               onClick={this.showDeleteAllModelsConfirm}
@@ -217,23 +266,19 @@ class ModelsPage extends Component {
             </GatedButton>
           }
         >
-        <Table 
-          columns={columns} 
+        <Table
+          data-testid="models-table"
+          columns={columns}
           dataSource={dataSource}
           pagination={{ pageSize: 10, hideOnSinglePage: true }}
           size="middle"
           expandable={{
             expandedRowRender: (model) => {
-              const buildConfig = convertBuildConfigStrToJson(model.buildConfig);
-              let parsedConfig;
               let formattedJson;
-              
               try {
-                parsedConfig = JSON.parse(buildConfig);
-                formattedJson = JSON.stringify(parsedConfig, null, 2);
+                formattedJson = convertBuildConfigStrToJson(model.buildConfig);
               } catch (e) {
-                parsedConfig = null;
-                formattedJson = buildConfig;
+                formattedJson = JSON.stringify(model.buildConfig || {}, null, 2);
               }
               
               // Syntax highlighting for JSON
@@ -260,7 +305,7 @@ class ModelsPage extends Component {
               };
               
               return (
-                <div>
+                <div data-testid="model-build-config">
                   <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>Build Configuration</Typography.Text>
                   <div style={{
                     background: 'var(--maip-bg-container)',
@@ -308,15 +353,6 @@ const mapPropsToStates = ({ models }) => ({
 
 const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
-  deleteAllModels: () => dispatch(requestDeleteAllModels()),
-  downloadModel: (modelId) => dispatch(requestDownloadModel(modelId)),
-  downloadDatasets: (modelId, datasetType) => {
-    dispatch(requestDownloadDatasets({modelId, datasetType}))
-  },
-  deleteModel: (modelId) => dispatch(requestDeleteModel(modelId)),
-  updateModel: (modelId, newModelId) => {
-    dispatch(requestUpdateModel({modelId, newModelId}))
-  },
 });
 
 // HOC to inject user role into class component

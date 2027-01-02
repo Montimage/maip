@@ -1,0 +1,97 @@
+{
+ "experiment": "all",
+ "fit_seconds": 108.2,
+ "threshold_raw": 0.06626594439148903,
+ "test": {
+  "threshold": 0.5,
+  "n": 347488,
+  "positives": 81744,
+  "tp": 81739,
+  "fp": 1449,
+  "fn": 5,
+  "tn": 264295,
+  "recall": 0.9999388334311998,
+  "fpr": 0.005452616051538323,
+  "precision": 0.9825816223493773,
+  "precision_at_base_rate": 0.649417273918209,
+  "base_rate": 0.01,
+  "roc_auc": 0.9981838636561392,
+  "pr_auc": 0.9851007707974487,
+  "per_attack": {
+   "BENIGN": {
+    "flows": 265744,
+    "false_alarm_rate": 0.005452616051538323
+   },
+   "Bot": {
+    "flows": 616,
+    "recall": 0.9983766233766234
+   },
+   "DDoS": {
+    "flows": 46131,
+    "recall": 1.0
+   },
+   "DoS GoldenEye": {
+    "flows": 6142,
+    "recall": 1.0
+   },
+   "DoS Slowhttptest": {
+    "flows": 1864,
+    "recall": 1.0
+   },
+   "DoS slowloris": {
+    "flows": 3107,
+    "recall": 1.0
+   },
+   "FTP-Patator": {
+    "flows": 2716,
+    "recall": 1.0
+   },
+   "PortScan": {
+    "flows": 18158,
+    "recall": 0.9997797114219628
+   },
+   "SSH-Patator": {
+    "flows": 1944,
+    "recall": 1.0
+   },
+   "Web Attack \u0096 Brute Force": {
+    "flows": 726,
+    "recall": 1.0
+   },
+   "Web Attack \u0096 XSS": {
+    "flows": 340,
+    "recall": 1.0
+   }
+  }
+ },
+ "generalization": {
+  "threshold": 0.5,
+  "n": 69106,
+  "positives": 58812,
+  "tp": 58809,
+  "fp": 96,
+  "fn": 3,
+  "tn": 10198,
+  "recall": 0.9999489900020404,
+  "fpr": 0.00932582086652419,
+  "precision": 0.9983702571937866,
+  "precision_at_base_rate": 0.5199387777215502,
+  "base_rate": 0.01,
+  "roc_auc": 0.9958947043964507,
+  "pr_auc": 0.9972140926433677,
+  "per_attack": {
+   "BENIGN": {
+    "flows": 10294,
+    "false_alarm_rate": 0.00932582086652419
+   },
+   "DoS Hulk": {
+    "flows": 58788,
+    "recall": 1.0
+   },
+   "Web Attack \u0096 Sql Injection": {
+    "flows": 24,
+    "recall": 0.875
+   }
+  }
+ }
+}

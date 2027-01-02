@@ -6,7 +6,8 @@
   "scripts": {
     "start": "NODE_ENV=production node src/server/app.js",
     "dev": "node --watch src/server/app.js",
-    "test": "node --test 'src/server/test/*.test.js'"
+    "test": "node --test 'src/server/test/*.test.js'",
+    "e2e": "npm --prefix e2e run e2e --"
   },
   "dependencies": {
     "@clerk/backend": "^3.41.0",

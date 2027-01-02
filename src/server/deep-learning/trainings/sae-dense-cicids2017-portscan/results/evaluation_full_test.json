@@ -1,0 +1,31 @@
+{
+ "experiment": "portscan",
+ "fit_seconds": 38.7,
+ "threshold_raw": 0.041874835267663,
+ "test": {
+  "threshold": 0.5,
+  "n": 71027,
+  "positives": 18158,
+  "tp": 18141,
+  "fp": 225,
+  "fn": 17,
+  "tn": 52644,
+  "recall": 0.9990637735433417,
+  "fpr": 0.004255802076831413,
+  "precision": 0.9877491016007841,
+  "precision_at_base_rate": 0.7033737595179471,
+  "base_rate": 0.01,
+  "roc_auc": 0.9999892395306743,
+  "pr_auc": 0.9999695858472257,
+  "per_attack": {
+   "BENIGN": {
+    "flows": 52869,
+    "false_alarm_rate": 0.004255802076831413
+   },
+   "PortScan": {
+    "flows": 18158,
+    "recall": 0.9990637735433417
+   }
+  }
+ }
+}

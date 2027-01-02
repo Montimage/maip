@@ -1,0 +1,16 @@
+{
+ "threshold": 0.5,
+ "n": 1500,
+ "positives": 750,
+ "tp": 750,
+ "fp": 3,
+ "fn": 0,
+ "tn": 747,
+ "recall": 1.0,
+ "fpr": 0.004,
+ "precision": 0.9960159362549801,
+ "precision_at_base_rate": 0.7163323782234957,
+ "base_rate": 0.01,
+ "roc_auc": 0.998032,
+ "pr_auc": 0.99616834885443
+}

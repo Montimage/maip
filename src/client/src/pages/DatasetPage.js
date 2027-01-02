@@ -4,15 +4,14 @@ import {
   getBeforeLastPath,
   getLastPath,
   getNumberFeaturesModel,
+  isModelFeature,
   getFilteredFeaturesModel,
   getConfigScatterPlot,
 } from "../utils";
-import {
-  requestViewModelDatasets,
-} from "../api";
-import { Table, Tabs } from 'antd';
-import { EmptyState, Panel, SectionTitle, StatTiles } from '../components/ui';
-import Papa from "papaparse";
+import { fetchModelDataset } from "../utils/modelLifecycle";
+import { isAbort } from "../utils/jobs";
+import { Spin, Table, Tabs } from 'antd';
+import { EmptyState, ErrorAlert, Panel, SectionTitle, StatTiles } from '../components/ui';
 import FeatureCharts from '../components/FeatureCharts';
 import FeatureDescriptions from '../components/FeatureDescriptions';
 
@@ -23,46 +22,45 @@ class DatasetPage extends Component {
     super(props);
     this.state = {
       csvData: [],
+      loading: true,
+      error: null,
     };
+    this.rowKeys = new Map();
   }
 
   async fetchCSVData(modelId, datasetType) {
+    this.setState({ loading: true, error: null });
     try {
-      const csvDataString = await requestViewModelDatasets(modelId, datasetType);
-  
-      Papa.parse(csvDataString, {
-        header: true,
-        skipEmptyLines: true,
-        delimiter: ';',
-        complete: (results) => {
-          const csvData = results.data;
-          // Row keys kept outside the rows, so they don't show up as a dataset column or feature
-          this.rowKeys = new Map(csvData.map((row, i) => [row, i]));
-          this.setState({ csvData });
-        },
-        error: () => {
-          console.error('Error parsing CSV file');
-        },
-      });
+      const csvData = await fetchModelDataset(modelId, datasetType, { signal: this.abort.signal });
+      // Row keys kept outside the rows, so they don't show up as a dataset column or feature
+      this.rowKeys = new Map(csvData.map((row, i) => [row, i]));
+      this.setState({ csvData, loading: false });
     } catch (error) {
+      if (isAbort(error)) return;
       console.error("Failed to fetch model dataset:", error);
+      this.setState({ csvData: [], loading: false, error: error.message || String(error) });
     }
   }
 
   componentDidMount() {
+    this.abort = new AbortController();
     const modelId = getBeforeLastPath(2);
     const datasetType = getLastPath();
     this.fetchCSVData(modelId, datasetType);
   }
 
+  componentWillUnmount() {
+    if (this.abort) this.abort.abort();
+  }
+
   render() {
     const modelId = getBeforeLastPath(2);
     const datasetType = getLastPath();
-    const { 
-      csvData, 
-    } = this.state;
+    const { csvData, loading, error } = this.state;
 
-    const numberFeatures = getNumberFeaturesModel(modelId);
+    // model inputs among the dataset's columns (not the flow keys nor the label)
+    const numberFeatures = csvData.length > 0 ?
+      Object.keys(csvData[0]).filter(isModelFeature).length : getNumberFeaturesModel(modelId);
     featuresDescriptions = getFilteredFeaturesModel(modelId);
 
     const categoricalFeatures = Object.entries(featuresDescriptions)
@@ -78,7 +76,7 @@ class DatasetPage extends Component {
         if (!isNaN(aVal) && !isNaN(bVal)) {
           return aVal - bVal;
         } else {
-          return a[key].localeCompare(b[key]);
+          return String(a[key] ?? '').localeCompare(String(b[key] ?? ''));
         }
       },
     })) : [];
@@ -93,11 +91,17 @@ class DatasetPage extends Component {
         <StatTiles items={[
           { label: 'Type', value: `${datasetType.charAt(0).toUpperCase() + datasetType.slice(1)} Dataset` },
           { label: 'Model ID', value: modelId },
-          { label: 'Total Samples', value: csvData.length.toLocaleString() },
+          { label: 'Total Samples', value: loading ? 'Loading…' : csvData.length.toLocaleString(), testId: 'dataset-total-samples' },
           { label: 'Total Features', value: numberFeatures },
         ]} />
 
         <SectionTitle>Dataset</SectionTitle>
+        {error && (
+          <div data-testid="dataset-error">
+            <ErrorAlert title="Could not load the dataset" error={error} style={{ marginBottom: 16 }} />
+          </div>
+        )}
+        <Spin spinning={loading} tip="Loading the dataset...">
         {/* Charts are only mounted in the active tab, so they size to a visible container */}
         <Tabs destroyOnHidden items={[
           {
@@ -107,6 +111,7 @@ class DatasetPage extends Component {
               // The table scrolls sideways inside its panel; the panel never widens the page
               <Panel id="data" title="Dataset" description="Complete dataset with all features and samples" style={{ overflow: 'hidden' }}>
                 <Table
+                  data-testid="dataset-table"
                   columns={columns}
                   dataSource={csvData}
                   rowKey={(row) => this.rowKeys.get(row)}
@@ -143,10 +148,11 @@ class DatasetPage extends Component {
                 restrictBarToOptionsOnly={true}
               />
             ) : (
-              <Panel><EmptyState description="The dataset is still loading" /></Panel>
+              <Panel><EmptyState description={loading ? 'The dataset is still loading' : 'No data'} /></Panel>
             ),
           },
         ]} />
+        </Spin>
       </PageLayout>
     );
   }

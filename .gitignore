@@ -12,7 +12,12 @@ venv/
 src/server/mmt/outputs/*
 src/client/build/
 src/server/deep-learning/attacks/*
+!src/server/deep-learning/attacks/.gitkeep
 src/server/deep-learning/trainings/*
+!src/server/deep-learning/trainings/.gitkeep
+# pretrained models (scripts/cicids2017/pretrained_model.py); the Dataset page writes *_view.csv next to its samples
+!src/server/deep-learning/trainings/sae-dense-cicids2017*/
+src/server/deep-learning/trainings/sae-dense-cicids2017*/datasets/*_view.csv
 src/server/deep-learning/xai/*
 !src/server/deep-learning/xai/.gitkeep
 src/server/deep-learning/predictions/*
@@ -25,3 +30,7 @@ src/server/mmt-rules/rules/
 src/server/mmt-rules/rules.building/
 src/server/mmt-rules/user-rules.json
 
+# Playwright
+e2e/test-results/
+e2e/playwright-report/
+e2e/test-results-server.log

@@ -1,5 +1,7 @@
 import {
   AD_FEATURES_DESCRIPTIONS,
+  FEATURE_SETS,
+  DEFAULT_FEATURE_SET,
   AD_OUTPUT_LABELS,
   AD_COLUMNS_PERF_STATS,
   HEADER_ACCURACY_STATS, LABEL_COLORS_AD,
@@ -64,7 +66,7 @@ export const getLastPath = () => {
 
 /**
  * True when the URL ends with a model id rather than one of the page's base paths
- * (e.g. /xai/shap/model_1 vs /xai/shap). Read on each call: pages are reached without reloads.
+ * (e.g. /xai/shap/sae-dense-cicids2017.h5 vs /xai/shap). Read on each call: pages are reached without reloads.
  */
 export const isModelIdInPath = (...basePaths) => !basePaths.includes(getLastPath());
 
@@ -100,17 +102,29 @@ export const getFilteredFeatures = () => AD_FEATURES_DESCRIPTIONS;
 
 export const getFilteredFeaturesModel = (modelId) => AD_FEATURES_DESCRIPTIONS;
 
-// TODO: remove the first two keys and the last one
-export const getFilteredFeaturesOptions = () => {
-  const features = Object.keys(AD_FEATURES_DESCRIPTIONS).sort();
-  return features.map((label, index) => ({
-    value: label, label,
-  }));
-}
+/** True for a model input (not a flow key such as ip.session_id, nor the label or the score). */
+export const isModelFeature = (name) => {
+  const d = AD_FEATURES_DESCRIPTIONS[name];
+  return d ? d.group === 'flow' || d.group === 'context' : !['key', 'ip', 'malware', 'malware_prob'].includes(name);
+};
 
-export const getNumberFeatures = () => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
+/**
+ * Input features of a model: from its model.json (GET /api/models `meta`), else from the feature set
+ * of its build configuration, else the default feature set.
+ */
+export const getModelFeatures = (modelId, models) => {
+  const model = (models || []).find((m) => m && m.modelId === modelId);
+  if (model && model.meta && Array.isArray(model.meta.features)) return model.meta.features;
+  const params = (model && model.buildConfig && model.buildConfig.training_parameters) || {};
+  return FEATURE_SETS[params.feature_set] || FEATURE_SETS[DEFAULT_FEATURE_SET];
+};
 
-export const getNumberFeaturesModel = (modelId) => Object.keys(AD_FEATURES_DESCRIPTIONS).length - 3; // 59
+export const getFilteredFeaturesOptions = (modelId, models) =>
+  [...getModelFeatures(modelId, models)].sort().map((label) => ({ value: label, label }));
+
+export const getNumberFeatures = (modelId, models) => getModelFeatures(modelId, models).length;
+
+export const getNumberFeaturesModel = getNumberFeatures;
 
 const getLabelScatterPlot = (modelId, data) => {
   return LABEL_MAPPING_AD[data.malware];
@@ -320,23 +334,29 @@ export const getTablePerformanceStats = (modelId, stats, confusionMatrix) => {
   return dataStats;
 }
 
+/**
+ * Impact of a poisoning attack: accuracy drop on the test set, in percentage points,
+ * (accuracy before - accuracy after) * 100. Negative when the retrained model does better.
+ * null when a matrix is missing or empty.
+ */
 export const calculateImpactMetric = (confusionMatrix, attacksConfusionMatrix) => {
-  let impact = 0;
-  if (confusionMatrix && attacksConfusionMatrix) {
-    let errors = 0;
-    let errorsAttack = 0;
+  const accuracy = (cm) => {
+    if (!Array.isArray(cm) || !cm.length) return null;
+    const total = cm.reduce((sum, row) => sum + row.reduce((a, b) => a + b, 0), 0);
+    return total ? cm.reduce((sum, row, i) => sum + (row[i] || 0), 0) / total : null;
+  };
+  const before = accuracy(confusionMatrix);
+  const after = accuracy(attacksConfusionMatrix);
+  return before === null || after === null ? null : (before - after) * 100;
+};
 
-    errors = confusionMatrix[0][1] + confusionMatrix[1][0];
-    errorsAttack = attacksConfusionMatrix[0][1] + attacksConfusionMatrix[1][0];
-
-    //console.log(errors);
-    //console.log(errorsAttack);
-    impact = errors !== 0 ? (errorsAttack - errors) / errors : 0;
-  }
-  return impact;
-}
-
-export const isRunningApp = (retrainStatus) => retrainStatus.isRunning;
+/** Resilience level for an accuracy drop in percentage points (see calculateImpactMetric). */
+export const resilienceLevel = (drop) => {
+  if (drop === null || drop === undefined || Number.isNaN(drop)) return null;
+  if (drop > 10) return { label: 'Low', tag: 'error' };
+  if (drop > 5) return { label: 'Medium', tag: 'warning' };
+  return { label: 'High', tag: 'success' };
+};
 
 export const updateConfusionMatrix = (predictions, cutoffProb) => {
   // TODO: use highCutoff and lowCutoff
@@ -815,10 +835,20 @@ export const getConfigLabelsColumn = (dataLabelsColumn) => {
   return configLabelsColumn;
 }
 
+/** Ground truth of test sample `index` from the model's predictions ("prob,label" lines); '' if unknown. */
 export const getTrueLabel = (modelId, predictions, index) => {
-  const labelMapping = AD_CLASS_MAPPING;
-  const lines = predictions.split('\n');
-  const line = lines[index];
-  const [_, trueLabel] = line.split(',');
-  return labelMapping[parseInt(trueLabel)];
+  if (typeof predictions !== 'string' || !Number.isInteger(index) || index < 0) return '';
+  const line = predictions.split('\n')[index];
+  if (!line || !line.includes(',')) return '';  // past the end of the test set
+  const trueLabel = line.split(',')[1];
+  return AD_CLASS_MAPPING[parseInt(trueLabel, 10)] || '';
 }
+/** Human-readable size: 1536 -> "1.5 KB" (binary units). Non-numbers and negatives give "0 B". */
+export const formatBytes = (bytes) => {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '0 B';
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.max(0, Math.min(sizes.length - 1, Math.floor(Math.log(n) / Math.log(k))));
+  return `${parseFloat((n / k ** i).toFixed(2))} ${sizes[i]}`;
+};

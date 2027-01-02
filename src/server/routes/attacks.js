@@ -5,11 +5,9 @@ const router = express.Router();
 const { promisify } = require('util');
 const readdirAsync = promisify(fs.readdir);
 const {
-  getAttacksStatus,
-  performPoisoningCTGAN,
-  performPoisoningRSL,
-  performPoisoningTLF,
-} = require('../deep-learning/attacksConnector');
+  getCTGANInfo,
+  generateCTGAN,
+} = require('../services/attacks');
 const {
   ATTACKS_PATH,
 } = require('../constants');
@@ -21,12 +19,6 @@ const {
   replaceDelimiterInCsv,
 } = require('../utils/utils');
 
-router.get('/', (_, res) => {
-  res.send({
-    attacksStatus: getAttacksStatus(),
-  });
-});
-
 router.get('/:modelId/datasets', async (req, res, next) => {
   const { modelId } = req.params;
   try {
@@ -37,7 +29,7 @@ router.get('/:modelId/datasets', async (req, res, next) => {
     const files = await readdirAsync(datasetsPath);
     const allDatasets = files.filter(file => {
       const fileName = path.basename(file, '.csv');
-      return path.extname(file) === '.csv' && !fileName.includes('_view');
+      return path.extname(file) === '.csv' && !fileName.includes('_view') && fileName !== 'ctgan_samples';
     });
     res.send({ datasets: allDatasets });
   } catch (err) {
@@ -66,48 +58,21 @@ router.delete('/:modelId/datasets', async (req, res, next) => {
   }
 });
 
-router.post('/poisoning/ctgan', async (req, res) => {
-  const {
-    ctganConfig,
-  } = req.body;
-  if (!ctganConfig) {
-    res.status(401).send({
-      error: 'Missing CTGAN poisoning attack configuration. Please read the docs',
-    });
-  } else {
-    performPoisoningCTGAN(ctganConfig, (attacksStatus) => {
-      res.send(attacksStatus);
-    });
+// Synthetic flows used by the GAN-driven poisoning: status, and (admin) generation in the background
+router.get('/ctgan/:modelId', async (req, res) => {
+  try {
+    res.send(await getCTGANInfo(req.params.modelId));
+  } catch (err) {
+    res.status(500).send({ error: err.message });
   }
 });
 
-router.post('/poisoning/random-swapping-labels', async (req, res) => {
-  const {
-    randomSwappingLabelsConfig,
-  } = req.body;
-  if (!randomSwappingLabelsConfig) {
-    res.status(401).send({
-      error: 'Missing poisoning RSL attack configuration. Please read the docs',
-    });
-  } else {
-    performPoisoningRSL(randomSwappingLabelsConfig, (attacksStatus) => {
-      res.send(attacksStatus);
-    });
-  }
-});
-
-router.post('/poisoning/target-label-flipping', async (req, res) => {
-  const {
-    targetLabelFlippingConfig,
-  } = req.body;
-  if (!targetLabelFlippingConfig) {
-    res.status(401).send({
-      error: 'Missing poisoning TLF attack configuration. Please read the docs',
-    });
-  } else {
-    performPoisoningTLF(targetLabelFlippingConfig, (attacksStatus) => {
-      res.send(attacksStatus);
-    });
+// Queued on the model-training queue: 202 with the jobId to follow (GET /api/queue/events/model-training/:jobId)
+router.post('/ctgan/:modelId', async (req, res) => {
+  try {
+    res.status(202).send(await generateCTGAN(req.params.modelId, req.body || {}, req.userId || null));
+  } catch (err) {
+    res.status(err.status || 500).send({ error: err.message });
   }
 });
 
@@ -117,11 +82,11 @@ router.get('/poisoning/:typeAttack/:modelId/download', (req, res, next) => {
     modelId,
   } = req.params;
 
-  const poisonedDatasetPath = `${ATTACKS_PATH}${modelId.replace('.h5', '')}/${typeAttack}_poisoned_dataset.csv`;
+  const poisonedDatasetPath = path.join(ATTACKS_PATH, path.basename(modelId).replace('.h5', ''), `${path.basename(typeAttack)}_poisoned_dataset.csv`);
 
   isFileExist(poisonedDatasetPath, (ret) => {
     if (!ret) {
-      res.status(401).send(`The poisoned dataset does not exist`);
+      res.status(404).send(`The poisoned dataset does not exist`);
     } else {
       res.sendFile(poisonedDatasetPath);
     }
@@ -129,10 +94,11 @@ router.get('/poisoning/:typeAttack/:modelId/download', (req, res, next) => {
 });
 
 router.get('/poisoning/:typeAttack/:modelId/view', (req, res, next) => {
-  const { typeAttack, modelId } = req.params;
-
-  const poisonedDatasetPath = `${ATTACKS_PATH}${modelId.replace('.h5', '')}/${typeAttack}_poisoned_dataset.csv`;
-  const poisonedDatasetToViewPath = `${ATTACKS_PATH}${modelId.replace('.h5', '')}/${typeAttack}_poisoned_dataset_view.csv`;
+  const typeAttack = path.basename(String(req.params.typeAttack));
+  const modelId = path.basename(String(req.params.modelId)); // no path traversal
+  const dir = path.join(ATTACKS_PATH, modelId.replace(/\.h5$/, ''));
+  const poisonedDatasetPath = path.join(dir, `${typeAttack}_poisoned_dataset.csv`);
+  const poisonedDatasetToViewPath = path.join(dir, `${typeAttack}_poisoned_dataset_view.csv`);
   
   if (!fs.existsSync(poisonedDatasetPath)) {
     return res.status(404).send(`The poisoned dataset of model ${modelId} does not exist`);

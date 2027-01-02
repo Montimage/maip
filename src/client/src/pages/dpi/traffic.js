@@ -1,5 +1,5 @@
 import React from 'react';
-import { Area, Histogram, Line } from '../../components/charts';
+import { Area, Histogram } from '../../components/charts';
 import { colors } from '../../theme';
 import { Spin, Tag, Typography } from 'antd';
 import { Panel, StatTiles } from '../../components/ui';
@@ -404,183 +404,18 @@ export function renderStatisticsSummary() {
 
   return (
     <StatTiles
+      testId="dpi-stats"
       items={[
         mode === 'offline'
           ? { label: 'PCAP File', value: <Typography.Text ellipsis style={{ fontSize: 'inherit', maxWidth: '100%' }}>{selectedPcap || 'N/A'}</Typography.Text> }
           : { label: 'Interface', value: selectedInterface || 'N/A' },
-        { label: 'Total Packets', value: statistics.totalPackets },
-        { label: 'Total Data', value: this.formatBytes(statistics.totalBytes) },
+        { label: 'Total Packets', value: statistics.totalPackets, testId: 'dpi-stat-packets' },
+        { label: 'Total Data', value: this.formatBytes(statistics.totalBytes), testId: 'dpi-stat-bytes' },
         { label: 'Avg Packet Size', value: this.formatBytes(statistics.avgPacketSize) },
         { label: 'Duration', value: this.formatDuration(statistics.duration) },
         { label: 'Throughput', value: this.formatBitsPerSecond(statistics.bitsPerSecond) },
         { label: 'Packet Rate', value: this.formatPacketsPerSecond(statistics.packetsPerSecond), suffix: 'pps' },
       ]}
     />
-  );
-}
-
-export function renderTrafficChart() {
-  const { selectedProtocols, metricType, isRunning, trafficData } = this.state;
-  const chartData = this.getLineChartData();
-  
-  if (!chartData || chartData.length === 0) {
-    if (isRunning && (!trafficData || trafficData.length === 0)) {
-      // Show empty chart area with loading overlay when running
-      return (
-        <div style={{ position: 'relative', minHeight: '300px' }}>
-          <Spin spinning={true} tip="Loading traffic data...">
-            <div style={{ minHeight: '300px' }}></div>
-          </Spin>
-        </div>
-      );
-    }
-    return null;
-  }
-  
-  // Get the unit for Y-axis label
-  const unit = chartData.length > 0 && chartData[0].unit ? chartData[0].unit : '';
-  const yAxisLabel = metricType === 'dataVolume' 
-    ? `Data Volume (${unit})` 
-    : 'Packet Count';
-  
-  // Determine if we should show milliseconds based on traffic duration
-  let showMilliseconds = false;
-  if (chartData.length > 1) {
-    const duration = chartData[chartData.length - 1].time - chartData[0].time;
-    // Show milliseconds if traffic duration is less than 2 seconds
-    showMilliseconds = duration < 2000;
-  }
-  
-  const config = {
-    data: chartData,
-    xField: 'time',
-    yField: 'value',
-    seriesField: 'protocol',
-    smooth: true,
-    padding: 'auto',
-    appendPadding: [10, 80, 10, 10], // [top, right, bottom, left] - extra padding on right for last tick label
-    connectNulls: true, // Connect across null values instead of showing gaps
-    point: {
-      size: 0, // Hide points for cleaner look
-    },
-    animation: {
-      appear: {
-        animation: 'path-in',
-        duration: 1000,
-      },
-    },
-    legend: {
-      position: 'top',
-    },
-    xAxis: {
-      title: {
-        text: 'Time',
-      },
-      label: {
-        formatter: (v) => {
-          // v should be the timestamp in milliseconds
-          // Treat it as a number and convert to Date
-          const timestamp = Number(v);
-          if (isNaN(timestamp)) {
-            console.error('[DPI Formatter] NaN timestamp:', v);
-            return String(v);
-          }
-          
-          const date = new Date(timestamp);
-          if (isNaN(date.getTime())) {
-            console.error('[DPI Formatter] Invalid date from:', timestamp);
-            return String(timestamp);
-          }
-          
-          // Manual formatting for full control
-          const hours = String(date.getHours()).padStart(2, '0');
-          const minutes = String(date.getMinutes()).padStart(2, '0');
-          const seconds = String(date.getSeconds()).padStart(2, '0');
-          
-          // Show milliseconds only for very short captures (< 2 seconds)
-          if (showMilliseconds) {
-            const ms = String(date.getMilliseconds()).padStart(3, '0');
-            return `${hours}:${minutes}:${seconds}.${ms}`;
-          }
-          return `${hours}:${minutes}:${seconds}`;
-        },
-        autoRotate: true,
-        style: {
-          textAlign: 'center',
-        },
-      },
-      nice: true,
-      tickCount: 10,
-    },
-    yAxis: {
-      title: {
-        text: yAxisLabel,
-      },
-      label: {
-        formatter: (v) => {
-          // Format Y-axis values with proper decimals
-          return typeof v === 'number' ? v.toFixed(2) : v;
-        },
-      },
-    },
-    tooltip: {
-      customContent: (title, items) => {
-        if (!items || items.length === 0) return '';
-        
-        // Format the timestamp (title is the x-axis value - timestamp in ms)
-        const timestamp = Number(title);
-        const date = new Date(timestamp);
-        const dateStr = date.toLocaleDateString('en-US', { 
-          year: 'numeric', 
-          month: 'short', 
-          day: 'numeric' 
-        });
-        const timeStr = date.toLocaleTimeString('en-US', { 
-          hour12: false,
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          fractionalSecondDigits: 3
-        });
-        
-        // Build tooltip HTML
-        let html = `<div style="padding: 8px;">`;
-        html += `<div style="margin-bottom: 8px; font-weight: bold;">${dateStr} ${timeStr}</div>`;
-        
-        items.forEach(item => {
-          const color = item.color || colors.primary;
-          const name = item.name || 'Unknown';
-          const value = item.value || 0;
-          
-          html += `<div style="margin-bottom: 4px;">`;
-          html += `<span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${color}; margin-right: 8px;"></span>`;
-          html += `<span style="font-weight: 500;">${name}:</span> `;
-          html += `<span>${metricType === 'dataVolume' ? this.formatBytes(item.data.rawValue || value) : (item.data.rawValue || value).toLocaleString()}</span>`;
-          html += `</div>`;
-        });
-        
-        html += `</div>`;
-        return html;
-      },
-    },
-  };
-  
-  return (
-    <div>
-      <div style={{ marginBottom: 16 }}>
-        <Typography.Text strong>Selected protocols</Typography.Text>{' '}
-        {selectedProtocols.map(proto => (
-          <Tag 
-            key={proto} 
-            closable 
-            onClose={() => this.toggleProtocolSelection(proto)}
-            color="blue"
-          >
-            {proto}
-          </Tag>
-        ))}
-      </div>
-      <Line {...config} />
-    </div>
   );
 }

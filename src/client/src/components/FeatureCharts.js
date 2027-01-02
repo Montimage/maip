@@ -66,24 +66,6 @@ function calculateFeatureStats(data, featureName) {
   };
 }
 
-function getTopFeaturesByVariance(data, featureNames, topN = 10) {
-  const numericFeatures = featureNames.filter(name => {
-    const sample = data[0]?.[name];
-    return isNumeric(sample);
-  });
-  
-  const featuresWithVariance = numericFeatures
-    .map(name => {
-      const stats = calculateFeatureStats(data, name);
-      return stats ? { name, variance: stats.variance, std: stats.std } : null;
-    })
-    .filter(f => f !== null)
-    .sort((a, b) => b.variance - a.variance)
-    .slice(0, topN);
-  
-  return featuresWithVariance;
-}
-
 function calculateCorrelationMatrix(data, featureNames) {
   const numericFeatures = featureNames.filter(name => {
     const sample = data[0]?.[name];
