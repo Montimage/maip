@@ -1,66 +1,17 @@
-import {createAction } from 'redux-act';
+import { createAction } from 'redux-act';
 
-// MMT
-export const requestMMTStatus = createAction('REQUEST_MMT_STATUS');
-export const setMMTStatus = createAction('SET_MMT_STATUS');
+// The store keeps only what several pages share: notifications, the model list and the report
+// list. Jobs (build, retrain, predict, XAI, attacks) are followed by the pages themselves with
+// utils/jobs.js.
 
 // Notification
 export const setNotification = createAction('SET_NOTIFICATION');
 export const resetNotification = createAction('RESET_NOTIFICATION');
 
-// Build & Retrain models
-export const requestBuildModel = createAction('REQUEST_BUILD_MODEL');
-export const requestBuildStatus = createAction('REQUEST_BUILD_STATUS');
-export const setBuildStatus = createAction('SET_BUILD_STATUS');
-export const requestRetrainModel = createAction('REQUEST_RETRAIN_MODEL');
-export const requestRetrainStatus = createAction('REQUEST_RETRAIN_STATUS');
-export const setRetrainStatus = createAction('SET_RETRAIN_STATUS');
-
 // All models
 export const requestAllModels = createAction('REQUEST_ALL_MODELS');
-export const requestDeleteAllModels = createAction('REQUEST_DELETE_ALL_MODELS');
 export const setAllModels = createAction('SET_ALL_MODELS');
-
-// Get model's details
-export const requestModel = createAction('REQUEST_MODEL');
-export const requestDeleteModel = createAction('REQUEST_DELETE_MODEL');
-export const requestUpdateModel = createAction('REQUEST_UPDATE_MODEL');
-export const deleteModelOK = createAction('DELETE_MODEL_OK');
-export const requestStatsModel = createAction('REQUEST_STATS_MODEL');
-export const requestBuildConfigModel = createAction('REQUEST_BUILD_CONFIG_MODEL');
-export const requestDownloadModel = createAction('REQUEST_DOWNLOAD_MODEL');
-export const requestConfusionMatrixModel = createAction('REQUEST_CONFUSION_MATRIX_MODEL');
-export const requestPredictedProbsModel = createAction('REQUEST_PREDICTED_PROBS_MODEL');
-export const setModel = createAction('SET_MODEL');
-
-// Datasets
-export const requestDownloadDatasets = createAction('REQUEST_DOWNLOAD_DATASETS');
-
-// XAI's status
-export const requestXAIStatus = createAction('REQUEST_XAI_STATUS');
-export const setXAIStatus = createAction('SET_XAI_STATUS');
-
-// XAI SHAP
-export const requestRunShap = createAction('REQUEST_RUN_SHAP');
-
-// XAI LIME
-export const requestRunLime = createAction('REQUEST_RUN_LIME');
 
 // All reports
 export const requestAllReports = createAction('REQUEST_ALL_REPORTS');
 export const setAllReports = createAction('SET_ALL_REPORTS');
-
-// Metrics
-export const requestMetricCurrentness = createAction('REQUEST_METRIC_CURRENTNESS');
-export const setMetrics = createAction('SET_METRICS');
-
-// Attacks
-export const requestPerformAttack = createAction('REQUEST_PERFORM_ATTACK');
-export const requestAttacksStatus = createAction('REQUEST_ATTACKS_STATUS');
-export const setAttacksStatus = createAction('SET_ATTACKS_STATUS');
-
-// Predict
-export const requestPredict = createAction('REQUEST_PREDICT');
-export const requestPredictStatus = createAction('REQUEST_PREDICT_STATUS');
-export const setPredictStatus = createAction('SET_PREDICT_STATUS');
-

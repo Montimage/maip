@@ -3,9 +3,15 @@ import PageLayout from '../components/PageLayout';
 import { Button, Select, Row, Col, Flex, Space, Tabs, Typography, message } from 'antd';
 import { StopOutlined, FolderOpenOutlined, ApartmentOutlined, ApiOutlined } from '@ant-design/icons';
 import { SERVER_URL } from '../constants';
+import { apiError } from '../api';
 import { useUserRole } from '../hooks/useUserRole';
-import { EmptyState, Field, GatedButton, ModeSwitch, Panel, SectionTitle } from '../components/ui';
+import usePcapList from '../hooks/usePcapList';
+import { EmptyState, ErrorAlert, Field, GatedButton, ModeSwitch, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
+import { formatBytes } from '../utils';
+import { isAbort, pollUntil } from '../utils/jobs';
+import { startOfflineDpi, waitForDpiRun } from '../utils/dpi';
+import { KEYS, getMap, setItem, takeItem } from '../utils/storage';
 import { goTo } from "../utils/navigation";
 import PcapPicker from "../components/PcapPicker";
 import * as protocolsSections from "./dpi/protocols";
@@ -14,508 +20,118 @@ import * as trafficSections from "./dpi/traffic";
 
 const { Option } = Select;
 
+// Results of an analysis, cleared when the traffic source changes or a new run starts
+const EMPTY_DATA = {
+  hierarchyData: [],
+  trafficData: [],
+  statistics: null,
+  conversations: [],
+  packetSizes: [],
+  selectedProtocols: ['ETHERNET'],
+  lastUpdate: null,
+};
+
+const ONLINE_POLL_MS = 3000;
+// 404 answers of GET /api/dpi/data while a live capture has not written its first report yet
+const WAITING_RE = /waiting|empty|No CSV|Output directory/i;
+
+const toTree = (hierarchy) => (hierarchy || []).map((node) => ({
+  title: node.name,
+  key: node.name,
+  packets: node.packets,
+  dataVolume: node.dataVolume,
+  children: node.children && node.children.length > 0 ? toTree(node.children) : undefined,
+}));
+
+/** GET /api/dpi/data of a session (the live capture without sessionId). Rejects with err.httpStatus. */
+async function fetchDpiData(sessionId, signal) {
+  const url = sessionId
+    ? `${SERVER_URL}/api/dpi/data?sessionId=${encodeURIComponent(sessionId)}`
+    : `${SERVER_URL}/api/dpi/data`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw await apiError(res);
+  return res.json();
+}
+
+/** Next state from a /data answer. Online: the server sends new traffic windows only (appended). */
+const mergeData = (prev, data, mode) => {
+  const tree = toTree(data.hierarchy);
+  const incoming = Array.isArray(data.trafficData) ? data.trafficData : [];
+  let trafficData = prev.trafficData;
+  if (mode === 'online') {
+    if (incoming.length > 0) trafficData = prev.trafficData.length === 0 ? incoming : [...prev.trafficData, ...incoming];
+  } else if (Array.isArray(data.trafficData)) {
+    trafficData = incoming;
+  }
+  let lastUpdate = data.lastUpdate || null;
+  const maxTs = trafficData.reduce((m, d) => Math.max(m, d.time || d.timestamp || 0), 0);
+  if (maxTs > 0) lastUpdate = new Date(maxTs * 1000).toISOString();
+  const keep = (next, current) => (Array.isArray(next) && next.length > 0 ? next : current);
+  return {
+    hierarchyData: tree.length > 0 ? tree : prev.hierarchyData,
+    trafficData,
+    statistics: data.statistics || null,
+    conversations: keep(data.conversations, prev.conversations),
+    packetSizes: keep(data.packetSizes, prev.packetSizes),
+    lastUpdate,
+  };
+};
+
 class DPIPage extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      // Mode selection
       mode: 'offline', // 'offline' or 'online'
-      
-      // Data sources
-      pcapFiles: [],
       interfaces: [],
       selectedPcap: null,
       selectedInterface: null,
-      
-      // DPI data
-      hierarchyData: [],
-      trafficData: [],
-      statistics: null,
-      conversations: [],
-      packetSizes: [],
-      selectedProtocols: ['ETHERNET'], // Default selection
-      metricType: 'dataVolume', // 'dataVolume' or 'packetCount'
-      showDirectional: false, // Toggle for In/Out flow view
-      
-      // Status
-      isRunning: false,
-      sessionId: null,
-      loading: false,
-      error: null,
-      lastUpdate: null,
-      
-      // Tree state
-      expandedKeys: [],
-      autoExpandParent: true,
-      
-      // Track if loaded from Feature Extraction
-      loadedFromFeatureExtraction: false,
-      
-      // Track uploaded PCAP
       uploadedPcapName: null,
+      ...EMPTY_DATA,
+      metricType: 'dataVolume',
+      showDirectional: false, // In/Out flow view
+      // Status
+      isRunning: false, // offline: run queued/in progress; online: live capture running
+      sessionId: null,
+      loading: false, // a request started by the user is in flight (start, restore)
+      progress: null, // % of the offline run
+      waitingForData: false, // live capture started, no report yet
+      error: null,
     };
-    
-    this.reloadInterval = null;
+    this.controller = new AbortController(); // page lifetime
+    this.run = null; // AbortController of the current run / live poll loop
   }
 
   componentDidMount() {
-    // Only load files if auth is already loaded, otherwise wait for componentDidUpdate
-    if (this.props.isAuthLoaded) {
-      this.loadPcapFiles();
-    }
-    // Listing the server's interfaces is admin-only (live capture)
     if (this.props.canPerformOnlineActions) this.loadInterfaces();
-    
-    // Check if navigated from Feature Extraction or Network page
-    const pendingPcap = localStorage.getItem('pendingDPIPcap');
-    const fromNetwork = localStorage.getItem('pendingDPIFromNetwork');
-    
-    if (!pendingPcap) {
-      // Only load status if NOT coming from another page
-      this.loadStatus();
-    }
-    
-    // Removed continuous status polling - status will only be checked:
-    // 1. On initial mount (above)
-    // 2. When starting analysis (in startAnalysis)
-    // 3. During active analysis (via auto-reload)
-    
-    // If navigated from Feature Extraction or Network page
-    try {
-      if (pendingPcap) {
-        // Wait for pcapFiles to load, then check for existing session
-        setTimeout(async () => {
-          // Check if there's an existing DPI session for this PCAP
-          try {
-            const response = await fetch(`${SERVER_URL}/api/dpi/status`);
-            if (response.ok) {
-              const statusData = await response.json();
-              
-              // If there's an active session with the same PCAP, reload the data
-              if (statusData.sessionId && statusData.pcapFile === pendingPcap && statusData.mode === 'offline') {
-                this.setState({ 
-                  selectedPcap: pendingPcap,
-                  mode: 'offline',
-                  loadedFromFeatureExtraction: !fromNetwork, // Only show tag if from Feature Extraction
-                  isRunning: statusData.isRunning || statusData.mmtRunning,
-                  sessionId: statusData.sessionId,
-                  loading: false,
-                  error: null,
-                });
-                
-                localStorage.removeItem('pendingDPIPcap');
-                localStorage.removeItem('pendingDPIFromNetwork');
-                
-                notify.success('DPI Session Restored', `Reloading existing DPI analysis for "${pendingPcap}"`);
-                
-                // Load the existing data
-                this.loadData();
-                
-                return;
-              }
-            }
-          } catch (e) {
-            console.error('Error checking DPI status:', e);
-          }
-          
-          // No existing session found, check if we have a saved sessionId for this PCAP
-          try {
-            const mapping = JSON.parse(localStorage.getItem('dpiPcapSessions') || '{}');
-            const savedSessionId = mapping[pendingPcap];
-            
-            if (savedSessionId) {
-              // We have a previous session for this PCAP!
-              this.setState({ 
-                selectedPcap: pendingPcap,
-                mode: 'offline',
-                loadedFromFeatureExtraction: !fromNetwork, // Only show tag if from Feature Extraction
-                sessionId: savedSessionId,
-                loading: true,
-              });
-              localStorage.removeItem('pendingDPIPcap');
-              localStorage.removeItem('pendingDPIFromNetwork');
-              
-              // Try to load the data for this session
-              this.loadData().then(() => {
-                notify.success('DPI Results Restored', `Showing previous DPI analysis for "${pendingPcap}"`);
-              }).catch(() => {
-                // Failed to load data, session might be expired - auto-start DPI analysis
-                this.setState({
-                  selectedPcap: pendingPcap,
-                  mode: 'offline',
-                  loading: false,
-                  sessionId: null,
-                  hierarchyData: [],
-                  trafficData: [],
-                  statistics: null,
-                  conversations: [],
-                  packetSizes: [],
-                  selectedProtocols: ['ETHERNET'],
-                }, () => {
-                  localStorage.removeItem('pendingDPIPcap');
-                  localStorage.removeItem('pendingDPIFromNetwork');
-                  // Only show notification if coming from Feature Extraction, not from Network
-                  if (!fromNetwork) {
-                    notify.info('Auto-starting DPI Analysis', `Previous session expired. Automatically analyzing "${pendingPcap}" with DPI...`);
-                  }
-                  // Trigger DPI analysis automatically
-                  setTimeout(() => this.startAnalysis(), 1000);
-                });
-              });
-            } else {
-              // No previous session found - auto-start DPI analysis for both Network and Feature Extraction
-              this.setState({ 
-                selectedPcap: pendingPcap,
-                mode: 'offline',
-                loadedFromFeatureExtraction: !fromNetwork, // Only show tag if from Feature Extraction
-                loading: false,
-                hierarchyData: [],
-                trafficData: [],
-                statistics: null,
-                conversations: [],
-                packetSizes: [],
-                selectedProtocols: ['ETHERNET'],
-              }, () => {
-                // Auto-start DPI analysis after state is set
-                localStorage.removeItem('pendingDPIPcap');
-                localStorage.removeItem('pendingDPIFromNetwork');
-                // Only show notification if coming from Feature Extraction, not from Network
-                if (!fromNetwork) {
-                  notify.info('Auto-starting DPI Analysis', `Automatically analyzing "${pendingPcap}" with DPI...`);
-                }
-                // Trigger DPI analysis automatically
-                setTimeout(() => this.startAnalysis(), 1000);
-              });
-            }
-          } catch (e) {
-            console.error('Failed to restore DPI session:', e);
-          }
-        }, 500);
-      }
-    } catch (e) {
-      // ignore storage errors
-    }
+    const pendingPcap = takeItem(KEYS.dpiPcap);
+    const fromNetwork = takeItem(KEYS.dpiFromNetwork) === 'true';
+    const task = pendingPcap ? this.restorePcap(pendingPcap, fromNetwork) : this.restoreLiveSession();
+    task.catch((e) => { if (!isAbort(e)) console.error('[DPI] restore failed:', e); });
   }
 
   componentDidUpdate(prevProps) {
-    // Load files when auth finishes loading
-    if (!prevProps.isAuthLoaded && this.props.isAuthLoaded) {
-      this.loadPcapFiles();
+    if (!prevProps.canPerformOnlineActions && this.props.canPerformOnlineActions) {
+      this.loadInterfaces();
+      if (!this.state.isRunning && !this.state.selectedPcap) {
+        this.restoreLiveSession().catch((e) => { if (!isAbort(e)) console.error('[DPI] restore failed:', e); });
+      }
     }
-    if (!prevProps.canPerformOnlineActions && this.props.canPerformOnlineActions) this.loadInterfaces();
   }
 
   componentWillUnmount() {
-    // Pending retries check this flag, so they stop once the page is left
-    this.unmounted = true;
-    if (this.reloadInterval) {
-      clearInterval(this.reloadInterval);
-    }
+    this.controller.abort();
+    if (this.run) this.run.abort();
   }
 
-  loadPcapFiles = async () => {
-    try {
-      const response = await fetch(`${SERVER_URL}/api/pcaps`);
-      if (response.ok) {
-        const data = await response.json();
-        // data now contains: { pcaps: [{name, type, path}], samples: [...], userUploads: [...] }
-        this.setState({
-          pcapFiles: data.pcaps || [],
-          sampleFiles: data.samples || [],
-          userFiles: data.userUploads || [],
-          // Do not auto-select a PCAP; keep current selection as-is
-          selectedPcap: this.state.selectedPcap || null,
-        });
-      }
-    } catch (error) {
-      console.error('Error loading PCAP files:', error);
-    }
+  /** New run scope: aborts the previous run / poll loop; aborted with the page too. */
+  newRun = () => {
+    if (this.run) this.run.abort();
+    this.run = new AbortController();
+    if (this.controller.signal.aborted) this.run.abort(); // page already left (componentWillUnmount aborts this.run)
+    return this.run.signal;
   };
 
-  loadInterfaces = async () => {
-    try {
-      const response = await fetch(`${SERVER_URL}/api/dpi/interfaces`);
-      if (response.ok) {
-        const data = await response.json();
-        this.setState({ 
-          interfaces: data.interfaces || [],
-          selectedInterface: data.interfaces && data.interfaces.length > 0 ? data.interfaces[0] : null
-        });
-      }
-    } catch (error) {
-      console.error('Error loading interfaces:', error);
-    }
-  };
-
-  loadStatus = async (silentCheck = false) => {
-    try {
-      const response = await fetch(`${SERVER_URL}/api/dpi/status`);
-      if (response.ok) {
-        const data = await response.json();
-        
-        // Check if session ended (was running, now stopped)
-        const sessionEnded = this.state.isRunning && !data.isRunning && !data.mmtRunning;
-        
-        // Check if session just started (wasn't running, now is)
-        const sessionStarted = !this.state.isRunning && (data.isRunning || data.mmtRunning);
-        
-        // Only update state if there's an actual change
-        if (sessionEnded || sessionStarted || this.state.sessionId !== data.sessionId) {
-          this.setState({
-            isRunning: data.isRunning || data.mmtRunning,
-            sessionId: data.sessionId,
-            mode: data.mode || this.state.mode,
-          });
-        }
-        
-        // If session just ended, notify user and stop auto-reload
-        if (sessionEnded && !silentCheck) {
-          this.stopAutoReload();
-          notify.success('DPI Session Ended', 'The DPI analysis has been stopped.');
-        }
-        
-        // If session just started, start auto-reload
-        if (sessionStarted) {
-          notify.info('DPI Session Active', `${data.mode === 'online' ? 'Online' : 'Offline'} DPI analysis is running.`);
-          this.startAutoReload();
-        }
-        
-        // Only load data if session is running (don't load when stopped)
-        if (data.sessionId && (data.isRunning || data.mmtRunning)) {
-          this.loadData();
-        }
-      }
-    } catch (error) {
-      console.error('Error loading status:', error);
-    }
-  };
-
-  loadData = async (isInitialLoad = false) => {
-    if (this.unmounted) return;
-    // Don't show loading spinner for auto-refresh in online mode
-    const shouldShowLoading = isInitialLoad || this.state.mode !== 'online';
-    
-    if (shouldShowLoading) {
-      this.setState({ loading: true, error: null });
-    }
-    
-    
-    try {
-      // Build URL with sessionId parameter for offline mode
-      const url = this.state.sessionId 
-        ? `${SERVER_URL}/api/dpi/data?sessionId=${this.state.sessionId}`
-        : `${SERVER_URL}/api/dpi/data`;
-      
-      const response = await fetch(url);
-      
-      if (response.ok) {
-        const data = await response.json();
-        
-        // Convert hierarchy to tree data format
-        const newTreeData = this.convertToTreeData(data.hierarchy || []);
-        
-        // Backend already handles accumulation for online mode via dpiState.cumulativeProtocols
-        // So we just use the data directly without additional accumulation
-        const finalHierarchyData = newTreeData.length > 0 ? newTreeData : this.state.hierarchyData;
-        
-        // For traffic data, handle differently based on mode and initial load
-        let finalTrafficData;
-        if (this.state.mode === 'online') {
-          if (data.trafficData && data.trafficData.length > 0) {
-            // In online mode, append new traffic data to existing (backend sends incremental data)
-            // But if this is the first load (state is empty), just use the new data
-            if (this.state.trafficData.length === 0) {
-              finalTrafficData = data.trafficData;
-            } else {
-              finalTrafficData = [...this.state.trafficData, ...data.trafficData];
-            }
-          } else {
-            // No new data, keep existing
-            finalTrafficData = this.state.trafficData;
-          }
-        } else if (this.state.mode === 'offline' && data.trafficData) {
-          // For offline mode, replace with new data
-          finalTrafficData = data.trafficData;
-        } else {
-          finalTrafficData = this.state.trafficData;
-        }
-        
-        // Calculate the actual last data timestamp from traffic data
-        let lastDataTimestamp = data.lastUpdate;
-        if (finalTrafficData && finalTrafficData.length > 0) {
-          // Get the maximum timestamp from all traffic data points
-          const maxTimestamp = finalTrafficData.reduce((m, d) => Math.max(m, d.time || d.timestamp || 0), -Infinity);
-          if (maxTimestamp > 0) {
-            lastDataTimestamp = new Date(maxTimestamp * 1000).toISOString();
-          }
-        }
-        
-        // For online mode: accumulate conversations and packet sizes
-        // For offline mode: replace with new data
-        let finalConversations, finalPacketSizes;
-        
-        if (this.state.mode === 'online') {
-          // In online mode, always use the latest data from backend (backend accumulates)
-          finalConversations = data.conversations && data.conversations.length > 0 
-            ? data.conversations 
-            : this.state.conversations;
-          finalPacketSizes = data.packetSizes && data.packetSizes.length > 0 
-            ? data.packetSizes 
-            : this.state.packetSizes;
-        } else {
-          // In offline mode, use new data or keep existing
-          finalConversations = data.conversations && data.conversations.length > 0 
-            ? data.conversations 
-            : this.state.conversations;
-          finalPacketSizes = data.packetSizes && data.packetSizes.length > 0 
-            ? data.packetSizes 
-            : this.state.packetSizes;
-        }
-        
-        // Check if session ended during data load
-        const sessionEnded = this.state.isRunning && !data.isRunning;
-        
-        this.setState({
-          hierarchyData: finalHierarchyData,
-          trafficData: finalTrafficData,
-          statistics: data.statistics || null,
-          conversations: finalConversations,
-          packetSizes: finalPacketSizes,
-          isRunning: data.isRunning,
-          lastUpdate: lastDataTimestamp,
-          loading: false,
-          error: null, // Clear error on successful load
-        });
-        
-        // If session ended, stop auto-reload
-        if (sessionEnded) {
-          this.stopAutoReload();
-          notify.success('DPI Session Ended', 'The DPI analysis has been stopped.');
-        }
-      } else {
-        const errorData = await response.json();
-        console.error('[DPI Frontend] Error response:', errorData);
-        
-        // If it's a "waiting for data" error in online mode, auto-retry after a delay
-        if (this.state.mode === 'online' && 
-            (errorData.error.includes('waiting') || 
-             errorData.error.includes('empty') || 
-             errorData.error.includes('No CSV'))) {
-          // Don't show error for initial data wait in online mode
-          if (!this.state.hierarchyData || this.state.hierarchyData.length === 0) {
-            this.setState({ 
-              error: errorData.error + ' (auto-retrying...)',
-              loading: false 
-            });
-          }
-          setTimeout(() => this.loadData(), 3000);
-        } else {
-          this.setState({ 
-            error: errorData.error || 'Failed to load data',
-            loading: false 
-          });
-          // Reject the promise so .catch() handlers can detect the failure
-          throw new Error(errorData.error || 'Failed to load data');
-        }
-      }
-    } catch (error) {
-      console.error('[DPI Frontend] Error loading DPI data:', error);
-      this.setState({ 
-        error: error.message,
-        loading: false 
-      });
-      // Re-throw to propagate to .catch() handlers
-      throw error;
-    }
-  };
-
-  convertToTreeData = (hierarchy) => {
-    return hierarchy.map(node => {
-      const isSelected = this.state.selectedProtocols.includes(node.name);
-      return {
-        title: node.name,
-        key: node.name,
-        packets: node.packets,
-        dataVolume: node.dataVolume,
-        isSelected: isSelected,
-        children: node.children && node.children.length > 0 
-          ? this.convertToTreeData(node.children) 
-          : undefined,
-      };
-    });
-  };
-
-  accumulateHierarchyData = (existing, newData) => {
-    // Create a map of existing nodes for quick lookup
-    const existingMap = new Map();
-    
-    const mapNodes = (nodes) => {
-      nodes.forEach(node => {
-        existingMap.set(node.key, node);
-        if (node.children) {
-          mapNodes(node.children);
-        }
-      });
-    };
-    mapNodes(existing);
-    
-    // Accumulate new data into existing
-    const accumulate = (nodes) => {
-      return nodes.map(newNode => {
-        const existingNode = existingMap.get(newNode.key);
-        if (existingNode) {
-          // Accumulate packets and data volume
-          return {
-            ...newNode,
-            packets: existingNode.packets + newNode.packets,
-            dataVolume: existingNode.dataVolume + newNode.dataVolume,
-            children: newNode.children ? accumulate(newNode.children) : undefined,
-          };
-        }
-        return newNode; // New protocol, keep as is
-      });
-    };
-    
-    return accumulate(newData);
-  };
-
-  convertToTableData = (hierarchy, parentKey = '') => {
-    let tableData = [];
-    
-    hierarchy.forEach((node, index) => {
-      const key = parentKey ? `${parentKey}-${index}` : `${index}`;
-      tableData.push({
-        key,
-        name: node.name,
-        packets: node.packets,
-        dataVolume: node.dataVolume,
-        children: node.children && node.children.length > 0 
-          ? this.convertToTableData(node.children, key)
-          : undefined,
-      });
-    });
-    
-    return tableData;
-  };
-
-  formatBytes = (bytes) => {
-    if (bytes === 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
-
-  formatBytesToScale = (bytes) => {
-    // Convert to appropriate scale for chart Y-axis
-    if (bytes === 0) return 0;
-    const k = 1024;
-    // Determine best scale based on max value
-    if (bytes >= k * k * k) return bytes / (k * k * k); // GB
-    if (bytes >= k * k) return bytes / (k * k); // MB
-    if (bytes >= k) return bytes / k; // KB
-    return bytes; // B
-  };
+  formatBytes = formatBytes; // used by the sections
 
   getDataVolumeScale = (data) => {
     if (!data || data.length === 0) return { scale: 1, unit: 'B' };
@@ -527,324 +143,262 @@ class DPIPage extends Component {
     return { scale: 1, unit: 'B' };
   };
 
-  formatTimestamp = (timestamp) => {
-    // timestamp is already in milliseconds from getLineChartData
-    const date = new Date(timestamp);
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    const seconds = String(date.getSeconds()).padStart(2, '0');
-    return `${hours}:${minutes}:${seconds}`;
+  loadInterfaces = async () => {
+    try {
+      const response = await fetch(`${SERVER_URL}/api/dpi/interfaces`, { signal: this.controller.signal });
+      if (!response.ok) return;
+      const data = await response.json();
+      const interfaces = Array.isArray(data && data.interfaces) ? data.interfaces : [];
+      this.setState((prev) => ({
+        interfaces,
+        selectedInterface: prev.selectedInterface || interfaces[0] || null,
+      }));
+    } catch (error) {
+      if (!isAbort(error)) console.error('[DPI] Error loading interfaces:', error);
+    }
+  };
+
+  /** Admins: a live capture already running (started earlier or by another admin) is shown and can be stopped. */
+  restoreLiveSession = async () => {
+    const response = await fetch(`${SERVER_URL}/api/dpi/status`, { signal: this.controller.signal });
+    if (!response.ok) return;
+    const data = (await response.json()) || {};
+    // Non-admins always get mmtRunning:false (other users' runs are not reported)
+    if (data.mode !== 'online' || !(data.isRunning && data.mmtRunning)) return;
+    if (this.state.isRunning || this.state.selectedPcap) return; // the user started something meanwhile
+    this.setState({
+      ...EMPTY_DATA,
+      mode: 'online',
+      isRunning: true,
+      sessionId: data.sessionId || null,
+      selectedInterface: data.interface || this.state.selectedInterface,
+    }, this.pollOnline);
+    notify.info('DPI Session Active', 'Online DPI analysis is running.');
+  };
+
+  /**
+   * PCAP handed over by the Network or Features page: show its previous analysis if this
+   * browser ran one that the server still has, otherwise analyse it.
+   */
+  restorePcap = async (pcap, fromNetwork) => {
+    this.setState({ ...EMPTY_DATA, mode: 'offline', selectedPcap: pcap, uploadedPcapName: null, error: null });
+    const savedSessionId = getMap(KEYS.dpiSessions)[pcap];
+    if (savedSessionId) {
+      const signal = this.newRun();
+      this.setState({ loading: true, sessionId: savedSessionId });
+      try {
+        const res = await fetch(`${SERVER_URL}/api/dpi/status?sessionId=${encodeURIComponent(savedSessionId)}`, { signal });
+        const status = res.ok ? await res.json() : null;
+        if (status && !status.failed) {
+          if (status.isRunning) {
+            this.setState({ isRunning: true });
+            await waitForDpiRun({ sessionId: savedSessionId }, { signal });
+          }
+          const data = await fetchDpiData(savedSessionId, signal);
+          this.setState((prev) => ({ ...mergeData(prev, data, 'offline'), isRunning: false, loading: false }));
+          notify.success('DPI Results Restored', `Showing previous DPI analysis for "${pcap}"`);
+          return;
+        }
+      } catch (e) {
+        if (isAbort(e)) return;
+        console.warn('[DPI] previous session unavailable:', e.message);
+      }
+      this.setState({ loading: false, isRunning: false, sessionId: null });
+    }
+    if (!fromNetwork) notify.info('Auto-starting DPI Analysis', `Automatically analyzing "${pcap}" with DPI...`);
+    await this.startOffline(pcap); // explicit: the state above may not be applied yet
   };
 
   toggleProtocolSelection = (protocol) => {
     const { selectedProtocols } = this.state;
-    const index = selectedProtocols.indexOf(protocol);
-    
-    if (index > -1) {
-      // Remove protocol
-      this.setState({
-        selectedProtocols: selectedProtocols.filter(p => p !== protocol)
-      });
+    if (selectedProtocols.includes(protocol)) {
+      this.setState({ selectedProtocols: selectedProtocols.filter((p) => p !== protocol) });
+    } else if (selectedProtocols.length >= 5) {
+      message.warning('Maximum 5 protocols can be selected');
     } else {
-      // Add protocol (max 5)
-      if (selectedProtocols.length >= 5) {
-        this.setState({ error: 'Maximum 5 protocols can be selected' });
-        setTimeout(() => this.setState({ error: null }), 3000);
-        return;
-      }
-      this.setState({
-        selectedProtocols: [...selectedProtocols, protocol]
-      });
+      this.setState({ selectedProtocols: [...selectedProtocols, protocol] });
     }
   };
 
   startAnalysis = async () => {
-    const { mode, selectedPcap, selectedInterface } = this.state;
-    
-    // Security check: Prevent online DPI for non-admin users
+    const { mode } = this.state;
     if (mode === 'online' && !this.props.canPerformOnlineActions) {
       message.error('Administrator privileges required for online DPI analysis');
       this.setState({ mode: 'offline' });
       return;
     }
-    
-    
-    // Clear all previous data to show only new traffic
-    this.setState({ 
-      loading: true, 
-      error: null,
-      hierarchyData: [],
-      trafficData: [],
-      statistics: null,
-      conversations: [],
-      packetSizes: [],
-      selectedProtocols: ['ETHERNET'], // Reset to default
-      lastUpdate: null,
-    });
-    
+    if (mode === 'offline') await this.startOffline(this.state.selectedPcap);
+    else await this.startOnline();
+  };
+
+  /** Offline: queue the run, follow it, then fetch its results once. */
+  startOffline = async (selectedPcap) => {
+    if (!selectedPcap) return;
+    const signal = this.newRun();
+    this.setState({ ...EMPTY_DATA, loading: true, isRunning: true, error: null, progress: 0, sessionId: null });
     try {
-      const endpoint = mode === 'offline' 
-        ? `${SERVER_URL}/api/dpi/start/offline`
-        : `${SERVER_URL}/api/dpi/start/online`;
-      
-      const body = mode === 'offline'
-        ? { pcapFile: selectedPcap }
-        : { interface: selectedInterface };
-      
-      const response = await fetch(endpoint, {
+      const started = await startOfflineDpi(selectedPcap, { signal });
+      this.setState({ sessionId: started.sessionId });
+      notify.info('DPI Analysis Started', `Analyzing "${selectedPcap}"...`, { duration: 2 });
+      await waitForDpiRun(started, { signal, onProgress: (progress) => this.setState({ progress }) });
+      const data = await fetchDpiData(started.sessionId, signal);
+      this.setState((prev) => ({ ...mergeData(prev, data, 'offline'), isRunning: false, loading: false, progress: null }));
+    } catch (error) {
+      if (isAbort(error)) return;
+      console.error('[DPI] offline analysis failed:', error);
+      this.setState({ error: error.message || 'DPI analysis failed', isRunning: false, loading: false, progress: null });
+    }
+  };
+
+  startOnline = async () => {
+    const { selectedInterface } = this.state;
+    if (!selectedInterface) return;
+    if (this.run) this.run.abort();
+    this.setState({ ...EMPTY_DATA, loading: true, error: null });
+    try {
+      const response = await fetch(`${SERVER_URL}/api/dpi/start/online`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      }, this.props.userRole);
-      
-      if (response.ok) {
-        const data = await response.json();
-        this.setState({
-          isRunning: true,
-          sessionId: data.sessionId,
-          loading: false,
-        });
-        
-        notify.info('DPI Analysis Started', mode === 'offline' 
-            ? `Analyzing "${selectedPcap}"...`
-            : `Analyzing traffic on interface "${selectedInterface}"...`, { duration: 2 });
-        
-        // Save PCAP-to-sessionId mapping for later restoration
-        if (mode === 'offline' && selectedPcap && data.sessionId) {
-          try {
-            const mapping = JSON.parse(localStorage.getItem('dpiPcapSessions') || '{}');
-            mapping[selectedPcap] = data.sessionId;
-            localStorage.setItem('dpiPcapSessions', JSON.stringify(mapping));
-          } catch (e) {
-            console.error('Failed to save DPI session mapping:', e);
-          }
-        }
-        
-        // Start polling for data
-        // For online mode, wait longer for first CSV file to be generated
-        const delay = mode === 'online' ? 6000 : 2000;
-        setTimeout(() => this.loadData(true), delay);
-        
-        // Always start auto-reload for live updates
-        this.startAutoReload();
-      } else {
-        const errorData = await response.json();
-        this.setState({ 
-          error: errorData.error || 'Failed to start analysis',
-          loading: false 
-        });
-      }
-    } catch (error) {
-      console.error('Error starting analysis:', error);
-      this.setState({ 
-        error: error.message,
-        loading: false 
+        body: JSON.stringify({ interface: selectedInterface }),
+        signal: this.controller.signal,
       });
+      if (!response.ok) throw await apiError(response);
+      const data = await response.json();
+      // the poll loop reads isRunning / sessionId: start it once they are applied
+      this.setState({ isRunning: true, sessionId: data.sessionId || null, loading: false, waitingForData: true }, this.pollOnline);
+      notify.info('DPI Analysis Started', `Analyzing traffic on interface "${selectedInterface}"...`, { duration: 2 });
+    } catch (error) {
+      if (isAbort(error)) return;
+      console.error('[DPI] online start failed:', error);
+      this.setState({ error: error.message || 'Failed to start analysis', loading: false });
     }
   };
 
-  handleExtractFeatures = () => {
-    const { mode, selectedPcap } = this.state;
-    
-    // Only works for offline mode with a selected PCAP
-    if (mode === 'offline' && selectedPcap) {
-      try {
-        localStorage.setItem('pendingFeatureExtractionPcap', selectedPcap);
-        localStorage.setItem('pendingFeatureExtractionFromDPI', 'true');
-        notify.success('Navigating to Feature Extraction', `PCAP file "${selectedPcap}" will be loaded for feature extraction.`);
-        goTo('/features');
-      } catch (e) {
-        notify.error(e, 'Navigation failed');
-      }
-    } else if (mode === 'offline') {
-      message.warning('Please select a PCAP file first');
-    }
-    // Online mode: button is disabled, so this won't be called
+  /** One poll loop for the live capture: every 3 s while running and the tab is visible; stopped by Stop. */
+  pollOnline = () => {
+    const signal = this.newRun();
+    pollUntil(async () => {
+      if (!this.state.isRunning) return true;
+      return this.refreshOnline(signal);
+    }, { intervalMs: ONLINE_POLL_MS, maxIntervalMs: ONLINE_POLL_MS, backoff: 1, timeoutMs: Infinity, signal })
+      .catch((e) => { if (!isAbort(e)) console.error('[DPI] live poll stopped:', e); });
   };
 
-  handleViewNetwork = () => {
-    const { mode, selectedPcap } = this.state;
-    
-    // Only works for offline mode with a selected PCAP
-    if (mode === 'offline' && selectedPcap) {
-      try {
-        localStorage.setItem('pendingNetworkPcap', selectedPcap);
-        localStorage.setItem('pendingNetworkFromDPI', 'true');
-        notify.success('Navigating to Network Analysis', `PCAP file "${selectedPcap}" will be loaded for network analysis.`);
-        goTo('/network');
-      } catch (e) {
-        notify.error(e, 'Navigation failed');
+  /** One live refresh; true once the capture is over. Never rejects except on abort. */
+  refreshOnline = async (signal) => {
+    try {
+      const data = await fetchDpiData(this.state.sessionId, signal);
+      const ended = !data.isRunning;
+      this.setState((prev) => ({ ...mergeData(prev, data, 'online'), isRunning: !ended, waitingForData: false, error: null }));
+      if (ended) notify.success('DPI Session Ended', 'The DPI analysis has been stopped.');
+      return ended;
+    } catch (error) {
+      if (isAbort(error)) throw error;
+      if (error.httpStatus === 404 && WAITING_RE.test(error.message)) {
+        this.setState({ waitingForData: true });
+        return false;
       }
-    } else if (mode === 'offline') {
-      message.warning('Please select a PCAP file first');
+      if (error.httpStatus === 404) { // session gone (stopped elsewhere, server restart)
+        this.setState({ isRunning: false, waitingForData: false, error: error.message });
+        return true;
+      }
+      this.setState({ error: error.message }); // transient: keep polling
+      return false;
     }
-    // Online mode: button is disabled, so this won't be called
   };
 
   stopAnalysis = async () => {
+    if (this.run) this.run.abort();
+    this.setState({ loading: true });
     try {
-      
       const response = await fetch(`${SERVER_URL}/api/dpi/stop`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: this.controller.signal,
       });
-      
-      if (response.ok) {
-        await response.json();
-        
-        // Stop auto-reload
-        if (this.reloadInterval) {
-          clearInterval(this.reloadInterval);
-          this.reloadInterval = null;
-        }
-        
-        // Update state and show notification
-        this.setState({
-          isRunning: false,
-          error: null,
-        });
-        
-        notify.success('DPI Stopped', 'The DPI analysis has been stopped successfully.');
-      } else {
-        const errorData = await response.json();
-        this.setState({ 
-          error: errorData.error || 'Failed to stop analysis'
-        });
-      }
+      if (!response.ok) throw await apiError(response);
+      this.setState({ isRunning: false, waitingForData: false, loading: false, error: null });
+      notify.success('DPI Stopped', 'The DPI analysis has been stopped successfully.');
     } catch (error) {
-      console.error('Error stopping analysis:', error);
-      this.setState({ 
-        error: error.message
-      });
+      if (isAbort(error)) return;
+      console.error('[DPI] stop failed:', error);
+      this.setState({ error: error.message || 'Failed to stop analysis', loading: false });
+      if (this.state.isRunning && this.state.mode === 'online') this.pollOnline(); // still running: keep following it
     }
   };
 
-  startAutoReload = () => {
-    if (this.reloadInterval) {
-      clearInterval(this.reloadInterval);
+  handOver = (path, pcapKey, fromKey, label) => {
+    const { mode, selectedPcap } = this.state;
+    if (mode !== 'offline') return;
+    if (!selectedPcap) {
+      message.warning('Please select a PCAP file first');
+      return;
     }
-    
-    // Use shorter interval for online mode (3 seconds) for more responsive updates
-    const interval = this.state.mode === 'online' ? 3000 : 5000;
-    
-    this.reloadInterval = setInterval(() => {
-      if (this.state.isRunning) {
-        this.loadData();
-      }
-    }, interval);
+    setItem(pcapKey, selectedPcap);
+    setItem(fromKey, 'true');
+    notify.success(`Navigating to ${label}`, `PCAP file "${selectedPcap}" will be loaded for ${label.toLowerCase()}.`);
+    goTo(path);
   };
 
-  stopAutoReload = () => {
-    if (this.reloadInterval) {
-      clearInterval(this.reloadInterval);
-      this.reloadInterval = null;
-    }
-  };
+  handleExtractFeatures = () => this.handOver('/features', KEYS.featuresPcap, KEYS.featuresFromDPI, 'Feature Extraction');
 
-  onExpand = (expandedKeysValue) => {
-    this.setState({
-      expandedKeys: expandedKeysValue,
-      autoExpandParent: false,
-    });
-  };
+  handleViewNetwork = () => this.handOver('/network', KEYS.networkPcap, KEYS.networkFromDPI, 'Network Analysis');
 
-  getLineChartData = () => {
-    const { trafficData, selectedProtocols, metricType } = this.state;
-    
-    if (!trafficData || trafficData.length === 0) {
-      return [];
-    }
-    
-    // Filter data by selected protocols
-    const filtered = trafficData.filter(d => {
-      // Check if any selected protocol is in the protocol hierarchy
-      return selectedProtocols.some(proto => 
-        d.protocol.toLowerCase().includes(proto.toLowerCase())
+  renderStatusLine() {
+    const { mode, isRunning, progress, waitingForData, lastUpdate } = this.state;
+    if (mode === 'offline' && isRunning) {
+      return (
+        <Typography.Text type="secondary" data-testid="dpi-status">
+          Analysing{progress ? ` (${progress}%)` : ''}...
+        </Typography.Text>
       );
-    });
-    
-    
-    // Get scale for data volume
-    let scale = { scale: 1, unit: 'B' };
-    if (metricType === 'dataVolume') {
-      const tempData = filtered.map(d => ({ value: d.dataVolume }));
-      scale = this.getDataVolumeScale(tempData);
     }
-    
-    // Format for line chart with selected metric
-    const chartData = filtered.map(d => {
-      // Convert timestamp to milliseconds for JavaScript Date
-      const timestamp = (d.timestamp || d.time) * 1000;
-      return {
-        time: timestamp, // Use milliseconds for proper date handling
-        protocol: d.protocol,
-        value: metricType === 'dataVolume' ? d.dataVolume / scale.scale : d.packetCount,
-        rawValue: metricType === 'dataVolume' ? d.dataVolume : d.packetCount,
-        unit: metricType === 'dataVolume' ? scale.unit : '',
-      };
-    });
-    
-    // Sort by time to ensure proper chart rendering
-    chartData.sort((a, b) => a.time - b.time);
-    
-    return chartData;
-  };
+    if (mode === 'online' && isRunning && waitingForData) {
+      return <Typography.Text type="secondary" data-testid="dpi-status">Waiting for the first report...</Typography.Text>;
+    }
+    if (mode === 'online' && lastUpdate) {
+      return <Typography.Text type="secondary" data-testid="dpi-status">Last update {new Date(lastUpdate).toLocaleTimeString()}</Typography.Text>;
+    }
+    return null;
+  }
 
   render() {
-    const { 
-      mode, 
-      pcapFiles, 
-      interfaces, 
-      selectedPcap, 
-      selectedInterface,
-      isRunning,
-      loading,
-      lastUpdate,
-      hierarchyData,
-      trafficData,
-      metricType,
-      uploadedPcapName,
-      statistics,
+    const {
+      mode, interfaces, selectedPcap, selectedInterface, isRunning, loading,
+      hierarchyData, trafficData, metricType, uploadedPcapName, statistics, error,
     } = this.state;
+    const { pcapFiles, reloadPcaps, canPerformOnlineActions } = this.props;
     const hasData = hierarchyData.length > 0 || trafficData.length > 0 || !!statistics;
+    const offlineOnly = (what) => (mode === 'online' ? `${what} is only available for offline PCAP analysis` : (isRunning ? 'Please wait for DPI analysis to complete' : ''));
 
     return (
-      <PageLayout 
-        pageTitle="Deep Packet Inspection" 
+      <PageLayout
+        pageTitle="Deep Packet Inspection"
         pageSubTitle="Analyze network traffic with protocol hierarchy, statistics, and flow patterns using mmt-probe"
       >
-          
           <SectionTitle>Configuration</SectionTitle>
 
           <Panel>
             <Flex gap={16} wrap="wrap" align="center">
               <Field label="Mode">
                 <ModeSwitch
+                  testId="dpi-mode"
                   value={mode}
-                  canOnline={this.props.canPerformOnlineActions}
+                  canOnline={canPerformOnlineActions}
                   disabled={isRunning}
                   onChange={(value) => {
-                    // Prevent switching to online if user doesn't have permission
-                    if (value === 'online' && !this.props.canPerformOnlineActions) {
+                    if (value === 'online' && !canPerformOnlineActions) {
                       message.warning('Administrator privileges required for online DPI analysis');
                       return;
                     }
-                    this.setState({ 
-                      mode: value,
-                      hierarchyData: [],
-                      trafficData: [],
-                      statistics: null,
-                      conversations: [],
-                      packetSizes: [],
-                      selectedProtocols: ['ETHERNET'],
-                      lastUpdate: null,
-                    });
+                    this.setState({ mode: value, ...EMPTY_DATA, sessionId: null, error: null });
                   }}
                 />
               </Field>
               <Field label={mode === 'offline' ? 'PCAP file' : 'Interface'} required>
                 {mode === 'offline' ? (
                   <PcapPicker
+                    testId="dpi-pcap-picker"
                     pcaps={pcapFiles}
                     value={selectedPcap}
                     uploaded={!!uploadedPcapName}
@@ -852,44 +406,18 @@ class DPIPage extends Component {
                     disabled={isRunning}
                     purpose="DPI analysis"
                     selectStyle={{ width: 250 }}
-                    onChange={(value) => this.setState({
-                      selectedPcap: value,
-                      uploadedPcapName: null,
-                      loadedFromFeatureExtraction: false,
-                      hierarchyData: value ? this.state.hierarchyData : [],
-                      trafficData: value ? this.state.trafficData : [],
-                      statistics: value ? this.state.statistics : null,
-                      conversations: value ? this.state.conversations : [],
-                      packetSizes: value ? this.state.packetSizes : [],
-                    })}
-                    onClear={() => this.setState({
-                      uploadedPcapName: null,
-                      selectedPcap: null,
-                      hierarchyData: [],
-                      trafficData: [],
-                      statistics: null,
-                      conversations: [],
-                      packetSizes: [],
-                      sessionId: null,
-                      lastUpdate: null,
-                    })}
+                    onChange={(value) => this.setState({ selectedPcap: value, uploadedPcapName: null, sessionId: null, ...EMPTY_DATA })}
+                    onClear={() => this.setState({ uploadedPcapName: null, selectedPcap: null, sessionId: null, ...EMPTY_DATA })}
                     onUploaded={(name) => {
-                      this.setState({ uploadedPcapName: name, selectedPcap: name });
-                      this.loadPcapFiles();
+                      this.setState({ uploadedPcapName: name, selectedPcap: name, sessionId: null, ...EMPTY_DATA });
+                      reloadPcaps();
                     }}
                   />
                 ) : (
                   <Select
+                    data-testid="dpi-interface"
                     value={selectedInterface}
-                    onChange={(value) => this.setState({ 
-                      selectedInterface: value,
-                      hierarchyData: value ? this.state.hierarchyData : [],
-                      trafficData: value ? this.state.trafficData : [],
-                      statistics: value ? this.state.statistics : null,
-                      conversations: value ? this.state.conversations : [],
-                      packetSizes: value ? this.state.packetSizes : [],
-                      lastUpdate: value ? this.state.lastUpdate : null
-                    })}
+                    onChange={(value) => this.setState({ selectedInterface: value, ...EMPTY_DATA })}
                     style={{ width: 280 }}
                     disabled={isRunning}
                     allowClear
@@ -903,43 +431,48 @@ class DPIPage extends Component {
               </Field>
               <Space size="small" wrap>
                 <Button
+                  data-testid="dpi-start"
                   type="primary"
                   icon={<ApartmentOutlined />}
                   onClick={this.startAnalysis}
-                  loading={loading}
+                  loading={loading && !isRunning}
                   disabled={isRunning || (mode === 'offline' ? !selectedPcap : !selectedInterface)}
                 >
                   View DPI
                 </Button>
                 {isRunning && mode === 'online' && (
-                  <Button danger icon={<StopOutlined />} onClick={this.stopAnalysis} disabled={!isRunning}>
+                  <Button data-testid="dpi-stop" danger icon={<StopOutlined />} onClick={this.stopAnalysis} loading={loading}>
                     Stop
                   </Button>
                 )}
                 <Button
+                  data-testid="dpi-view-network"
                   icon={<ApiOutlined />}
                   onClick={this.handleViewNetwork}
                   disabled={mode === 'online' || !selectedPcap || isRunning}
-                  title={mode === 'online' ? 'Network analysis is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
+                  title={offlineOnly('Network analysis')}
                 >
                   View Network
                 </Button>
                 <GatedButton need="signin"
+                  data-testid="dpi-extract-features"
                   icon={<FolderOpenOutlined />}
                   onClick={this.handleExtractFeatures}
                   disabled={mode === 'online' || !selectedPcap || isRunning}
-                  tooltip={mode === 'online' ? 'Feature extraction is only available for offline PCAP analysis' : (isRunning ? 'Please wait for DPI analysis to complete' : '')}
+                  tooltip={offlineOnly('Feature extraction')}
                 >
                   Extract Features
                 </GatedButton>
               </Space>
-              {lastUpdate && mode === 'online' && (
-                <Typography.Text type="secondary">
-                  Last update {new Date(lastUpdate).toLocaleTimeString()}
-                </Typography.Text>
-              )}
+              {this.renderStatusLine()}
             </Flex>
           </Panel>
+
+          <ErrorAlert
+            title="Deep packet inspection failed"
+            error={error}
+            action={<Button size="small" onClick={() => this.setState({ error: null })}>Dismiss</Button>}
+          />
 
           {(selectedPcap || selectedInterface || hasData) && (
             <>
@@ -950,7 +483,7 @@ class DPIPage extends Component {
                   <EmptyState description="Click View DPI to analyse the selected traffic" />
                 </Panel>
               ) : (
-              <>
+              <div data-testid="dpi-results">
               {this.renderStatisticsSummary()}
 
               <Flex justify="space-between" align="center" gap={16} wrap="wrap" style={{ marginBottom: 16 }}>
@@ -986,11 +519,9 @@ class DPIPage extends Component {
                     key: 'overview',
                     label: 'Overview',
                     children: (
-                      <>
-                <Panel title="Protocol Timeline" description="Time series showing data volume or packet count trends across protocols">
-                  {this.renderStackedAreaChart()}
-                </Panel>
-                      </>
+                      <Panel title="Protocol Timeline" description="Time series showing data volume or packet count trends across protocols">
+                        {this.renderStackedAreaChart()}
+                      </Panel>
                     ),
                   },
                   {
@@ -1000,19 +531,19 @@ class DPIPage extends Component {
                       <>
                         <Row gutter={16}>
                           <Col xs={24} lg={12}>
-                <Panel title="Protocol Hierarchy" description="Tree view of network protocols and their data volume distribution">
-                  {this.renderProtocolHierarchy()}
-                </Panel>
+                            <Panel title="Protocol Hierarchy" description="Tree view of network protocols and their data volume distribution">
+                              {this.renderProtocolHierarchy()}
+                            </Panel>
                           </Col>
                           <Col xs={24} lg={12}>
-                <Panel title="Protocol Distribution" description="Pie chart showing the proportion of each protocol in total traffic">
-                  {this.renderProtocolDistributionPie()}
-                </Panel>
+                            <Panel title="Protocol Distribution" description="Pie chart showing the proportion of each protocol in total traffic">
+                              {this.renderProtocolDistributionPie()}
+                            </Panel>
                           </Col>
                         </Row>
-                <Panel title="Application Protocols" description="Distribution of application-layer protocols (HTTP, DNS, SSH, etc.)">
-                  {this.renderApplicationProtocols()}
-                </Panel>
+                        <Panel title="Application Protocols" description="Distribution of application-layer protocols (HTTP, DNS, SSH, etc.)">
+                          {this.renderApplicationProtocols()}
+                        </Panel>
                       </>
                     ),
                   },
@@ -1023,19 +554,19 @@ class DPIPage extends Component {
                       <>
                         <Row gutter={16}>
                           <Col xs={24} lg={12}>
-                <Panel title="Top Conversations (IP Pairs)" description="Most active network conversations ranked by data volume or packet count">
-                  {this.renderTopConversations()}
-                </Panel>
+                            <Panel title="Top Conversations (IP Pairs)" description="Most active network conversations ranked by data volume or packet count">
+                              {this.renderTopConversations()}
+                            </Panel>
                           </Col>
                           <Col xs={24} lg={12}>
-                <Panel title="Top Talkers (Most Active IPs)" description="IP addresses generating the most network traffic">
-                  {this.renderTopTalkers()}
-                </Panel>
+                            <Panel title="Top Talkers (Most Active IPs)" description="IP addresses generating the most network traffic">
+                              {this.renderTopTalkers()}
+                            </Panel>
                           </Col>
                         </Row>
-                <Panel title="Bidirectional Flows" description="Analysis of two-way communication patterns between network endpoints">
-                  {this.renderBidirectionalFlow()}
-                </Panel>
+                        <Panel title="Bidirectional Flows" description="Analysis of two-way communication patterns between network endpoints">
+                          {this.renderBidirectionalFlow()}
+                        </Panel>
                       </>
                     ),
                   },
@@ -1045,21 +576,21 @@ class DPIPage extends Component {
                     children: (
                       <Row gutter={16}>
                         <Col xs={24} lg={12}>
-                <Panel title="Port Distribution" description="Distribution of network traffic across different port numbers">
-                  {this.renderPortDistribution()}
-                </Panel>
+                          <Panel title="Port Distribution" description="Distribution of network traffic across different port numbers">
+                            {this.renderPortDistribution()}
+                          </Panel>
                         </Col>
                         <Col xs={24} lg={12}>
-                <Panel title="Packet Size Distribution" description="Histogram showing the distribution of packet sizes in the captured traffic">
-                  {this.renderPacketSizeHistogram()}
-                </Panel>
+                          <Panel title="Packet Size Distribution" description="Histogram showing the distribution of packet sizes in the captured traffic">
+                            {this.renderPacketSizeHistogram()}
+                          </Panel>
                         </Col>
                       </Row>
                     ),
                   },
                 ]}
               />
-              </>
+              </div>
               )}
             </>
           )}
@@ -1074,7 +605,16 @@ Object.assign(DPIPage.prototype, protocolsSections, conversationsSections, traff
 const DPIPageWithRole = (props) => {
   const userRole = useUserRole();
   const { canPerformOnlineActions, isSignedIn, isLoaded } = userRole;
-  return <DPIPage {...props} userRole={userRole} canPerformOnlineActions={canPerformOnlineActions} isSignedIn={isSignedIn} isAuthLoaded={isLoaded} />;
+  const { pcaps, reload } = usePcapList(isLoaded);
+  return (
+    <DPIPage
+      {...props}
+      canPerformOnlineActions={canPerformOnlineActions}
+      isSignedIn={isSignedIn}
+      pcapFiles={pcaps}
+      reloadPcaps={reload}
+    />
+  );
 };
 
 export default DPIPageWithRole;

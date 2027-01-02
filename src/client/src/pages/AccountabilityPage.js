@@ -4,14 +4,7 @@ import PageLayout from '../components/PageLayout';
 import { Slider, Table, Col, Row, Spin, Typography } from 'antd';
 import { Heatmap, Column } from '../components/charts';
 import { SectionTitle, ModelSelect, EmptyState, ErrorAlert, Panel, Field, StatTiles } from '../components/ui';
-import {
-  requestAllModels,
-  requestModel,
-  requestMetricCurrentness,
-} from "../actions";
-import {
-  COLUMNS_CURRENTNESS_METRICS,
-} from "../constants";
+import { requestAllModels } from "../actions";
 import {
   getFilteredModelsOptions,
   getLastPath, isModelIdInPath,
@@ -23,14 +16,39 @@ import {
   computeCutoff,
   getDataPrecision,
 } from "../utils";
-import {
-  requestBuildConfigModel,
-  requestPredictionsModel,
-} from "../api";
-
-// TODO: recheck cutOff, get errors when update Cutoff percentile of samples for AD models
+import { fetchPredictions, fetchCurrentness } from "../utils/modelLifecycle";
+import { isAbort } from "../utils/jobs";
 
 const isModelIdPresent = () => isModelIdInPath("accountability");
+
+/**
+ * Currentness = time of the XAI method / time of the model's predictions on the test set, both
+ * measured by the server; 0 means the method has not been run on this model yet.
+ */
+const COLUMNS_CURRENTNESS = [
+  { title: 'XAI Method', dataIndex: 'method', key: 'method' },
+  {
+    title: 'Currentness',
+    dataIndex: 'ratio',
+    key: 'ratio',
+    render: (ratio) => (ratio > 0
+      ? <span>{ratio.toFixed(2)} × the prediction time</span>
+      : <Typography.Text type="secondary">Not run yet: run it on the XAI page</Typography.Text>),
+  },
+];
+
+const EMPTY_MODEL = {
+  stats: [],
+  predictions: [],
+  confusionMatrix: [],
+  classificationData: [],
+  currentness: [],
+  cutoffProb: 0.5,
+  cutoffPercentile: 0.5,
+  dataPrecision: null,
+  loading: false,
+  error: null,
+};
 
 class AccountabilityPage extends Component {
   constructor(props) {
@@ -38,68 +56,49 @@ class AccountabilityPage extends Component {
 
     this.state = {
       modelId: null,
-      stats: [],
-      predictions: [],
-      confusionMatrix: [],
-      classificationData: [],
-      cutoffProb: 0.5,
-      cutoffPercentile: 0.5,
-      dataPrecision: null,
-      loading: false,
-      error: null,
-    }
+      ...EMPTY_MODEL,
+    };
   }
 
   componentDidMount() {
-    let modelId = getLastPath();
+    this.abort = new AbortController();
     if (isModelIdPresent()) {
-      this.setState({ modelId });
+      this.setState({ modelId: getLastPath() });
     }
     this.props.fetchAllModels();
   }
 
-  async componentDidUpdate(prevProps, prevState) {
+  componentWillUnmount() {
+    if (this.abort) this.abort.abort();
+  }
+
+  componentDidUpdate(prevProps, prevState) {
     const { modelId } = this.state;
     if (modelId !== prevState.modelId) {
-      if (modelId) {
-        this.setState({ loading: true, error: null });
-        try {
-          this.props.fetchModel(modelId);
-          await this.loadPredictions(modelId);
-          this.props.fetchMetricCurrentness(modelId);
-          await requestBuildConfigModel(modelId);
-          this.setState({ loading: false });
-        } catch (error) {
-          console.error('Error loading model data:', error);
-          this.setState({ loading: false, error: 'Failed to load model data' });
-        }
-      } else {
-        // reset states once modelId is cleared
-        this.setState({
-          modelId: null,
-          stats: [],
-          predictions: [],
-          confusionMatrix: [],
-          classificationData: [],
-          cutoffProb: 0.5,
-          cutoffPercentile: 0.5,
-          dataPrecision: null,
-          loading: false,
-          error: null,
-        });
-      }
+      // values of the previous model never stay on screen
+      this.setState({ ...EMPTY_MODEL, loading: !!modelId });
+      if (modelId) this.loadModel(modelId);
     }
   }
 
-  async loadPredictions(modelId) {
-    const predictionsValues = await requestPredictionsModel(modelId);
-    const predictions = predictionsValues.split('\n').map((d) => ({
-      prediction: parseFloat(d.split(',')[0]),
-      trueLabel: parseInt(d.split(',')[1]),
-    }));
-
-    this.setState({ predictions }, this.updateConfusionMatrix);
-    this.updatePrecisionPlot();
+  async loadModel(modelId) {
+    const { signal } = this.abort;
+    try {
+      const [predictions, currentness] = await Promise.all([
+        fetchPredictions(modelId, { signal }),
+        fetchCurrentness(modelId, { signal }).catch((e) => { if (isAbort(e)) throw e; return []; }),
+      ]);
+      if (modelId !== this.state.modelId) return; // another model was selected meanwhile
+      if (!predictions.length) throw new Error(`No test predictions for ${modelId}`);
+      this.setState({ predictions, currentness, loading: false }, () => {
+        this.updateConfusionMatrix();
+        this.updatePrecisionPlot();
+      });
+    } catch (error) {
+      if (isAbort(error) || modelId !== this.state.modelId) return;
+      console.error('Error loading model data:', error);
+      this.setState({ loading: false, error: error.message || 'Failed to load model data' });
+    }
   }
 
   updateConfusionMatrix() {
@@ -131,14 +130,15 @@ class AccountabilityPage extends Component {
 
   handleCutoffPercentileChange(value) {
     const { predictions } = this.state;
-    const cutoffProb = computeCutoff(predictions, value);
+    if (!predictions.length) return;
+    const cutoffProb = computeCutoff([...predictions], value);
     this.setState({ cutoffPercentile: value, cutoffProb: cutoffProb });
     this.handleCutoffProbChange(cutoffProb);
   }
 
   renderMetricsCards() {
-    const { metrics } = this.props;
     const {
+      currentness,
       modelId,
       confusionMatrix,
       stats,
@@ -148,15 +148,13 @@ class AccountabilityPage extends Component {
     } = this.state;
 
     const columnsPerfStats = getColumnsPerfStats();
-    const dataStats = getTablePerformanceStats(modelId, stats, confusionMatrix);
-    const configCM = getConfigConfusionMatrix(modelId, confusionMatrix);
+    const hasData = confusionMatrix.length > 0;
+    const dataStats = hasData ? getTablePerformanceStats(modelId, stats, confusionMatrix) : [];
+    const configCM = hasData ? getConfigConfusionMatrix(modelId, confusionMatrix) : null;
     const configClassification = getConfigClassification(classificationData);
     const cmStyle = "cmAD";
 
-    const dataCurrentnessMetric = metrics.map((item) => {
-      const [method, score] = item.split(': ');
-      return { key: method, method: method, score: parseFloat(score).toFixed(2) };
-    });
+    const dataCurrentnessMetric = currentness.map((c) => ({ key: c.method, ...c }));
 
     if (error) {
       return (
@@ -170,8 +168,9 @@ class AccountabilityPage extends Component {
           <Col xs={24} lg={12}>
             <Panel title="Model Performance" description="Performance metrics per class for the selected model" style={{ height: 'calc(100% - 16px)' }}>
               {modelId && dataStats && dataStats.length > 0 && (
-                <Table 
-                  columns={columnsPerfStats} 
+                <Table
+                  data-testid="accountability-perf-table"
+                  columns={columnsPerfStats}
                   dataSource={dataStats} 
                   pagination={false}
                   size="small"
@@ -184,7 +183,7 @@ class AccountabilityPage extends Component {
           <Col xs={24} lg={12}>
             <Panel title="Confusion Matrix" description="True/False Positives/Negatives for the current threshold" style={{ height: 'calc(100% - 16px)' }}>
               {modelId && configCM && configCM.data && (
-                <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
+                <div data-testid="accountability-cm" style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
                   <div className={cmStyle}>
                     <Heatmap {...configCM} />
                   </div>
@@ -206,10 +205,11 @@ class AccountabilityPage extends Component {
           </Col>
 
           <Col xs={24} lg={12}>
-            <Panel title="Currentness Metrics" description="XAI method execution time compared to base model inference" style={{ height: 'calc(100% - 16px)' }}>
+            <Panel title="Currentness Metrics" description="Execution time of each XAI method divided by the time the model takes to predict the test set (lower is better)" style={{ height: 'calc(100% - 16px)' }}>
               {modelId && dataCurrentnessMetric && dataCurrentnessMetric.length > 0 && (
-                <Table 
-                  columns={COLUMNS_CURRENTNESS_METRICS} 
+                <Table
+                  data-testid="accountability-currentness-table"
+                  columns={COLUMNS_CURRENTNESS}
                   dataSource={dataCurrentnessMetric}
                   pagination={false} 
                   size="small"
@@ -241,6 +241,7 @@ class AccountabilityPage extends Component {
         <Panel>
           <Field label="Model" required style={{ marginBottom: 16 }}>
             <ModelSelect
+              data-testid="accountability-model"
               models={getFilteredModelsOptions(this.props.models)}
               style={{ width: 400, maxWidth: '100%' }}
               loading={this.state.loading}
@@ -254,13 +255,14 @@ class AccountabilityPage extends Component {
 
           <div>
             <StatTiles items={[
-              { label: 'Probability Threshold', value: Number(this.state.cutoffProb).toFixed(2) },
+              { label: 'Probability Threshold', value: Number(this.state.cutoffProb).toFixed(2), testId: 'accountability-threshold' },
               { label: 'Percentile Threshold', value: (this.state.cutoffPercentile * 100).toFixed(1), suffix: '%' },
             ]} />
 
             <Row gutter={24}>
               <Col xs={24} md={12}>
                 <Typography.Text strong>Prediction Probability Cutoff</Typography.Text>
+                <div data-testid="accountability-cutoff-slider">
                 <Slider
                   marks={{
                     0.01: '0.01',
@@ -277,6 +279,7 @@ class AccountabilityPage extends Component {
                   tooltip={{ formatter: (value) => `${value.toFixed(2)}` }}
                   disabled={this.state.loading}
                 />
+                </div>
               </Col>
               <Col xs={24} md={12}>
                 <Typography.Text strong>Sample Percentile Cutoff</Typography.Text>
@@ -309,14 +312,12 @@ class AccountabilityPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ models, model, metrics, }) => ({
-  models, model, metrics,
+const mapPropsToStates = ({ models }) => ({
+  models,
 });
 
 const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
-  fetchModel: (modelId) => dispatch(requestModel(modelId)),
-  fetchMetricCurrentness: (modelId) => dispatch(requestMetricCurrentness(modelId)),
 });
 
 export default connect(mapPropsToStates, mapDispatchToProps)(AccountabilityPage);

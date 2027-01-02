@@ -5,12 +5,19 @@ import { connect } from "react-redux";
 import { Row, Col, Tooltip, Upload, Button, Form, Select, Typography } from 'antd';
 import { UploadOutlined, RocketOutlined } from "@ant-design/icons";
 import { useUserRole } from '../hooks/useUserRole';
-import { Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
+import { GatedButton, Panel, SectionTitle, StatTiles, StatusTag } from '../components/ui';
 import TrainingParams, { DEFAULT_TRAINING_PARAMETERS } from '../components/TrainingParams';
 import notify from '../utils/notify';
-import { requestMMTStatus, requestBuildModel, requestBuildStatus, requestAllReports } from "../actions";
-import { FORM_LAYOUT, SERVER_URL } from "../constants";
+import { requestAllReports } from "../actions";
+import { requestBuildModel, requestMMTOffline } from "../api";
+import { FORM_LAYOUT } from "../constants";
 import { pcapCustomRequest, validatePcapFile } from '../utils/pcap';
+import { pollUntil, waitForMMTRun, isAbort } from '../utils/jobs';
+import { fetchBuildStatus, fetchModelIds, rememberJob, recallJob, forgetJob } from '../utils/modelLifecycle';
+
+const BUILD_JOB = 'build';
+// Builds of the bundled datasets take minutes; large captures can take much longer
+const BUILD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
 /* The diagram is black line art on a transparent background: keep it on white so it reads in dark mode */
 const BUILD_HELP = (
@@ -33,46 +40,83 @@ class BuildPage extends Component {
       normalPcapFile: null,
       training_ratio: 0.7,
       training_parameters: { ...DEFAULT_TRAINING_PARAMETERS },
-      isRunning: props.buildStatus.isRunning,
+      isRunning: false,
+      buildId: null, // id of the build this page started (or resumed)
+      step: null, // what the build is doing, for the status tile
     };
     this.handleButtonBuild = this.handleButtonBuild.bind(this);
   }
 
   componentDidMount() {
+    this.abort = new AbortController();
     this.props.fetchAllReports();
+    this.resumeBuild();
   }
 
   componentWillUnmount() {
-    this.unmounted = true;
-    // Stop polling the build status when leaving the page
-    if (this.intervalId) clearInterval(this.intervalId);
+    this.abort.abort();
   }
 
-  async requestMMTStatus() {
-    const url = `${SERVER_URL}/api/mmt`;
-    const response = await fetch(url);
-    const data = await response.json();
-    if (data.error) {
-      throw data.error;
+  /** A build still running on the server (started here before a navigation, or by someone else). */
+  async resumeBuild() {
+    try {
+      const status = await fetchBuildStatus({ signal: this.abort.signal });
+      if (!status.isRunning) {
+        forgetJob(BUILD_JOB);
+        return;
+      }
+      const mine = recallJob(BUILD_JOB);
+      const ours = !!mine && mine.buildId === status.lastBuildId;
+      this.setState({ isRunning: true, buildId: status.lastBuildId, step: ours ? 'Training the model' : 'Another build is running' });
+      await this.waitForBuild(status.lastBuildId, { notifyResult: ours });
+    } catch (error) {
+      if (isAbort(error)) return;
+      console.error('Could not get the build status:', error);
+      this.setState({ isRunning: false, step: null });
     }
-    return data.mmtStatus;
-  };
+  }
 
-  async requestMMTOffline(file) {
-    const url = `${SERVER_URL}/api/mmt/offline`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ fileName: file }),
-    });
-    const data = await response.json();
-    return data;
+  /** Starts an MMT analysis of an uploaded pcap and waits for its report. */
+  async analysePcap(pcapFile, label) {
+    this.setState({ step: `Analysing the ${label} pcap` });
+    const started = await requestMMTOffline(pcapFile);
+    if (!started || !started.sessionId) {
+      throw new Error((started && started.error) || `Could not start the analysis of the ${label} pcap`);
+    }
+    await waitForMMTRun(started.sessionId, { signal: this.abort.signal });
+    return `report-${started.sessionId}`;
+  }
+
+  /**
+   * Waits until the build `buildId` is finished: GET /api/build reports another build, or no
+   * running one. The server keeps one status for everybody, so the result is checked on the
+   * models list when another build has started since.
+   */
+  async waitForBuild(buildId, { notifyResult = true } = {}) {
+    const { signal } = this.abort;
+    const status = await pollUntil(async () => {
+      const s = await fetchBuildStatus({ signal }).catch((e) => { if (isAbort(e)) throw e; return null; });
+      return s && (!s.isRunning || s.lastBuildId !== buildId) ? s : null;
+    }, { intervalMs: 2000, maxIntervalMs: 10000, timeoutMs: BUILD_TIMEOUT_MS, signal });
+    forgetJob(BUILD_JOB);
+    this.setState({ isRunning: false, step: null });
+    if (!notifyResult) return;
+    if (status.lastBuildId === buildId && status.lastError) {
+      notify.error(new Error(status.lastError), 'Build failed');
+      return;
+    }
+    const modelId = `${buildId}.h5`;
+    const models = await fetchModelIds({ signal });
+    if (!models.includes(modelId)) {
+      notify.error(`The build ${buildId} finished without a model: see the server logs`, 'Build failed');
+      return;
+    }
+    notify.success('Success', `The model ${modelId} was built successfully!`);
+    this.setState({ attackDataset: null, normalDataset: null });
+    if (this.props.navigate) this.props.navigate('/models');
   }
 
   async handleButtonBuild() {
-    const delay = ms => new Promise(res => setTimeout(res, ms));
     const {
       attackDataset,
       normalDataset,
@@ -82,120 +126,45 @@ class BuildPage extends Component {
       training_parameters,
       isRunning,
     } = this.state;
-    let datasets = null;
-    if (!isRunning) {
-      // Disable button and show spinner immediately
-      this.setState({ isRunning: true });
-      
-      try {
-
+    if (isRunning) return;
+    // Disable the button and show the spinner at once; every way out below resets it
+    this.setState({ isRunning: true, step: 'Starting' });
+    try {
+      let datasets = null;
       if (attackDataset && normalDataset) {
         datasets = [
           { datasetId: attackDataset, isAttack: true },
           { datasetId: normalDataset, isAttack: false },
         ];
       } else if (attackPcapFile && normalPcapFile) {
-        // Start MMT for attack pcap and wait until completion
-        const startAttack = await this.requestMMTOffline(attackPcapFile);
-        if (!startAttack || !startAttack.sessionId) {
-          console.error('Failed to start MMT for attack pcap');
-          return;
-        }
-        {
-          const targetSessionId = startAttack.sessionId;
-          const maxAttempts = 60; // ~2 minutes
-          const intervalMs = 2000;
-          let attempt = 0;
-          while (attempt < maxAttempts) {
-            const status = await this.requestMMTStatus();
-            if (!status.isRunning && status.sessionId === targetSessionId) break;
-            await delay(intervalMs);
-            attempt += 1;
-          }
-          this.setState({ attackDataset: `report-${targetSessionId}` });
-        }
-
-        // Start MMT for normal pcap and wait until completion
-        const startNormal = await this.requestMMTOffline(normalPcapFile);
-        if (!startNormal || !startNormal.sessionId) {
-          console.error('Failed to start MMT for normal pcap');
-          return;
-        }
-        {
-          const targetSessionId = startNormal.sessionId;
-          const maxAttempts = 60; // ~2 minutes
-          const intervalMs = 2000;
-          let attempt = 0;
-          while (attempt < maxAttempts) {
-            const status = await this.requestMMTStatus();
-            if (!status.isRunning && status.sessionId === targetSessionId) break;
-            await delay(intervalMs);
-            attempt += 1;
-          }
-          this.setState({ normalDataset: `report-${targetSessionId}` });
-        }
-
-        const { attackDataset, normalDataset } = this.state;
-
+        const attackReport = await this.analysePcap(attackPcapFile, 'malicious');
+        this.setState({ attackDataset: attackReport });
+        const normalReport = await this.analysePcap(normalPcapFile, 'normal');
+        this.setState({ normalDataset: normalReport });
         datasets = [
-          { datasetId: attackDataset, isAttack: true },
-          { datasetId: normalDataset, isAttack: false },
+          { datasetId: attackReport, isAttack: true },
+          { datasetId: normalReport, isAttack: false },
         ];
       }
-
-        if (!datasets) {
-          console.error('No valid datasets or pcap files provided');
-          this.setState({ isRunning: false });
-          return;
-        }
-        
-        // Start polling for build status
-        if (this.unmounted) return; // left the page while waiting
-        this.intervalId = setInterval(() => {
-          this.props.fetchBuildStatus();
-        }, 5000);
-        
-        // Dispatch build model action
-        this.props.fetchBuildModel(datasets, training_ratio, training_parameters);
-        // isRunning is already set to true at the beginning
-        
-      } catch (error) {
-        console.error('Error during model building:', error);
-        notify.error(error.message || 'An error occurred while building the model.', 'Build Failed');
-        this.setState({ isRunning: false });
-        if (this.intervalId) {
-          clearInterval(this.intervalId);
-        }
+      if (!datasets) {
+        notify.error('Select a malicious and a normal dataset, or upload a pcap of each', 'Missing datasets');
+        this.setState({ isRunning: false, step: null });
+        return;
       }
-    }
-  }
 
-  componentDidUpdate(prevProps, prevState) {
-    // The server refused the build (busy, bad configuration): the saga already notified
-    if (this.props.buildStatus.failedToStart && prevProps.buildStatus !== this.props.buildStatus) {
-      clearInterval(this.intervalId);
-      this.setState({ isRunning: false });
-      return;
-    }
-    if (prevProps.buildStatus.isRunning !== this.props.buildStatus.isRunning) {
-      this.setState({ isRunning: this.props.buildStatus.isRunning });
-      if (!this.props.buildStatus.isRunning) {
-        const { lastBuildId: builtModelId, lastError } = this.props.buildStatus;
-        clearInterval(this.intervalId);
-        if (lastError) {
-          notify.error(new Error(lastError), 'Build failed');
-          return;
-        }
-        notify.success('Success', `The model ${builtModelId} was built successfully!`);
-        this.setState({
-          attackDataset: null,
-          normalDataset: null,
-        });
-        // Navigate to models page after successful build
-        if (this.props.navigate) {
-          this.props.navigate('/models');
-        }
-      }
+      this.setState({ step: 'Training the model' });
+      const started = await requestBuildModel(datasets, training_ratio, training_parameters);
+      const buildId = started && started.lastBuildId;
+      if (!buildId) throw new Error('The server did not return a build id');
+      rememberJob(BUILD_JOB, { buildId });
+      this.setState({ buildId });
+      notify.info('Build started', `Building the model ${buildId}.h5 ...`);
+      await this.waitForBuild(buildId);
+    } catch (error) {
+      if (isAbort(error)) return; // left the page: the build goes on and is resumed on return
+      console.error('Error during model building:', error);
+      notify.error(error.message || 'An error occurred while building the model.', 'Build Failed');
+      this.setState({ isRunning: false, step: null });
     }
   }
 
@@ -250,6 +219,8 @@ class BuildPage extends Component {
           >
             <Tooltip title="Select MMT's analyzing reports of malicious traffic.">
               <Select
+                data-testid="build-malicious-dataset"
+                aria-label="Malicious dataset"
                 placeholder="Select malicious MMT reports ..."
                 value={this.state.attackDataset}
                 showSearch allowClear
@@ -276,6 +247,8 @@ class BuildPage extends Component {
           >
             <Tooltip title="Select MMT's analyzing reports of normal traffic.">
               <Select
+                data-testid="build-normal-dataset"
+                aria-label="Normal dataset"
                 placeholder="Select normal MMT reports ..."
                 value={this.state.normalDataset}
                 showSearch allowClear
@@ -308,8 +281,11 @@ class BuildPage extends Component {
             onTrainingRatioChange={(v) => this.setState({ training_ratio: v })}
             params={this.state.training_parameters}
             onParamChange={(key, v) => this.setState((s) => ({ training_parameters: { ...s.training_parameters, [key]: v } }))}
+            disabled={isRunning}
             actions={
-              <Button
+              <GatedButton
+                need="admin"
+                data-testid="build-button"
                 type="primary"
                 icon={<RocketOutlined />}
                 loading={isRunning}
@@ -317,7 +293,7 @@ class BuildPage extends Component {
                 onClick={this.handleButtonBuild}
               >
                 Build Model
-              </Button>
+              </GatedButton>
             }
           />
         </Col>
@@ -325,8 +301,9 @@ class BuildPage extends Component {
 
         <SectionTitle>Build Status</SectionTitle>
         
-        <StatTiles items={[
-          { label: 'Status', value: <StatusTag status={isRunning ? 'running' : (isReady ? 'ready' : 'waiting')}>{isRunning ? 'Building' : undefined}</StatusTag> },
+        <StatTiles testId="build-status" items={[
+          { label: 'Status', testId: 'build-status-tile', value: <StatusTag status={isRunning ? 'running' : (isReady ? 'ready' : 'waiting')}>{isRunning ? (this.state.step || 'Building') : undefined}</StatusTag> },
+          { label: 'Model', value: this.state.buildId ? `${this.state.buildId}.h5` : '-' },
           { label: 'Malicious Dataset', value: this.state.attackDataset || this.state.attackPcapFile || 'Not selected' },
           { label: 'Normal Dataset', value: this.state.normalDataset || this.state.normalPcapFile || 'Not selected' },
         ]} />
@@ -336,15 +313,11 @@ class BuildPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ mmtStatus, buildStatus, reports }) => ({
-  mmtStatus, buildStatus, reports,
+const mapPropsToStates = ({ reports }) => ({
+  reports,
 });
 
 const mapDispatchToProps = (dispatch) => ({
-  fetchMMTStatus: () => dispatch(requestMMTStatus()),
-  fetchBuildStatus: () => dispatch(requestBuildStatus()),
-  fetchBuildModel: (datasets, ratio, params) =>
-    dispatch(requestBuildModel({ datasets, ratio, params })),
   fetchAllReports: () => dispatch(requestAllReports()),
 });
 

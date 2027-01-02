@@ -211,7 +211,6 @@ const COLUMNS_CURRENTNESS_METRICS = [
 const HEADER_ACCURACY_STATS = ["precision", "recall", "f1-score", "support"];
 
 // ShapPage.js
-const SHAP_URL = `${SERVER_URL}/api/xai/shap`;
 
 const COLUMNS_TOP_FEATURES = [
   {
@@ -245,7 +244,6 @@ const XAI_SLIDER_MARKS = {
 const AD_OUTPUT_LABELS = ["Normal traffic", "Malware traffic"];
 const AD_OUTPUT_LABELS_XAI = ["", "Malware"];
 // LimePage.js
-const LIME_URL = `${SERVER_URL}/api/xai/lime`;
 // Assistant API (LLM explanations)
 const ASSISTANT_URL = `${SERVER_URL}/api/assistant`;
 
@@ -313,11 +311,9 @@ export {
   DATASET_TABLE_STATS,
   COLUMNS_CURRENTNESS_METRICS,
   HEADER_ACCURACY_STATS,
-  SHAP_URL,
   COLUMNS_TOP_FEATURES,
   XAI_SLIDER_MARKS,
   AD_OUTPUT_LABELS,
-  LIME_URL,
   COLUMNS_TABLE_PROBS,
   ASSISTANT_URL,
   ATTACKS_SLIDER_MARKS,

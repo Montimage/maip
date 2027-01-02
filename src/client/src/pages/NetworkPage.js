@@ -1,363 +1,141 @@
 import React, { Component } from 'react';
 import PageLayout from '../components/PageLayout';
-import { Button, Alert, message } from 'antd';
+import { Button, Alert, Progress, message } from 'antd';
 import { ApartmentOutlined, ApiOutlined } from '@ant-design/icons';
 import { SERVER_URL } from '../constants';
 import { useUserRole } from '../hooks/useUserRole';
+import usePcapList from '../hooks/usePcapList';
 import { EmptyState, Field, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
+import { formatBytes } from '../utils';
+import { isAbort, pollUntil } from '../utils/jobs';
+import { runDpiAndWait } from '../utils/dpi';
+import { KEYS, setItem, takeItem } from '../utils/storage';
 import { goTo } from "../utils/navigation";
 import PcapPicker from "../components/PcapPicker";
 import * as networkSections from "./network/sections";
 
+const EMPTY_RESULTS = {
+  topUsers: [],
+  geoLocations: [],
+  topologyData: { nodes: [], edges: [] },
+  topLinks: [],
+};
+
+/** GET /api/network/analysis: { data } or { needsDpi } (no DPI report for this PCAP yet). */
+async function fetchNetworkAnalysis(pcap, signal) {
+  const res = await fetch(`${SERVER_URL}/api/network/analysis?pcap=${encodeURIComponent(pcap)}`, { signal });
+  const body = await res.json().catch(() => ({}));
+  if (res.ok) return { data: body };
+  // 404 = no DPI report for this PCAP (code DPI_REQUIRED)
+  if (res.status === 404 && (!body.code || body.code === 'DPI_REQUIRED')) return { needsDpi: true };
+  const err = new Error(body.error || body.message || `Failed to load network data (${res.status})`);
+  err.httpStatus = res.status;
+  throw err;
+}
+
+const resultsOf = (data) => ({
+  topUsers: data.topUsers || [],
+  geoLocations: data.geoLocations || [],
+  topologyData: data.topology || { nodes: [], edges: [] },
+  topLinks: data.topLinks || [],
+});
 
 class NetworkPage extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      // Data sources
-      pcapFiles: [],
       selectedPcap: null,
       uploadedPcapName: null,
-      
-      // Network data
-      topUsers: [],
-      geoLocations: [],
-      topologyData: { nodes: [], edges: [] },
-      topLinks: [],
-      
-      // Status
-      isRunning: false,
-      sessionId: null,
+      ...EMPTY_RESULTS,
       loading: false,
-      loadingNetwork: false, // Track View Network button loading
-      loadingDPI: false, // Track View DPI button loading
+      dpiProgress: null, // null: no DPI run; number: % of the DPI run needed before the analysis
       error: null,
-      lastUpdate: null,
-      fromDPI: false, // Track if navigated from DPI page
-      isDPIRunning: false, // Track if DPI analysis is currently running
-      
-      // Filters
-      metricType: 'dataVolume', // 'dataVolume', 'packetCount', 'sessionCount'
-      topN: 20, // Number of top items to show
     };
-    
-    this.reloadInterval = null;
+    this.controller = new AbortController();
   }
 
   componentDidMount() {
-    // Only load files if auth is already loaded, otherwise wait for componentDidUpdate
-    if (this.props.isAuthLoaded) {
-      this.loadPcapFiles();
-    }
-    
-    // Check if navigated from DPI page
-    const pendingPcap = localStorage.getItem('pendingNetworkPcap');
-    const fromDPI = localStorage.getItem('pendingNetworkFromDPI');
-    
+    // PCAP handed over by the DPI page: analyse it at once
+    const pendingPcap = takeItem(KEYS.networkPcap);
+    const fromDPI = takeItem(KEYS.networkFromDPI);
     if (pendingPcap && fromDPI) {
-      // Clear the flags
-      localStorage.removeItem('pendingNetworkPcap');
-      localStorage.removeItem('pendingNetworkFromDPI');
-      
-      // Set the PCAP and trigger analysis
-      setTimeout(() => {
-        this.setState({ 
-          selectedPcap: pendingPcap,
-          fromDPI: true // Mark as coming from DPI
-        }, () => {
-          this.loadNetworkData();
-        });
-      }, 500);
-    }
-  }
-
-  componentDidUpdate(prevProps) {
-    // Load files when auth finishes loading
-    if (!prevProps.isAuthLoaded && this.props.isAuthLoaded) {
-      this.loadPcapFiles();
+      this.setState({ selectedPcap: pendingPcap }, () => this.loadNetworkData({ notifyLoaded: true }));
     }
   }
 
   componentWillUnmount() {
-    if (this.reloadInterval) {
-      clearInterval(this.reloadInterval);
-    }
+    this.controller.abort();
   }
 
-  loadPcapFiles = async () => {
-    try {
-      const response = await fetch(`${SERVER_URL}/api/pcaps`);
-      if (response.ok) {
-        const data = await response.json();
-        // data contains: { pcaps: [{name, type, path}], samples: [...], userUploads: [...] }
-        this.setState({
-          pcapFiles: data.pcaps || [],
-        });
-      }
-    } catch (error) {
-      console.error('[Network] Error loading PCAP files:', error);
-    }
-  };
+  formatBytes = formatBytes; // used by the sections
 
-  runDPIAnalysis = async (pcapFile) => {
-    try {
-      const endpoint = `${SERVER_URL}/api/dpi/start/offline`;
-      const body = { pcapFile };
-      
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      }, this.props.userRole);
-      
-      if (response.ok) {
-        const data = await response.json();
-        
-        // Save PCAP-to-sessionId mapping for later use in DPI page
-        if (pcapFile && data.sessionId) {
-          try {
-            const mapping = JSON.parse(localStorage.getItem('dpiPcapSessions') || '{}');
-            mapping[pcapFile] = data.sessionId;
-            localStorage.setItem('dpiPcapSessions', JSON.stringify(mapping));
-          } catch (e) {
-            console.error('[Network] Failed to save DPI session mapping:', e);
-          }
-        }
-        
-        // Wait for DPI analysis to complete
-        await this.waitForDPICompletion(data.sessionId);
-      } else {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to start DPI analysis');
-      }
-    } catch (error) {
-      console.error('[Network] Error running DPI analysis:', error);
-      throw error;
-    }
-  };
-
-  waitForDPICompletion = async (sessionId) => {
-    // Poll for DPI completion
-    const maxAttempts = 60; // 60 attempts * 2 seconds = 2 minutes max
-    let attempts = 0;
-    
-    while (attempts < maxAttempts) {
-      try {
-        const response = await fetch(`${SERVER_URL}/api/dpi/status?sessionId=${sessionId}`, {
-        });
-        
-        if (response.ok) {
-          const data = await response.json();
-          if (data.failed) throw new Error('DPI analysis failed');
-          if (!data.isRunning) {
-            // DPI analysis completed
-            return;
-          }
-        } else if (response.status === 404) {
-          // Session expired or unknown: let the network analysis look for the report
-          return;
-        }
-        
-        // Wait 2 seconds before next check
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        attempts++;
-      } catch (error) {
-        if (error.message === 'DPI analysis failed') throw error;
-        console.error('[Network] Error checking DPI status:', error);
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        attempts++;
-      }
-    }
-    
-    throw new Error('DPI analysis timeout');
-  };
-
-  loadNetworkData = async () => {
+  /** Loads the analysis; runs DPI first when the PCAP has no DPI report yet. */
+  loadNetworkData = async ({ notifyLoaded = false } = {}) => {
     const { selectedPcap } = this.state;
-    
-    if (!selectedPcap) {
-      return;
-    }
-
-    this.setState({ loading: true, error: null });
-
+    if (!selectedPcap || this.state.loading) return;
+    const { signal } = this.controller;
+    this.setState({ loading: true, error: null, dpiProgress: null });
     try {
-      const response = await fetch(`${SERVER_URL}/api/network/analysis?pcap=${encodeURIComponent(selectedPcap)}`, {
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        this.setState({
-          topUsers: data.topUsers || [],
-          geoLocations: data.geoLocations || [],
-          topologyData: data.topology || { nodes: [], edges: [] },
-          topLinks: data.topLinks || [],
-          loading: false,
-          loadingNetwork: false,
-          lastUpdate: new Date(),
-        });
-        
-        // Show notification if coming from DPI page
-        if (this.state.fromDPI) {
-          notify.success('Network Analysis Loaded', `Showing network analysis for "${selectedPcap}"`);
-          this.setState({ fromDPI: false }); // Reset flag
-        }
-      } else {
-        const errorData = await response.json();
-        // Check if DPI analysis needs to be run first
-        if (errorData.error && errorData.error.includes('DPI')) {
-          // Only run DPI if not already running
-          if (!this.state.isDPIRunning) {
-            this.setState({ isDPIRunning: true });
-            
-            notify.info('Running DPI Analysis', 'DPI analysis is being performed in the background. Network data will be available shortly.');
-            
-            try {
-              // Trigger DPI analysis
-              await this.runDPIAnalysis(selectedPcap);
-              
-              // Wait a bit for CSV file to be written
-              await new Promise(resolve => setTimeout(resolve, 2000));
-              
-              // After DPI completes, try loading network data again with retries
-              let retryResponse = null;
-              let retryCount = 0;
-              const maxRetries = 3;
-              
-              while (retryCount < maxRetries) {
-                retryResponse = await fetch(`${SERVER_URL}/api/network/analysis?pcap=${encodeURIComponent(selectedPcap)}`, {
-                });
-                
-                if (retryResponse.ok) {
-                  break;
-                }
-                
-                retryCount++;
-                if (retryCount < maxRetries) {
-                  await new Promise(resolve => setTimeout(resolve, 2000));
-                }
-              }
-              
-              if (retryResponse && retryResponse.ok) {
-                const data = await retryResponse.json();
-                this.setState({
-                  topUsers: data.topUsers || [],
-                  geoLocations: data.geoLocations || [],
-                  topologyData: data.topology || { nodes: [], edges: [] },
-                  topLinks: data.topLinks || [],
-                  loading: false,
-                  loadingNetwork: false,
-                  lastUpdate: new Date(),
-                  isDPIRunning: false,
-                });
-                
-                notify.success('Network Data Loaded', 'Network analysis completed successfully.');
-              } else {
-                const errorData = await retryResponse.json();
-                throw new Error(errorData.error || 'Failed to load network data after DPI analysis');
-              }
-            } catch (dpiError) {
-              console.error('[Network] DPI analysis error:', dpiError);
-              this.setState({
-                error: 'Failed to run DPI analysis: ' + dpiError.message,
-                loading: false,
-                loadingNetwork: false,
-                isDPIRunning: false,
-              });
-            }
-          }
-          return; // Exit early to prevent further execution
-        } else {
-          throw new Error(errorData.error || 'Failed to load network data');
-        }
+      let result = await fetchNetworkAnalysis(selectedPcap, signal);
+      if (result.needsDpi) {
+        this.setState({ dpiProgress: 0 });
+        notify.info('Running DPI Analysis', 'DPI analysis is being performed in the background. Network data will be available shortly.');
+        await runDpiAndWait(selectedPcap, { signal, onProgress: (p) => this.setState({ dpiProgress: p }) });
+        // The report can show up a moment after the run ends
+        result = await pollUntil(async () => {
+          const r = await fetchNetworkAnalysis(selectedPcap, signal);
+          return r.needsDpi ? null : r;
+        }, { intervalMs: 1000, maxIntervalMs: 2000, timeoutMs: 8000, signal })
+          .catch((e) => { throw isAbort(e) ? e : new Error('The DPI analysis produced no report for this PCAP'); });
+        notifyLoaded = true;
       }
+      if (this.state.selectedPcap !== selectedPcap) return; // another PCAP was picked meanwhile
+      this.setState({ ...resultsOf(result.data), loading: false, dpiProgress: null });
+      if (notifyLoaded) notify.success('Network Analysis Loaded', `Showing network analysis for "${selectedPcap}"`);
     } catch (error) {
+      if (isAbort(error)) return;
       console.error('[Network] Error loading network data:', error);
-      this.setState({
-        error: error.message,
-        loading: false,
-        loadingNetwork: false,
-      });
+      this.setState({ error: error.message, loading: false, dpiProgress: null });
     }
   };
 
   handlePcapChange = (value) => {
-    // Clear results when dropdown is cleared
-    if (!value) {
-      this.setState({ 
-        selectedPcap: null,
-        uploadedPcapName: null,
-        topUsers: [],
-        geoLocations: [],
-        topologyData: { nodes: [], edges: [] },
-        topLinks: [],
-        lastUpdate: null,
-        error: null,
-      });
-    } else {
-      this.setState({ 
-        selectedPcap: value,
-        uploadedPcapName: null,
-      });
-    }
-  };
-
-  handleViewNetwork = () => {
-    this.setState({ loadingNetwork: true });
-    this.loadNetworkData();
+    this.setState({
+      selectedPcap: value || null,
+      uploadedPcapName: null,
+      ...(value ? {} : { ...EMPTY_RESULTS, error: null }),
+    });
   };
 
   handleViewDPI = () => {
     const { selectedPcap } = this.state;
-    
-    if (selectedPcap) {
-      try {
-        this.setState({ loadingDPI: true });
-        localStorage.setItem('pendingDPIPcap', selectedPcap);
-        localStorage.setItem('pendingDPIFromNetwork', 'true'); // Flag to indicate coming from Network page
-        notify.success('Navigating to DPI Analysis', `PCAP file "${selectedPcap}" will be loaded for DPI analysis.`);
-        goTo('/dpi');
-      } catch (e) {
-        this.setState({ loadingDPI: false });
-        notify.error(e, 'Navigation failed');
-      }
-    } else {
+    if (!selectedPcap) {
       message.warning('Please select a PCAP file first');
+      return;
     }
-  };
-
-  handleMetricChange = (value) => {
-    this.setState({ metricType: value });
-  };
-
-  handleRefresh = () => {
-    this.loadNetworkData();
-  };
-
-  formatBytes = (bytes) => {
-    if (bytes === 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    setItem(KEYS.dpiPcap, selectedPcap);
+    setItem(KEYS.dpiFromNetwork, 'true');
+    notify.success('Navigating to DPI Analysis', `PCAP file "${selectedPcap}" will be loaded for DPI analysis.`);
+    goTo('/dpi');
   };
 
   render() {
-    const { pcapFiles, selectedPcap, uploadedPcapName, loading, error, topUsers, geoLocations, topologyData, topLinks } = this.state;
+    const { selectedPcap, uploadedPcapName, loading, dpiProgress, error, topUsers, geoLocations, topologyData, topLinks } = this.state;
+    const { pcapFiles, reloadPcaps } = this.props;
     const hasData = topUsers.length > 0 || geoLocations.length > 0 || topologyData.nodes.length > 0 || topLinks.length > 0;
 
     return (
-      <PageLayout 
-        pageTitle="Network Analysis" 
+      <PageLayout
+        pageTitle="Network Analysis"
         pageSubTitle="Analyze network topology, geographic distribution, and communication patterns from DPI results"
       >
-          
           <SectionTitle>Configuration</SectionTitle>
-          
+
           <Panel>
             <Field label="PCAP file" required>
               <PcapPicker
+                testId="network-pcap-picker"
                 pcaps={pcapFiles}
                 value={selectedPcap}
                 uploaded={!!uploadedPcapName}
@@ -366,44 +144,47 @@ class NetworkPage extends Component {
                 purpose="network analysis"
                 selectStyle={{ width: 'auto', minWidth: 300, maxWidth: 500 }}
                 onChange={this.handlePcapChange}
-                onClear={() => this.setState({
-                  uploadedPcapName: null,
-                  selectedPcap: null,
-                  topUsers: [],
-                  geoLocations: [],
-                  topologyData: { nodes: [], edges: [] },
-                  topLinks: [],
-                  lastUpdate: null,
-                })}
+                onClear={() => this.setState({ uploadedPcapName: null, selectedPcap: null, ...EMPTY_RESULTS })}
                 onUploaded={(name) => {
                   this.setState({ uploadedPcapName: name, selectedPcap: name });
-                  this.loadPcapFiles();
+                  reloadPcaps();
                 }}
               >
                 <Button
+                  data-testid="network-view"
                   type="primary"
                   icon={<ApiOutlined />}
-                  onClick={this.handleViewNetwork}
-                  loading={this.state.loadingNetwork}
-                  disabled={!selectedPcap || this.state.loadingDPI}
+                  onClick={() => this.loadNetworkData()}
+                  loading={loading}
+                  disabled={!selectedPcap}
                 >
                   View Network
                 </Button>
                 <Button
+                  data-testid="network-view-dpi"
                   icon={<ApartmentOutlined />}
                   onClick={this.handleViewDPI}
-                  loading={this.state.loadingDPI}
-                  disabled={!selectedPcap || this.state.loadingNetwork}
+                  disabled={!selectedPcap || loading}
                 >
                   View DPI
                 </Button>
               </PcapPicker>
             </Field>
+            {dpiProgress !== null && (
+              <div data-testid="network-dpi-progress" style={{ marginTop: 12, maxWidth: 480 }}>
+                <Alert
+                  type="info"
+                  showIcon
+                  message={`Analysing "${selectedPcap}" with DPI first (no report yet). This can take a few minutes.`}
+                  description={<Progress percent={dpiProgress} size="small" status="active" />}
+                />
+              </div>
+            )}
           </Panel>
 
-          {/* Error Alert */}
           {error && (
             <Alert
+              data-testid="network-error"
               message="Error"
               description={error}
               type="error"
@@ -420,7 +201,7 @@ class NetworkPage extends Component {
               <EmptyState description="Select a PCAP file and click View Network" />
             </Panel>
           ) : (
-            <>
+            <div data-testid="network-results">
               <Panel title="Top Users" description="Most active IP addresses by data volume and packet count">
                 {this.renderTopUsersTable()}
               </Panel>
@@ -433,7 +214,7 @@ class NetworkPage extends Component {
               <Panel title="Top Communication Links" description="Most active communication pairs with protocol and traffic details">
                 {this.renderTopLinksTable()}
               </Panel>
-            </>
+            </div>
           )}
       </PageLayout>
     );
@@ -445,8 +226,8 @@ Object.assign(NetworkPage.prototype, networkSections);
 // Wrap with role check
 const NetworkPageWithRole = (props) => {
   const userRole = useUserRole();
-  const { canPerformOnlineActions, isSignedIn, isLoaded } = userRole;
-  return <NetworkPage {...props} userRole={userRole} canPerformOnlineActions={canPerformOnlineActions} isSignedIn={isSignedIn} isAuthLoaded={isLoaded} />;
+  const { pcaps, reload } = usePcapList(userRole.isLoaded);
+  return <NetworkPage {...props} isSignedIn={userRole.isSignedIn} pcapFiles={pcaps} reloadPcaps={reload} />;
 };
 
 export default NetworkPageWithRole;

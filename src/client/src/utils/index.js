@@ -334,23 +334,29 @@ export const getTablePerformanceStats = (modelId, stats, confusionMatrix) => {
   return dataStats;
 }
 
+/**
+ * Impact of a poisoning attack: accuracy drop on the test set, in percentage points,
+ * (accuracy before - accuracy after) * 100. Negative when the retrained model does better.
+ * null when a matrix is missing or empty.
+ */
 export const calculateImpactMetric = (confusionMatrix, attacksConfusionMatrix) => {
-  let impact = 0;
-  if (confusionMatrix && attacksConfusionMatrix) {
-    let errors = 0;
-    let errorsAttack = 0;
+  const accuracy = (cm) => {
+    if (!Array.isArray(cm) || !cm.length) return null;
+    const total = cm.reduce((sum, row) => sum + row.reduce((a, b) => a + b, 0), 0);
+    return total ? cm.reduce((sum, row, i) => sum + (row[i] || 0), 0) / total : null;
+  };
+  const before = accuracy(confusionMatrix);
+  const after = accuracy(attacksConfusionMatrix);
+  return before === null || after === null ? null : (before - after) * 100;
+};
 
-    errors = confusionMatrix[0][1] + confusionMatrix[1][0];
-    errorsAttack = attacksConfusionMatrix[0][1] + attacksConfusionMatrix[1][0];
-
-    //console.log(errors);
-    //console.log(errorsAttack);
-    impact = errors !== 0 ? (errorsAttack - errors) / errors : 0;
-  }
-  return impact;
-}
-
-export const isRunningApp = (retrainStatus) => retrainStatus.isRunning;
+/** Resilience level for an accuracy drop in percentage points (see calculateImpactMetric). */
+export const resilienceLevel = (drop) => {
+  if (drop === null || drop === undefined || Number.isNaN(drop)) return null;
+  if (drop > 10) return { label: 'Low', tag: 'error' };
+  if (drop > 5) return { label: 'Medium', tag: 'warning' };
+  return { label: 'High', tag: 'success' };
+};
 
 export const updateConfusionMatrix = (predictions, cutoffProb) => {
   // TODO: use highCutoff and lowCutoff
@@ -829,10 +835,20 @@ export const getConfigLabelsColumn = (dataLabelsColumn) => {
   return configLabelsColumn;
 }
 
+/** Ground truth of test sample `index` from the model's predictions ("prob,label" lines); '' if unknown. */
 export const getTrueLabel = (modelId, predictions, index) => {
-  const labelMapping = AD_CLASS_MAPPING;
-  const lines = predictions.split('\n');
-  const line = lines[index];
-  const [_, trueLabel] = line.split(',');
-  return labelMapping[parseInt(trueLabel)];
+  if (typeof predictions !== 'string' || !Number.isInteger(index) || index < 0) return '';
+  const line = predictions.split('\n')[index];
+  if (!line || !line.includes(',')) return '';  // past the end of the test set
+  const trueLabel = line.split(',')[1];
+  return AD_CLASS_MAPPING[parseInt(trueLabel, 10)] || '';
 }
+/** Human-readable size: 1536 -> "1.5 KB" (binary units). Non-numbers and negatives give "0 B". */
+export const formatBytes = (bytes) => {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '0 B';
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.max(0, Math.min(sizes.length - 1, Math.floor(Math.log(n) / Math.log(k))));
+  return `${parseFloat((n / k ** i).toFixed(2))} ${sizes[i]}`;
+};

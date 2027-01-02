@@ -1,292 +1,181 @@
 import React, { Component } from 'react';
 import { connect } from "react-redux";
 import PageLayout from '../components/PageLayout';
-import { Select, Col, Row, Button, Flex, Tag } from 'antd';
+import { Select, Col, Row, Flex, Tag, Progress } from 'antd';
 import { Heatmap } from '../components/charts';
-import { SectionTitle, ModelSelect, EmptyState, Panel, Field, StatTiles } from '../components/ui';
+import { SectionTitle, ModelSelect, EmptyState, ErrorAlert, Panel, Field, StatTiles, GatedButton } from '../components/ui';
 import { colors } from '../theme';
 import notify from '../utils/notify';
-import {
-  requestAllModels,
-  requestModel,
-  requestRetrainModel,
-  requestRetrainStatus,
-} from "../actions";
-import {
-  requestBuildConfigModel,
-  requestPredictionsModel,
-  requestAttacksDatasets,
-} from "../api";
-import {
-  ATTACK_DATASETS_MAPPING,
-} from "../constants";
+import { requestAllModels } from "../actions";
+import { ATTACK_DATASETS_MAPPING } from "../constants";
 import {
   getFilteredModelsOptions,
   getLastPath, isModelIdInPath,
   getConfigConfusionMatrix,
   calculateImpactMetric,
-  isRunningApp,
+  resilienceLevel,
   updateConfusionMatrix,
-  removeCsvPath,
 } from "../utils";
+import {
+  fetchPredictions, fetchBuildConfig, fetchAttacksDatasets,
+  queueRetrainAndWait, waitForRetrain,
+  rememberJob, recallJob, forgetJob, resilienceJobKey,
+} from "../utils/modelLifecycle";
+import { isAbort } from "../utils/jobs";
 
 const isModelIdPresent = () => isModelIdInPath("resilience");
+const TEST_SET = 'Test_samples.csv';
+const CUTOFF = 0.5;
+// ?attack_type= of the Attacks page's "Compute Impact" link -> poisoned dataset
+const ATTACK_TYPE_DATASETS = {
+  rsl: 'rsl_poisoned_dataset.csv',
+  tlf: 'tlf_poisoned_dataset.csv',
+  ctgan: 'ctgan_poisoned_dataset.csv',
+};
+
+const RESILIENCE_HELP = 'Compares the model before and after a poisoning attack (run it on the Attacks page): '
+  + 'Compute Impact retrains the model on the poisoned training set and tests it on the original test set. '
+  + 'The accuracy drop, in percentage points, measures resilience: up to 5 points is high, 5 to 10 medium, over 10 low.';
+
+const EMPTY_MODEL = {
+  attacksDatasets: [],
+  selectedAttack: null,
+  confusionMatrix: null,
+  attacksConfusionMatrix: null,
+  isRunning: false,
+  progress: 0,
+  error: null,
+};
 
 class ResiliencePage extends Component {
   constructor(props) {
     super(props);
-
     this.state = {
       modelId: null,
-      stats: [],
-      predictions: [],
-      confusionMatrix: null,
-      classificationData: [],
-      cutoffProb: 0.5,
-      selectedAttack: null,
-      buildConfig: null,
-      attacksDatasets: [],
-      attacksPredictions: [],
-      attacksConfusionMatrix: null,
-      isRunning: false,
-      currentJobId: null,  // For queue-based retraining
-      retrainId: null,     // Result from completed retrain
-    }
+      ...EMPTY_MODEL,
+    };
+    this.params = {}; // training parameters of the model, reused by the retrain
+    this.attackToken = 0; // latest selected attack: results of an older one are dropped
   }
 
-  async componentDidMount() {
-    let modelId = getLastPath();
-    if (isModelIdPresent()) {
-      this.setState({ modelId });
-      this.props.fetchModel(modelId);
-      this.loadPredictions();
-      const buildConfig = await requestBuildConfigModel(modelId);
-      const attacksDatasets = await requestAttacksDatasets(modelId);
-      
-      // Check for attack_type parameter in URL
-      const urlParams = new URLSearchParams(window.location.search);
-      const attackType = urlParams.get('attack_type');
-      
-      if (attackType) {
-        const attackDatasetMap = {
-          'rsl': 'rsl_poisoned_dataset.csv',
-          'tlf': 'tlf_poisoned_dataset.csv',
-          'ctgan': 'ctgan_poisoned_dataset.csv'
-        };
-        const dataset = attackDatasetMap[attackType];
-        if (dataset && attacksDatasets && attacksDatasets.includes(dataset)) {
-          this.setState({ buildConfig, attacksDatasets, selectedAttack: dataset }, () => {
-            // Auto-trigger computation when navigating from Attack page
-            notify.info('Auto-computing Impact', `Automatically computing resilience metrics for ${attackType.toUpperCase()} attack...`);
-            // Trigger computation automatically after state is set
-            setTimeout(() => !this.unmounted && this.handleButtonComputeMetric(dataset), 1000);
-          });
-        } else {
-          this.setState({ buildConfig, attacksDatasets });
-        }
-      } else {
-        this.setState({ buildConfig, attacksDatasets });
-      }
-    }
+  componentDidMount() {
+    this.abort = new AbortController();
     this.props.fetchAllModels();
-  }
-
-  async componentDidUpdate(prevProps, prevState) {
-    const { modelId } = this.state;
-    const { retrainStatus } = this.props;
-    if (modelId && modelId !== prevState.modelId) {
-      this.props.fetchModel(modelId);
-      this.loadPredictions();
-      const buildConfig = await requestBuildConfigModel(modelId);
-      const attacksDatasets = await requestAttacksDatasets(modelId);
-      
-      // Check for attack_type parameter in URL
-      const urlParams = new URLSearchParams(window.location.search);
-      const attackType = urlParams.get('attack_type');
-      
-      if (attackType) {
-        const attackDatasetMap = {
-          'rsl': 'rsl_poisoned_dataset.csv',
-          'tlf': 'tlf_poisoned_dataset.csv',
-          'ctgan': 'ctgan_poisoned_dataset.csv'
-        };
-        const dataset = attackDatasetMap[attackType];
-        if (dataset && attacksDatasets && attacksDatasets.includes(dataset)) {
-          this.setState({ buildConfig, attacksDatasets, selectedAttack: dataset });
-        } else {
-          this.setState({ buildConfig, attacksDatasets });
-        }
-      } else {
-        this.setState({ buildConfig, attacksDatasets });
-      }
-    }
-
-    const currentIsRunning = isRunningApp(retrainStatus);
-    const prevIsRunning = isRunningApp(prevProps.retrainStatus);
-
-    if (prevIsRunning === true && currentIsRunning === false) {
-      this.setState({ isRunning: currentIsRunning });
-      clearInterval(this.intervalId);
-      const retrainId = retrainStatus.lastRetrainId;
-      await this.loadAttacksPredictions(retrainId);
-    }
+    if (isModelIdPresent()) this.selectModel(getLastPath());
   }
 
   componentWillUnmount() {
-    this.unmounted = true;
-    if (this.intervalId) {
-      clearInterval(this.intervalId);
-    }
+    this.abort.abort();
   }
 
-  async loadAttacksPredictions(modelId) {
-    const predictionsValues = await requestPredictionsModel(modelId);
-    const predictions = (predictionsValues || '').split('\n').map((d) => ({
-      prediction: parseFloat(d.split(',')[0]),
-      trueLabel: parseInt(d.split(',')[1]),
-    }));
-    this.setState({ attacksPredictions: predictions });
-    const attCM = updateConfusionMatrix(predictions, this.state.cutoffProb);
-    this.setState({
-      stats: attCM.stats,
-      attacksConfusionMatrix: attCM.confusionMatrix,
-      classificationData: attCM.classificationData
-    });
-  }
-
-  async loadRetrainedResults(retrainId, attackName) {
+  /** Loads a model's predictions, parameters and poisoned datasets; forgets the previous model. */
+  async selectModel(modelId) {
+    this.attackToken += 1;
+    this.params = {};
+    this.setState({ modelId, ...EMPTY_MODEL });
+    if (!modelId) return;
+    const { signal } = this.abort;
+    const current = () => modelId === this.state.modelId;
     try {
-      const { requestRetrainedPredictions } = require('../api');
-      const predictionsValues = await requestRetrainedPredictions(retrainId);
-      
-      if (!predictionsValues || predictionsValues.trim() === '') {
-        throw new Error('No prediction data received');
-      }
-      
-      const predictions = (predictionsValues || '').split('\n')
-        .filter(line => line.trim() !== '')
-        .map((d) => ({
-          prediction: parseFloat(d.split(',')[0]),
-          trueLabel: parseInt(d.split(',')[1]),
-        }));
-      
-      this.setState({ attacksPredictions: predictions });
-      const attCM = updateConfusionMatrix(predictions, this.state.cutoffProb);
-      
+      const [predictions, config, attacksDatasets] = await Promise.all([
+        fetchPredictions(modelId, { signal }),
+        fetchBuildConfig(modelId, { signal }).catch((e) => { if (isAbort(e)) throw e; return null; }),
+        fetchAttacksDatasets(modelId, { signal }).catch((e) => { if (isAbort(e)) throw e; return []; }),
+      ]);
+      if (!current()) return;
+      this.params = (config && config.training_parameters) || {};
       this.setState({
-        stats: attCM.stats,
-        attacksConfusionMatrix: attCM.confusionMatrix,
-        classificationData: attCM.classificationData,
-        selectedAttack: attackName
+        attacksDatasets,
+        confusionMatrix: updateConfusionMatrix(predictions, CUTOFF).confusionMatrix,
       });
-      
-      notify.success('Success', 'Impact metrics computed successfully!');
-      
+      // Coming from the Attacks page: pre-select its attack (the retrain still needs a click)
+      const attackType = new URLSearchParams(window.location.search).get('attack_type');
+      const dataset = ATTACK_TYPE_DATASETS[attackType];
+      if (dataset && attacksDatasets.includes(dataset)) this.selectAttack(dataset);
     } catch (error) {
-      console.error('Error loading retrained results:', error);
-      notify.error('Failed to load impact metrics: ' + error.message, 'Error');
+      if (isAbort(error) || !current()) return;
+      console.error('Error loading the model:', error);
+      this.setState({ error: error.message || String(error) });
     }
   }
 
-  async loadPredictions() {
-    const { modelId, cutoffProb } = this.state;
+  /** Selects a poisoned dataset; shows the result of its last retrain (or re-attaches to it). */
+  selectAttack(selectedAttack) {
+    this.attackToken += 1;
+    const token = this.attackToken;
+    this.setState({ selectedAttack, attacksConfusionMatrix: null, isRunning: false, progress: 0 });
+    if (!selectedAttack) return;
+    const key = resilienceJobKey(this.state.modelId, selectedAttack);
+    const record = recallJob(key);
+    if (record && record.retrainId) this.loadRetrained(record.retrainId, token, key);
+    else if (record && record.jobId) this.follow(record.jobId, token, key);
+  }
 
-    if (modelId) {
-      const predictionsValues = await requestPredictionsModel(modelId);
-      const predictions = (predictionsValues || '').split('\n').map((d) => ({
-        prediction: parseFloat(d.split(',')[0]),
-        trueLabel: parseInt(d.split(',')[1]),
-      }));
-
-      this.setState({ predictions }, () => {
-        const cm = updateConfusionMatrix(predictions, cutoffProb);
-        this.setState({
-          stats: cm.stats,
-          confusionMatrix: cm.confusionMatrix,
-          classificationData: cm.classificationData
-        });
+  async follow(jobId, token, key) {
+    this.setState({ isRunning: true });
+    try {
+      const result = await waitForRetrain(jobId, {
+        signal: this.abort.signal,
+        onProgress: (progress) => token === this.attackToken && this.setState({ progress }),
       });
+      rememberJob(key, { jobId, retrainId: result.retrainId });
+      if (token !== this.attackToken) return;
+      this.setState({ isRunning: false });
+      await this.loadRetrained(result.retrainId, token, key);
+    } catch (error) {
+      if (isAbort(error)) return;
+      forgetJob(key);
+      if (token !== this.attackToken) return;
+      this.setState({ isRunning: false, progress: 0 });
+      if (error.status !== 'not-found') notify.error(error.message, 'Retrain Failed');
     }
   }
 
-  async handleButtonComputeMetric(selectedAttack) {
-    const { modelId, buildConfig, isRunning } = this.state;
-    const testingDataset = "Test_samples.csv";
-    const trainingDataset = `${selectedAttack}`;
-
-    if (this.intervalId) {
-      clearInterval(this.intervalId);
+  /** Test-set predictions of the model retrained on the poisoned dataset. */
+  async loadRetrained(retrainId, token, key) {
+    try {
+      const predictions = await fetchPredictions(retrainId, { signal: this.abort.signal });
+      if (token !== this.attackToken) return false;
+      if (!predictions.length) throw new Error('The retrained model has no predictions');
+      this.setState({ attacksConfusionMatrix: updateConfusionMatrix(predictions, CUTOFF).confusionMatrix });
+      return true;
+    } catch (error) {
+      if (isAbort(error) || token !== this.attackToken) return false;
+      // e.g. the retrain folder was removed: compute it again with the button
+      forgetJob(key);
+      notify.error(error.message, 'Could not load the retrained model');
+      return false;
     }
+  }
 
-    if (!isRunning) {
-      this.setState({ isRunning: true });
-
-      try {
-        const { requestRetrainOfflineQueued, requestRetrainJobStatus } = require('../api');
-        
-        let params = {};
-        if (buildConfig) {
-          try {
-            const transformedBuildConfig = removeCsvPath(JSON.parse(buildConfig));
-            params = transformedBuildConfig.training_parameters || {};
-          } catch (e) {
-            params = { epochs: 15, batch_size: 256 };
-          }
-        }
-        
-        // Queue the retrain job
-        const queueResponse = await requestRetrainOfflineQueued(
-          modelId, 
-          trainingDataset, 
-          testingDataset, 
-          params
-        );
-        this.setState({ 
-          currentJobId: queueResponse.jobId,
-        });
-        
-        notify.success('Retrain Job Queued', 'Model retraining has been queued successfully.', { duration: 2 });
-        
-        // Poll job status
-        if (this.unmounted) return; // left the page while waiting
-        this.intervalId = setInterval(async () => {
-          try {
-            const jobStatus = await requestRetrainJobStatus(this.state.currentJobId);
-            
-            if (jobStatus.status === 'completed') {
-              clearInterval(this.intervalId);
-              this.intervalId = null;
-              const retrainId = jobStatus.result?.retrainId;
-              
-              this.setState({ 
-                isRunning: false,
-                retrainId 
-              });
-              
-              // Load the confusion matrix from the retrained model
-              if (retrainId) {
-                this.loadRetrainedResults(retrainId, selectedAttack);
-              } else {
-                notify.error('Failed to load retrain results: No retrainId found', 'Error');
-              }
-              
-            } else if (jobStatus.status === 'failed') {
-              clearInterval(this.intervalId);
-              this.intervalId = null;
-              this.setState({ isRunning: false });
-              console.error('Retrain failed:', jobStatus.failedReason);
-              notify.error(jobStatus.failedReason, 'Retrain Failed');
-            }
-          } catch (error) {
-            console.error('Error polling retrain job status:', error);
-          }
-        }, 5000); // Poll every 5 seconds
-        
-      } catch (error) {
-        console.error('Error starting retrain:', error);
-        this.setState({ isRunning: false });
-        notify.error('Failed to start retrain: ' + error.message, 'Error');
-      }
+  async handleButtonComputeMetric() {
+    const { modelId, selectedAttack, isRunning } = this.state;
+    if (isRunning || !modelId || !selectedAttack) return;
+    const token = this.attackToken;
+    const key = resilienceJobKey(modelId, selectedAttack);
+    this.setState({ isRunning: true, progress: 0, attacksConfusionMatrix: null });
+    let jobId = null;
+    try {
+      const result = await queueRetrainAndWait(modelId, selectedAttack, TEST_SET, this.params, {
+        signal: this.abort.signal,
+        onQueued: (queued) => {
+          jobId = queued.jobId;
+          rememberJob(key, { jobId });
+          notify.success('Retrain Job Queued', 'The model is being retrained on the poisoned dataset.', { duration: 2 });
+        },
+        onProgress: (progress) => token === this.attackToken && this.setState({ progress }),
+      });
+      rememberJob(key, { jobId, retrainId: result.retrainId });
+      if (token !== this.attackToken) return;
+      this.setState({ isRunning: false });
+      const loaded = await this.loadRetrained(result.retrainId, token, key);
+      if (loaded) notify.success('Success', 'Impact metrics computed successfully!');
+    } catch (error) {
+      if (isAbort(error)) return; // left the page: re-attached on return
+      forgetJob(key);
+      if (token !== this.attackToken) return;
+      this.setState({ isRunning: false, progress: 0 });
+      notify.error(error.message, jobId ? 'Retrain Failed' : 'Failed to start the retrain');
     }
   }
 
@@ -294,108 +183,91 @@ class ResiliencePage extends Component {
     const { models } = this.props;
     const {
       isRunning,
+      progress,
       modelId,
+      selectedAttack,
       confusionMatrix,
       attacksDatasets,
       attacksConfusionMatrix,
+      error,
     } = this.state;
 
-    let configAttacksCM = null, impact = null;
-
     const modelsOptions = getFilteredModelsOptions(models);
-    const attacksDatasetsOptions = attacksDatasets ? attacksDatasets
-      .filter(dataset => ATTACK_DATASETS_MAPPING.hasOwnProperty(dataset))
-      .map(dataset => ({
-        value: dataset,
-        label: ATTACK_DATASETS_MAPPING[dataset] || dataset,
-    })) : [];
+    const attacksDatasetsOptions = (attacksDatasets || [])
+      .filter((dataset) => Object.prototype.hasOwnProperty.call(ATTACK_DATASETS_MAPPING, dataset))
+      .map((dataset) => ({ value: dataset, label: ATTACK_DATASETS_MAPPING[dataset] || dataset }));
     const configCM = confusionMatrix && getConfigConfusionMatrix(modelId, confusionMatrix);
+    const configAttacksCM = attacksConfusionMatrix && getConfigConfusionMatrix(modelId, attacksConfusionMatrix);
+    const impact = attacksConfusionMatrix ? calculateImpactMetric(confusionMatrix, attacksConfusionMatrix) : null;
+    const level = resilienceLevel(impact);
+    const impactColor = !level ? undefined : level.tag === 'error' ? colors.error : level.tag === 'warning' ? colors.warning : colors.success;
     const cmStyle = "cmAD";
-
-    if (attacksConfusionMatrix) {
-      configAttacksCM = getConfigConfusionMatrix(modelId, attacksConfusionMatrix);
-      impact = calculateImpactMetric(confusionMatrix, attacksConfusionMatrix);
-    }
-    const impactColor = impact > 10 ? colors.error : impact > 5 ? colors.warning : colors.success;
-    const impactTag = impact > 10 ? 'error' : impact > 5 ? 'warning' : 'success';
 
     const subTitle = isModelIdPresent() ?
       `Resilience metrics for model ${modelId}` :
       'Analyze model resilience against adversarial attacks';
 
     return (
-      <PageLayout pageTitle="Resilience Metrics" pageSubTitle={subTitle} pageHelp="Compares the model before and after a poisoning attack (run it on the Attacks page). The accuracy drop on the test set measures resilience: under 5% is high, 5-10% medium, over 10% low.">
+      <PageLayout pageTitle="Resilience Metrics" pageSubTitle={subTitle} pageHelp={RESILIENCE_HELP}>
         <SectionTitle>Configuration</SectionTitle>
 
         <Panel>
           <Flex gap={24} align="center" wrap="wrap">
             <Field label="Model" required>
               <ModelSelect
+                data-testid="resilience-model"
                 models={modelsOptions}
                 style={{ width: 300, maxWidth: '100%' }}
-                value={this.state.modelId}
-                disabled={isModelIdPresent()}
-                onChange={(value) => {
-                  this.setState({ modelId: value }, async () => {
-                    try {
-                      if (value) {
-                        const attacksDatasets = await requestAttacksDatasets(value);
-                        this.setState({ attacksDatasets });
-                      }
-                    } catch (error) {
-                      console.error("Error loading attacks datasets:", error);
-                    }
-                  });
-                }}
-                onClear={() => this.setState({
-                                selectedAttack: null,
-                                attacksConfusionMatrix: null,
-                                attacksDatasets: null
-                              })}
+                value={modelId}
+                disabled={isModelIdPresent() || isRunning}
+                onChange={(value) => this.selectModel(value || null)}
               />
             </Field>
 
             <Field label="Attack" required>
               <Select
+                data-testid="resilience-attack"
+                aria-label="Attack"
                 style={{ width: 280, maxWidth: '100%' }}
-                value={this.state.selectedAttack}
+                value={selectedAttack}
                 allowClear
                 showSearch
-                placeholder="Select an attack ..."
-                disabled={new URLSearchParams(window.location.search).has('attack_type')}
-                onChange={value => {
-                  if (value) {
-                    this.setState({ selectedAttack: value });
-                  }
-                  this.setState({ attacksConfusionMatrix: null });
-                }}
-                onClear={() => this.setState({ selectedAttack: null, attacksConfusionMatrix: null })}
+                disabled={isRunning}
+                placeholder={modelId && !attacksDatasetsOptions.length ? 'No attack yet: see the Attacks page' : 'Select an attack ...'}
+                onChange={(value) => this.selectAttack(value || null)}
                 options={attacksDatasetsOptions}
               />
             </Field>
 
-            <Button
-                type="primary"
-                loading={isRunning}
-                disabled={!this.state.modelId || !this.state.selectedAttack}
-                onClick={() => this.handleButtonComputeMetric(this.state.selectedAttack)}
-              >
-                Compute Impact
-              </Button>
+            <GatedButton
+              need="admin"
+              tooltip="Retrain the model on the poisoned dataset and compare it with the original"
+              data-testid="resilience-compute"
+              type="primary"
+              loading={isRunning}
+              disabled={!modelId || !selectedAttack || isRunning}
+              onClick={() => this.handleButtonComputeMetric()}
+            >
+              Compute Impact
+            </GatedButton>
           </Flex>
+          {isRunning && <Progress style={{ marginTop: 16 }} percent={progress || 0} status="active" />}
         </Panel>
+
+        <ErrorAlert title={`Could not load ${modelId}`} error={error} />
 
         <SectionTitle>Impact Metrics</SectionTitle>
 
-        {attacksConfusionMatrix && (
+        {attacksConfusionMatrix && level && (
           <Row gutter={16}>
             <Col xs={24} md={12} lg={8}>
               <StatTiles items={[{
                 label: 'Accuracy drop',
+                testId: 'resilience-impact',
                 value: (
                   <Flex align="center" gap={12}>
-                    <span style={{ color: impactColor }}>{Number(impact).toFixed(2)}%</span>
-                    <Tag color={impactTag}>{impact > 10 ? 'Low' : impact > 5 ? 'Medium' : 'High'} resilience</Tag>
+                    <span style={{ color: impactColor }}>{impact.toFixed(2)} pts</span>
+                    <Tag color={level.tag}>{level.label} resilience</Tag>
                   </Flex>
                 ),
               }]} />
@@ -406,30 +278,28 @@ class ResiliencePage extends Component {
         <Row gutter={16}>
           <Col xs={24} lg={12}>
             <Panel title="Model Before Attack" description="Original model confusion matrix on test data" style={{ height: 'calc(100% - 16px)' }}>
-              {attacksConfusionMatrix && (
-                <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
+              {configCM ? (
+                <div data-testid="resilience-cm-before" style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
                   <div className={cmStyle}>
                     <Heatmap {...configCM} />
                   </div>
                 </div>
-              )}
-              {!attacksConfusionMatrix && (
-                <EmptyState description="Select a model and an attack, then compute the impact" />
+              ) : (
+                <EmptyState description="Select a model" />
               )}
             </Panel>
           </Col>
 
           <Col xs={24} lg={12}>
-            <Panel title="Model After Attack" description="Compromised model confusion matrix after poisoning" style={{ height: 'calc(100% - 16px)' }}>
-              {attacksConfusionMatrix && (
-                <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
+            <Panel title="Model After Attack" description="Model retrained on the poisoned dataset, on the same test data" style={{ height: 'calc(100% - 16px)' }}>
+              {configAttacksCM ? (
+                <div data-testid="resilience-cm-after" style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
                   <div className={cmStyle}>
                     <Heatmap {...configAttacksCM} />
                   </div>
                 </div>
-              )}
-              {!attacksConfusionMatrix && (
-                <EmptyState description="Select a model and an attack, then compute the impact" />
+              ) : (
+                <EmptyState description={isRunning ? 'Retraining the model on the poisoned dataset ...' : 'Select a model and an attack, then compute the impact'} />
               )}
             </Panel>
           </Col>
@@ -439,16 +309,12 @@ class ResiliencePage extends Component {
   }
 }
 
-const mapPropsToStates = ({ models, model, metrics, retrainStatus }) => ({
-  models, model, metrics, retrainStatus
+const mapPropsToStates = ({ models }) => ({
+  models,
 });
 
 const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
-  fetchRetrainStatus: () => dispatch(requestRetrainStatus()),
-  fetchModel: (modelId) => dispatch(requestModel(modelId)),
-  fetchRetrainModel: (modelId, trainingDataset, testingDataset, params) =>
-    dispatch(requestRetrainModel({ modelId, trainingDataset, testingDataset, params })),
 });
 
 export default connect(mapPropsToStates, mapDispatchToProps)(ResiliencePage);

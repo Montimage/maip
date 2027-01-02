@@ -28,6 +28,7 @@ export default function TrainingParams({
           <Form.Item label="Feature Set">
             <Tooltip title="Per-flow statistics only, or with 8 features about the flow's destination host in the same capture (how many flows, sources and ports it sees, how many are tiny or half-open). The context catches floods and scans spread over many flows.">
               <Select
+                data-testid="training-feature-set"
                 value={params.feature_set || DEFAULT_FEATURE_SET}
                 onChange={(v) => onParamChange('feature_set', v)}
                 options={FEATURE_SET_OPTIONS}
@@ -39,7 +40,7 @@ export default function TrainingParams({
         {trainingRatio !== undefined && (
           <Form.Item label="Training Ratio">
             <Tooltip title="Share of the data used for training (the last 20% of it for validation); the rest is the test set. With two or more captures of each class, whole captures go to training or test.">
-              <InputNumber value={trainingRatio} min={0.1} max={0.9} step={0.1} onChange={onTrainingRatioChange} disabled={disabled} style={{ width: '100%' }} />
+              <InputNumber data-testid="training-ratio" aria-label="Training ratio" value={trainingRatio} min={0.1} max={0.9} step={0.1} onChange={onTrainingRatioChange} disabled={disabled} style={{ width: '100%' }} />
             </Tooltip>
           </Form.Item>
         )}
@@ -52,6 +53,8 @@ export default function TrainingParams({
               <Form.Item label={label}>
                 <Tooltip title={tip}>
                   <InputNumber
+                    data-testid={`training-${key}`}
+                    aria-label={label}
                     value={params[key]}
                     min={min} max={max}
                     style={{ width: '100%' }}

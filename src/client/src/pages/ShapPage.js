@@ -2,20 +2,16 @@ import React, { Component } from 'react';
 import { connect } from "react-redux";
 import PageLayout from '../components/PageLayout';
 import { Spin, Table, Col, Row, Slider, Form, InputNumber, Checkbox, Select, Tooltip, Typography, Alert, Flex } from 'antd';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { Bar } from '../components/charts';
 import { AccessNotice, EmptyState, GatedButton, ModelSelect, Panel, SectionTitle } from '../components/ui';
 import notify from '../utils/notify';
 import { useUserRole } from '../hooks/useUserRole';
-import {
-  requestAllModels,
-  requestRunShap,
-  requestXAIStatus,
-  setXAIStatus,
-} from "../actions";
+import { requestAllModels } from "../actions";
 import { requestAssistantExplainXAI } from "../api";
-import { getFlowParams, runFlowAndPoll, flowConfig } from "../utils/xaiFlowHelpers";
+import { getFlowParams, flowConfig } from "../utils/xaiFlowHelpers";
+import { isAbort } from "../utils/jobs";
+import { runXaiJob, fetchXaiJobFile, filterContributions, XAI_FILES, XAI_MAX_FEATURES } from "../utils/xaiJobs";
+import XaiBar from './xai/XaiBar';
+import AssistantPanel from './xai/AssistantPanel';
 import {
   getFilteredModelsOptions,
   getFilteredFeatures,
@@ -26,11 +22,8 @@ import {
   getLabelsListAppXAI,
   getFilteredFeaturesModel,
 } from "../utils";
-import {
-  SHAP_URL, COLUMNS_TOP_FEATURES, XAI_SLIDER_MARKS,
-} from "../constants";
+import { COLUMNS_TOP_FEATURES, XAI_SLIDER_MARKS } from "../constants";
 
-const { Option } = Select;
 const isModelIdPresent = () => isModelIdInPath("shap");
 
 const SHAP_HELP = (
@@ -59,276 +52,180 @@ class ShapPage extends Component {
       positiveChecked: true,
       negativeChecked: true,
       maskedFeatures: [],
-      isRunning: props.xaiStatus.isRunning,
+      isRunning: false,
+      progress: null,
+      jobId: null, // queued job whose results are shown
       shapValues: [],
       isLabelEnabled: false,
       assistantText: '',
       assistantLoading: false,
     };
-    this.handleContributionsChange = this.handleContributionsChange.bind(this);
-    this.handleShapClick = this.handleShapClick.bind(this);
+  }
+
+  componentDidMount() {
+    const { isFlowBased, predictionId } = getFlowParams();
+    if (isModelIdPresent()) {
+      const modelId = getLastPath();
+      this.setState({ modelId, label: getLabelsListXAI(modelId)[1] }, () => {
+        // Flow of a prediction: explain it at once (running SHAP needs a sign-in)
+        if (isFlowBased && predictionId && this.props.userRole?.isSignedIn) this.runExplanation();
+      });
+    }
+    this.props.fetchAllModels();
+  }
+
+  componentWillUnmount() {
+    // Pages are left without a reload: stop following the job
+    this.unmounted = true;
+    if (this.runAbort) this.runAbort.abort();
+  }
+
+  componentDidUpdate(prevProps, prevState) {
+    const { label, modelId, jobId } = this.state;
+    if (prevState.label !== label && prevState.modelId === modelId && jobId) {
+      this.loadValues(jobId, label);
+    }
   }
 
   handleAskAssistantShap = async () => {
     const { modelId, label, shapValues, maxDisplay } = this.state;
     const { userRole } = this.props;
     if (!modelId || !shapValues || shapValues.length === 0) return;
-    // Build concise explanation payload (top maxDisplay items)
-    const topItems = shapValues.slice(0, maxDisplay);
     this.setState({ assistantLoading: true, assistantText: '' });
     try {
       const resp = await requestAssistantExplainXAI({
         method: 'shap',
         modelId,
         label,
-        explanation: topItems,
+        explanation: shapValues.slice(0, maxDisplay),
         userId: userRole?.userId,
         isAdmin: userRole?.isAdmin,
       });
-      this.setState({ 
-        assistantText: resp.text, 
-        assistantLoading: false,
-      });
+      if (!this.unmounted) this.setState({ assistantText: resp.text, assistantLoading: false });
     } catch (e) {
       console.error(e);
-      this.setState({ assistantText: `Error: ${e.message}`, assistantLoading: false });
+      if (!this.unmounted) this.setState({ assistantText: `Error: ${e.message}`, assistantLoading: false });
       notify.error(e, 'AI Assistant Error');
     }
   }
 
-  // Flow-based SHAP trigger
-  async handleShapFlow(modelId, predictionId, sessionId) {
-    const { maxDisplay } = this.state;
-    this.setState({ isRunning: true, shapValues: [], isLabelEnabled: false });
-    const payload = { shapFlowConfig: flowConfig(modelId, maxDisplay) };
-    try {
-      this.intervalId = await runFlowAndPoll({
-        endpointUrl: `${SHAP_URL}/flow`,
-        payload,
-        fetchXAIStatus: this.props.fetchXAIStatus,
-        setStatus: this.props.setXAIStatus,
-        pollMs: 1000,
-      });
-    } catch (e) {
-      this.setState({ isRunning: false });
-      notify.error(e, 'SHAP failed');
-      return;
-    }
-    if (this.unmounted) clearInterval(this.intervalId);
-  }
-
-  componentWillUnmount() {
-    // Pages are left without a reload: stop polling the explanation status
-    this.unmounted = true;
-    clearInterval(this.intervalId);
-  }
-
-  async componentDidMount() {
-    const modelId = getLastPath();
-    const { sampleId: sampleIdParam, predictionId: predictionIdParam } = getFlowParams();
-    if (isModelIdPresent()) {
-      this.setState({ modelId, label: getLabelsListXAI(modelId)[1] });
-      if (predictionIdParam && sampleIdParam !== null && this.props.userRole?.isSignedIn) {
-        // Flow-based: auto-run SHAP for this instance (running SHAP needs a sign-in)
-        await this.handleShapFlow(modelId, predictionIdParam, sampleIdParam);
-      }
-    }
-    this.props.fetchAllModels();
-  }
-
-  handleContributionsChange(checkedValues) {
-    const positiveChecked = checkedValues.includes('Positive');
-    const negativeChecked = checkedValues.includes('Negative');
-    this.setState({ positiveChecked, negativeChecked });
-  };
-
-  async componentDidUpdate(prevProps, prevState) {
-    const { modelId, label, shapValues, maxDisplay } = this.state;
-    const { xaiStatus } = this.props;
-
-    if (prevState.label !== label && prevState.modelId === modelId) {
-      await this.fetchNewValues(modelId, label);
-    }
-
-    if (prevProps.xaiStatus.isRunning === true && xaiStatus.isRunning === false) {
-      if (xaiStatus.lastError) notify.error(new Error(xaiStatus.lastError), 'Explanation failed');
-      // Clear any old polling interval if it exists
-      if (this.intervalId) {
-        clearInterval(this.intervalId);
-        this.intervalId = null;
-      }
-      this.setState({ isRunning: false, isLabelEnabled: true });
-      await this.fetchNewValues(modelId, label);
-    }
-
-    // Check if shapValues state is updated and clear the interval if it is
-    if (prevState.shapValues !== shapValues && shapValues.length > 0) {
-      this.setState({ isLabelEnabled: true });
-      clearInterval(this.intervalId);
-    }
-
-    // In flow-based mode, if user changes 'Features to display', re-run SHAP for the new count
-    const { predictionId: predictionIdParam, sampleId: sampleIdParam } = getFlowParams();
-    if (
-      predictionIdParam && sampleIdParam !== null && this.props.userRole?.isSignedIn &&
-      prevState.maxDisplay !== maxDisplay &&
-      !this.state.isRunning && modelId
-    ) {
-      await this.handleShapFlow(modelId, predictionIdParam, sampleIdParam);
-    }
-  }
-
-  // Pay attention to re-render
-  shouldComponentUpdate(nextProps, nextState) {
-    const { models, xaiStatus } = this.props;
-    const { modelId, label, shapValues, positiveChecked, negativeChecked, maxDisplay, maskedFeatures, assistantModalVisible, assistantLoading, assistantText } = this.state;
-
-    return (
-      models !== nextProps.models ||
-      modelId !== nextState.modelId ||
-      label !== nextState.label ||
-      shapValues !== nextState.shapValues ||
-      xaiStatus.isRunning !== nextProps.xaiStatus.isRunning ||
-      assistantModalVisible !== nextState.assistantModalVisible ||
-      assistantLoading !== nextState.assistantLoading ||
-      assistantText !== nextState.assistantText ||
-      (shapValues === nextState.shapValues &&
-        (positiveChecked !== nextState.positiveChecked ||
-          negativeChecked !== nextState.negativeChecked ||
-          maxDisplay !== nextState.maxDisplay ||
-          maskedFeatures !== nextState.maskedFeatures))
-    );
-  }
-
-  async handleShapClick() {
-    const { modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay } = this.state;
-    
+  handleContributionsChange = (checkedValues) => {
     this.setState({
-      maskedFeatures: [],
-      assistantText: '',
-      assistantLoading: false,
-      isRunning: true,
-      shapValues: [],
-      isLabelEnabled: false
+      positiveChecked: checkedValues.includes('Positive'),
+      negativeChecked: checkedValues.includes('Negative'),
     });
-    
-    // Use Redux action which handles queue-based processing
-    // The saga will handle polling and updating status
-    this.props.fetchRunShap(modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay);
   }
 
-  async fetchNewValues(modelId, label) {
-    const labelsList = getLabelsListXAI(this.state.modelId);
-    const labelIndex = labelsList.indexOf(label);
+  /** Stop following the running explanation (model change, new run, unmount). */
+  cancelRun() {
+    if (this.runAbort) this.runAbort.abort();
+    this.runAbort = null;
+  }
 
-    if (labelIndex === -1) {
-      console.error(`[SHAP fetchNewValues] Invalid label: ${label}, labelsList:`, labelsList);
+  /** SHAP Explain: the flow of the URL in flow mode, else global SHAP on the test set. */
+  runExplanation = async () => {
+    const { modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay } = this.state;
+    if (!modelId) return;
+    const { isFlowBased, predictionId } = getFlowParams();
+    if (isFlowBased && !predictionId) {
+      notify.error(new Error('This flow has no saved prediction to explain'), 'SHAP');
       return;
     }
-
-    const shapValuesUrl = `${SHAP_URL}/explanations/${modelId}/${labelIndex}`;
-    
+    this.cancelRun();
+    const controller = new AbortController();
+    this.runAbort = controller;
+    const { signal } = controller;
+    this.setState({
+      maskedFeatures: [], assistantText: '', assistantLoading: false,
+      isRunning: true, progress: null, jobId: null, shapValues: [], isLabelEnabled: false,
+    });
     try {
-      const shapValues = await fetch(shapValuesUrl).then(res => res.json());
+      // Flows: compute the slider's maximum once, the slider then only slices
+      const [kind, config] = isFlowBased
+        ? ['shap-flow', flowConfig(modelId, XAI_MAX_FEATURES)]
+        : ['shap', { modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay }];
+      const { jobId } = await runXaiJob(kind, config, {
+        signal,
+        onQueued: (id) => this.setState({ jobId: id }),
+        onProgress: (s) => { if (!signal.aborted) this.setState({ progress: typeof s.progress === 'number' ? s.progress : null }); },
+      });
+      await this.loadValues(jobId, this.state.label, signal);
+      if (!signal.aborted) this.setState({ isRunning: false, isLabelEnabled: true, progress: null });
+    } catch (e) {
+      if (isAbort(e) || signal.aborted) return;
+      this.setState({ isRunning: false, progress: null });
+      notify.error(e, 'SHAP failed');
+    }
+  }
 
-      if (JSON.stringify(shapValues) !== JSON.stringify(this.state.shapValues)) {
-        this.setState({ shapValues });
+  /** SHAP values of a finished job for a label. */
+  async loadValues(jobId, label, signal) {
+    const labelsList = getLabelsListXAI(this.state.modelId);
+    if (labelsList.indexOf(label) <= 0) return; // '' (no values for the normal class)
+    try {
+      const values = await fetchXaiJobFile(jobId, XAI_FILES.shapValues(label), { signal });
+      if (signal && signal.aborted) return;
+      if (this.unmounted || jobId !== this.state.jobId) return;
+      if (!Array.isArray(values)) {
+        notify.warning('No SHAP values', `The explanation wrote no values for the ${label} label`);
+        this.setState({ shapValues: [] });
+        return;
       }
+      this.setState({ shapValues: values });
     } catch (error) {
-      console.error('[SHAP fetchNewValues] Error fetching SHAP values:', error);
+      if (isAbort(error)) return;
+      notify.error(error, 'Could not load the SHAP values');
     }
   }
 
   render() {
     const {
-      modelId,
-      maxDisplay,
-      positiveChecked,
-      negativeChecked,
-      maskedFeatures,
-      isRunning,
-      shapValues,
+      modelId, maxDisplay, positiveChecked, negativeChecked, maskedFeatures, isRunning, shapValues, progress,
     } = this.state;
     const { models } = this.props;
 
     const modelsOptions = getFilteredModelsOptions(models);
-    const params = new URLSearchParams(window.location.search);
-    // Check if this is from prediction context (either has predictionId or fromPrediction flag)
-    const isFlowBased = !!(params.get('predictionId') || params.get('fromPrediction'));
-    const sampleIdParam = params.get('sampleId');
-    const features = isModelIdPresent() ?
-                      getFilteredFeaturesModel(modelId) : getFilteredFeatures();
-    getFilteredFeatures();
+    const { isFlowBased, sampleId: sampleIdParam } = getFlowParams();
+    const features = isModelIdPresent() ? getFilteredFeaturesModel(modelId) : getFilteredFeatures();
     const selectFeaturesOptions = getFilteredFeaturesOptions(modelId, models);
     const numberFeatures = getNumberFeatures(modelId, models);
-    const labelsList = isModelIdPresent() ?
-                        getLabelsListXAI(modelId) : getLabelsListAppXAI();
+    const labelsList = isModelIdPresent() ? getLabelsListXAI(modelId) : getLabelsListAppXAI();
     const labelsOptions = labelsList
-      .filter(label => label.trim() !== "")  // filter out empty or whitespace-only labels
-      .map(label => ({
-        value: label,
-        label: label,
-      }));
+      .filter(label => label.trim() !== "")
+      .map(label => ({ value: label, label }));
 
-    const filteredValuesShap = shapValues.filter((d) => {
-      if (d.importance_value > 0 && positiveChecked) return true;
-      if (d.importance_value < 0 && negativeChecked) return true;
-      return false;
+    const toDisplayShap = filterContributions(shapValues, {
+      valueKey: 'importance_value', positive: positiveChecked, negative: negativeChecked, masked: maskedFeatures, max: maxDisplay,
     });
 
-    const filteredMaskedShap = filteredValuesShap.filter(obj =>
-      !maskedFeatures.some(feature => obj.feature.includes(feature)));
-    const toDisplayShap = filteredMaskedShap.slice(0, maxDisplay);
-
-    const shapValuesBarConfig = {
-      data: toDisplayShap,
-      isStack: true,
-      xField: 'importance_value',
-      yField: 'feature',
-      //seriesField: 'feature',
-      label: false,
-      color: (d) => {
-        return d.importance_value > 0 ? "#0693e3" : "#EB144C";
-      },
-      barStyle: (d) => {
-        return {
-          /* https://casesandberg.github.io/react-color/ */
-          //color: d.importance_value > 0 ? "#0693e3" : "#EB144C",
-          fill: d.importance_value > 0 ? "#0693e3" : "#EB144C"
-        };
-      },
-      legend: false,
-      tooltip: {
-        showMarkers: false,
-        customItems: (items) => {
-          return items.map((it) => {
-            const val = it?.data?.importance_value ?? 0;
-            return {
-              ...it,
-              color: val > 0 ? '#0693e3' : '#EB144C',
-            };
-          });
-        },
-      },
-      interactions: [],
-    };
-
     const topFeatures = toDisplayShap.map((item, index) => ({
-        key: index + 1,
-        name: item.feature,
-        description: features[item.feature]?.description || 'N/A',
+      key: index + 1,
+      name: item.feature,
+      description: (features && features[item.feature]?.description) || 'N/A',
     }));
 
     const subTitle = isModelIdPresent() ?
       `SHapley Additive exPlanations (SHAP) of the model ${modelId}` :
       "SHapley Additive exPlanations (SHAP) of the models' predictions";
 
+    // Flow mode: signed SHAP values of one flow; global mode: mean |SHAP value| over test samples
+    const chartTitle = isFlowBased
+      ? `Feature Contributions${sampleIdParam ? ` - Flow sample ID ${sampleIdParam}` : ''}`
+      : 'Feature Importances';
+    const chartDescription = isFlowBased
+      ? "Contribution of each feature to the model's malicious score for this flow"
+      : 'Average impact of each feature on the model predictions across the explained test samples';
+    const chartHeading = isFlowBased
+      ? `Impact on predicting the ${this.state.label} label for this flow`
+      : `Average impact on predicting the ${this.state.label} label`;
+    const axisLabel = isFlowBased ? 'SHAP value (impact on the malicious score)' : 'Mean absolute SHAP value';
+
     return (
       <PageLayout pageTitle="SHAP Explanations" pageSubTitle={subTitle} pageHelp={SHAP_HELP}>
         <AccessNotice need="signin" action="run SHAP explanations" />
-        
+
         <SectionTitle>Configuration</SectionTitle>
-        
+
         <Panel>
           <Form layout="vertical" name="control-hooks">
             <Row gutter={24}>
@@ -340,13 +237,12 @@ class ShapPage extends Component {
                       value={this.state.modelId}
                       disabled={isModelIdPresent()}
                       onChange={(value) => {
-                        if (value) {
-                          this.setState({ label: getLabelsListXAI(value)[1] });
-                        } else {
-                          this.setState({ label: getLabelsListAppXAI()[1] });
-                        }
+                        this.cancelRun();
                         this.setState({
+                          label: value ? getLabelsListXAI(value)[1] : getLabelsListAppXAI()[1],
                           modelId: value,
+                          isRunning: false,
+                          jobId: null,
                           shapValues: [],
                           isLabelEnabled: false,
                           assistantText: '',
@@ -363,13 +259,9 @@ class ShapPage extends Component {
                     <Col span={12}>
                       <Form.Item label="Background samples">
                         <Tooltip title="Select number of samples used for producing explanations (maximum is the length of the training dataset).">
-                          <InputNumber min={1} style={{ width: '100%' }}
+                          <InputNumber min={1} style={{ width: '100%' }} data-testid="shap-background"
                             value={this.state.numberBackgroundSamples}
-                            onChange={v => this.setState({
-                              numberBackgroundSamples: v,
-                              shapValues: [],
-                              isLabelEnabled: false
-                            })}
+                            onChange={v => this.setState({ numberBackgroundSamples: v })}
                           />
                         </Tooltip>
                       </Form.Item>
@@ -377,13 +269,9 @@ class ShapPage extends Component {
                     <Col span={12}>
                       <Form.Item label="Explained samples">
                         <Tooltip title="Select number of samples to be explained (maximum is the length of the testing dataset).">
-                          <InputNumber min={1} style={{ width: '100%' }}
+                          <InputNumber min={1} style={{ width: '100%' }} data-testid="shap-explained"
                             value={this.state.numberExplainedSamples}
-                            onChange={v => this.setState({
-                              numberExplainedSamples: v,
-                              shapValues: [],
-                              isLabelEnabled: false
-                            })}
+                            onChange={v => this.setState({ numberExplainedSamples: v })}
                           />
                         </Tooltip>
                       </Form.Item>
@@ -395,8 +283,8 @@ class ShapPage extends Component {
                 <Form.Item label="Features to display">
                   <Slider
                     marks={XAI_SLIDER_MARKS}
-                    min={1} max={30}
-                    value={this.state.maxDisplay}
+                    min={1} max={XAI_MAX_FEATURES}
+                    value={maxDisplay}
                     onChange={v => this.setState({ maxDisplay: v })}
                   />
                 </Form.Item>
@@ -405,7 +293,7 @@ class ShapPage extends Component {
                 <Form.Item label="Contributions to display">
                   <Checkbox.Group
                     options={['Positive', 'Negative']}
-                    defaultValue={['Positive', 'Negative']}
+                    value={[...(positiveChecked ? ['Positive'] : []), ...(negativeChecked ? ['Negative'] : [])]}
                     onChange={this.handleContributionsChange}
                   />
                 </Form.Item>
@@ -417,8 +305,8 @@ class ShapPage extends Component {
                     style={{ width: '100%' }}
                     allowClear
                     placeholder="Select feature(s) ..."
-                    value={this.state.maskedFeatures}
-                    onChange={v => this.setState({ maskedFeatures: v })}
+                    value={maskedFeatures}
+                    onChange={v => this.setState({ maskedFeatures: v || [] })}
                     optionLabelProp="label"
                     options={selectFeaturesOptions}
                   />
@@ -426,108 +314,92 @@ class ShapPage extends Component {
               </Col>
             </Row>
           </Form>
-          <Alert
-            type="warning"
-            showIcon
-            style={{ marginBottom: 16 }}
-            message="SHAP with many background or explained samples can take hours: start with 10-30."
-          />
-          <Flex gap={8} justify="flex-end" wrap="wrap">
+          {!isFlowBased && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message="SHAP with many background or explained samples can take hours: start with 10-30."
+            />
+          )}
+          <Flex gap={8} justify="flex-end" wrap="wrap" align="center">
+            {isRunning && typeof progress === 'number' && (
+              <Typography.Text type="secondary" data-testid="shap-progress">{`Explaining... ${progress}%`}</Typography.Text>
+            )}
             <GatedButton need="admin" tooltip="Get AI explanation of SHAP results"
               htmlType="button"
-              onClick={() => this.handleAskAssistantShap()}
-              disabled={!this.state.modelId || this.state.shapValues.length === 0}
+              onClick={this.handleAskAssistantShap}
+              disabled={!modelId || shapValues.length === 0}
               loading={this.state.assistantLoading}
             >
               Ask Assistant
             </GatedButton>
-            <GatedButton need="signin" type="primary"
-              onClick={this.handleShapClick}
-              disabled={isRunning || !this.state.modelId}
+            <GatedButton need="signin" type="primary" data-testid="shap-explain"
+              onClick={this.runExplanation}
+              disabled={isRunning || !modelId}
               loading={isRunning}
             >
               SHAP Explain
             </GatedButton>
           </Flex>
         </Panel>
-        
+
         <SectionTitle>Results</SectionTitle>
-        
+
         <Row gutter={16}>
           <Col xs={24} lg={12}>
             <Panel
-              title={`Feature Importances${isFlowBased && sampleIdParam ? ` - Flow sample ID ${sampleIdParam}` : ''}`}
-              description="Average impact of each feature on model predictions across the complete dataset"
+              data-testid="shap-chart"
+              title={chartTitle}
+              description={chartDescription}
               extra={
               <Tooltip title="Select a label">
                 <Select
                   value={this.state.label}
                   placeholder="Select a label ..."
                   onChange={v => this.setState({ label: v })}
-                  disabled={!this.state.modelId || !this.state.isLabelEnabled}
-                  filterOption={(input, option) => (option?.value ?? '').includes(input)}
+                  disabled={!modelId || !this.state.isLabelEnabled}
                   style={{ width: 200 }}
                   options={labelsOptions}
-                >
-                  {labelsOptions.map((header) => (
-                    <Option key={header} value={header}>
-                      {header}
-                    </Option>
-                  ))}
-                </Select>
+                />
               </Tooltip>
               }
             >
               {toDisplayShap.length > 0 ? (
                 <>
                   <Typography.Text strong style={{ display: 'block', textAlign: 'center' }}>
-                    {`Average impact on predicting the ${this.state.label} label`}
+                    {chartHeading}
                   </Typography.Text>
                   <Typography.Text type="secondary" style={{ display: 'block', textAlign: 'center' }}>
                     Total number of features: {numberFeatures}
                   </Typography.Text>
-                  <Bar {...shapValuesBarConfig}/>
+                  <XaiBar data={toDisplayShap} valueKey="importance_value" />
                   <Typography.Text strong style={{ display: 'block', textAlign: 'center', marginTop: 8 }}>
-                    Mean absolute SHAP value
+                    {axisLabel}
                   </Typography.Text>
                 </>
               ) : (
-                <EmptyState description="Run SHAP Explain to see the feature importances" />
+                isRunning
+                  ? <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spin /></div>
+                  : <EmptyState description="Run SHAP Explain to see the feature importances" />
               )}
             </Panel>
           </Col>
-          
+
           <Col xs={24} lg={12}>
             <Panel
+              data-testid="shap-top-features"
               title={`Top ${maxDisplay} most important features`}
               description="Details of the most influential features with their technical descriptions"
             >
-              <Table dataSource={topFeatures} columns={COLUMNS_TOP_FEATURES}
-                size="small"
-              />
+              <Table dataSource={topFeatures} columns={COLUMNS_TOP_FEATURES} size="small" />
             </Panel>
-            
-            {/* AI Assistant Explanation Card - Right Side */}
-            {(this.state.assistantText || this.state.assistantLoading) && (
-              <Panel
-                title="AI Assistant Explanation"
-                description="AI-generated explanation of the SHAP results to help interpret feature importance"
-              >
-                {this.state.assistantLoading ? (
-                  <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
-                    <Spin size="large" />
-                  </div>
-                ) : (
-                  <>
-                    <div className="assistant-markdown">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {this.state.assistantText || ''}
-                      </ReactMarkdown>
-                    </div>
-                  </>
-                )}
-              </Panel>
-            )}
+
+            <AssistantPanel
+              text={this.state.assistantText}
+              loading={this.state.assistantLoading}
+              description="AI-generated explanation of the SHAP results to help interpret feature importance"
+            />
           </Col>
         </Row>
       </PageLayout>
@@ -535,16 +407,10 @@ class ShapPage extends Component {
   }
 }
 
-const mapPropsToStates = ({ models, xaiStatus }) => ({
-  models, xaiStatus,
-});
+const mapPropsToStates = ({ models }) => ({ models });
 
 const mapDispatchToProps = (dispatch) => ({
   fetchAllModels: () => dispatch(requestAllModels()),
-  fetchXAIStatus: () => dispatch(requestXAIStatus()),
-  setXAIStatus: (status) => dispatch(setXAIStatus(status)),
-  fetchRunShap: (modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay) =>
-    dispatch(requestRunShap({ modelId, numberBackgroundSamples, numberExplainedSamples, maxDisplay })),
 });
 
 // HOC to inject userRole

@@ -13,7 +13,8 @@ export const formatScore = (value) => {
 // Build malicious flows table data and an actions column menu
 // onAction signature: (key, record) => void
 // sortColumns: if true, sorts columns alphabetically by title
-export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns = false }) {
+// testIds (optional): { actions, score } data-testid of the Actions buttons and of the score cells
+export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns = false, testIds = {} }) {
   // Parse CSV as arrays to manage duplicate headers ourselves
   const results = Papa.parse((csvString || '').trim(), {
     header: false,
@@ -95,7 +96,7 @@ export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns =
       title: 'Score',
       width: 90,
       defaultSortOrder: 'descend',
-      render: formatScore,
+      render: testIds.score ? (v) => <span data-testid={testIds.score}>{formatScore(v)}</span> : formatScore,
     };
     flowColumns = [score, ...flowColumns.filter((_, i) => i !== scoreIndex)];
   }
@@ -123,7 +124,7 @@ export function buildAttackTable({ csvString, onAction, buildMenu, sortColumns =
           trigger={["click"]}
           placement="bottomRight"
         >
-          <Button size="small">Actions</Button>
+          <Button size="small" data-testid={testIds.actions}>Actions</Button>
         </Dropdown>
       ),
     },

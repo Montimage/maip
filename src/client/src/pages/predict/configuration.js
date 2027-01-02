@@ -2,6 +2,7 @@ import React from 'react';
 import PcapPicker from '../../components/PcapPicker';
 import { AccessNotice, Field, GatedButton, ModeSwitch, ModelSelect, Panel, SectionTitle } from '../../components/ui';
 import { getFilteredModelsOptions } from '../../utils';
+import { setCachedReport } from './helpers';
 import { PlayCircleOutlined, StopOutlined } from '@ant-design/icons';
 import { Button, Flex, InputNumber, Select, Space, message } from 'antd';
 
@@ -13,7 +14,7 @@ const EMPTY_PREDICTION = {
   attackRows: [],
   attackFlowColumns: [],
   mitigationColumns: [],
-  attackCsv: null,
+  currentPredictionId: null,
 };
 
 /**
@@ -81,18 +82,8 @@ export function renderConfiguration() {
                   uploadDisabled={!!this.state.testingPcapFile}
                   purpose="prediction"
                   onChange={(value) => {
-                    if (value) {
-                      // Forget the cached report of this PCAP to force a fresh analysis
-                      try {
-                        const map = JSON.parse(localStorage.getItem('pcapToReport') || '{}');
-                        if (map && map[value]) {
-                          delete map[value];
-                          localStorage.setItem('pcapToReport', JSON.stringify(map));
-                        }
-                      } catch (e) {
-                        // ignore
-                      }
-                    }
+                    // Forget the cached report of this PCAP to force a fresh analysis
+                    if (value) setCachedReport(value, null);
                     this.setState({ ...EMPTY_PREDICTION, testingPcapFile: value });
                   }}
                   onClear={() => this.setState({ ...EMPTY_PREDICTION, testingPcapFile: null })}
@@ -102,7 +93,7 @@ export function renderConfiguration() {
                   }}
                 />
               </Field>
-              <GatedButton need="signin" type="primary"
+              <GatedButton need="signin" type="primary" data-testid="predict-button"
                 icon={<PlayCircleOutlined />}
                 onClick={this.handlePredictOffline}
                 disabled={ isRunning || !this.state.modelId || !this.state.testingPcapFile }
