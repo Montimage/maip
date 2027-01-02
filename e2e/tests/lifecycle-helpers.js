@@ -22,12 +22,16 @@ async function setNumber(page, testId, value) {
   await input.blur();
 }
 
-/** Polls GET /api/build until the build `buildId` is no longer running. */
-async function waitForBuild(api, buildId, timeout = 240_000) {
+/** Polls GET /api/queue/status/:queue/:jobId until the job is completed; fails if it failed. */
+async function waitForJob(api, queue, jobId, timeout = 240_000) {
+  let last = null;
   await expect.poll(async () => {
-    const { buildStatus } = await (await api.get('/api/build')).json();
-    return !buildStatus.isRunning || buildStatus.lastBuildId !== buildId;
-  }, { timeout, intervals: [2000, 3000, 5000] }).toBe(true);
+    const res = await api.get(`/api/queue/status/${queue}/${jobId}`);
+    last = await res.json();
+    return ['completed', 'failed', 'not-found'].includes(last.status) ? last.status : 'running';
+  }, { timeout, intervals: [2000, 3000, 5000] }).not.toBe('running');
+  expect(last.status, last.failedReason || '').toBe('completed');
+  return last;
 }
 
 /** Builds a small model through the API (1 epoch on the bundled reports); resolves with its id. */
@@ -44,11 +48,12 @@ async function buildThrowawayModel(api) {
       },
     },
   });
-  expect(res.status(), await res.text()).toBeLessThan(300);
-  const { lastBuildId } = await res.json();
-  await waitForBuild(api, lastBuildId);
+  expect(res.status(), await res.text()).toBe(202);
+  const { buildId, jobId, queueName } = await res.json();
+  expect(queueName).toBe('model-training');
+  await waitForJob(api, queueName, jobId);
   const { models } = await (await api.get('/api/models')).json();
-  const modelId = `${lastBuildId}.h5`;
+  const modelId = `${buildId}.h5`;
   expect(models.map((m) => m.modelId), 'the build produced a model').toContain(modelId);
   return modelId;
 }
@@ -62,5 +67,5 @@ async function deleteModels(api, ...modelIds) {
 }
 
 module.exports = {
-  MALICIOUS_REPORT, NORMAL_REPORT, pick, setNumber, waitForBuild, buildThrowawayModel, deleteModels,
+  MALICIOUS_REPORT, NORMAL_REPORT, pick, setNumber, waitForJob, buildThrowawayModel, deleteModels,
 };

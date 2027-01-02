@@ -4,7 +4,17 @@ name: E2E
 on:
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - 'e2e/**'
+      - 'package*.json'
+      - '.github/workflows/e2e.yml'
   pull_request:
+    paths:
+      - 'src/**'
+      - 'e2e/**'
+      - 'package*.json'
+      - '.github/workflows/e2e.yml'
   workflow_dispatch:
 
 permissions:
@@ -25,12 +35,9 @@ jobs:
         ports:
           - 6379:6379
     env:
-      REDIS_URL: redis://127.0.0.1:6379
-      SERVER_PORT: 31057
-      # No Clerk keys: authentication is off and every visitor is an admin, so admin pages are testable
-      CLERK_SECRET_KEY: ''
-      REACT_APP_CLERK_PUBLISHABLE_KEY: ''
-      OPENAI_API_KEY: ''
+      # e2e/run.js starts the servers without Clerk keys (every visitor is an admin, so admin pages
+      # are testable) and uses Redis database 14
+      E2E_REDIS_URL: redis://127.0.0.1:6379/14
     steps:
       - uses: actions/checkout@v7
 
@@ -62,39 +69,35 @@ jobs:
             e2e/package-lock.json
       - name: Server dependencies
         run: npm ci
-      - name: Client build (API on the same origin, served by e2e/serve.js)
+      - name: Client dependencies
         working-directory: src/client
-        run: |
-          npm ci --legacy-peer-deps
-          npm run build
-        env:
-          CI: 'false'
-          REACT_APP_API_URL: /.
-          GENERATE_SOURCEMAP: 'false'
+        run: npm ci --legacy-peer-deps
+      - name: Playwright browser cache
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
       - name: Playwright
         working-directory: e2e
         run: |
           npm ci
-          npx playwright install --with-deps --only-shell chromium
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps --only-shell chromium
+          fi
 
-      - name: Start the API server
-        run: |
-          PYTHON_CMD=python node src/server/app.js > server.log 2>&1 &
-          for i in $(seq 1 90); do
-            grep -q 'rules ready' server.log && curl -fsS http://127.0.0.1:31057/health > /dev/null && break
-            sleep 2
-          done
-          curl -fsS http://127.0.0.1:31057/api/models | head -c 300; echo
-
+      # Builds the client with sign-in off, starts its own API and client servers, runs every spec,
+      # then stops them and cleans up (e2e/run.js)
       - name: E2E tests
-        working-directory: e2e
-        run: npx playwright test
+        run: npm run e2e
         env:
-          E2E_API_URL: http://127.0.0.1:31057
+          PYTHON_CMD: python
 
       - name: Server log
         if: failure()
-        run: tail -200 server.log
+        run: tail -200 e2e/test-results-server.log
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -102,5 +105,5 @@ jobs:
           path: |
             e2e/playwright-report/
             e2e/test-results/
-            server.log
+            e2e/test-results-server.log
           retention-days: 7

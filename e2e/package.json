@@ -3,6 +3,7 @@
   "private": true,
   "description": "Browser end-to-end tests of the MAIP pages and the APIs they call (Playwright)",
   "scripts": {
+    "e2e": "node run.js",
     "test": "playwright test",
     "report": "playwright show-report"
   },

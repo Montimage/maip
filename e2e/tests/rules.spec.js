@@ -11,9 +11,16 @@ test.describe('Rules page', () => {
     await Promise.all([waitApi(page, 'GET', /\/api\/pcaps$/), page.goto('/rules')]);
     await pickPcap(page, 'rules-pcap-picker', PCAP);
 
-    const detect = waitApi(page, 'POST', /\/api\/security\/rule-based\/offline$/, { timeout: 300_000 });
+    // queued (202 at once), followed through the job events, then the alerts of the session
+    const detect = waitApi(page, 'POST', /\/api\/security\/rule-based\/offline$/, { status: 202 });
+    const alerts = waitApi(page, 'GET', /\/api\/security\/rule-based\/alerts$/, { timeout: 300_000 });
     await page.getByTestId('rules-detect').click();
-    const body = await (await detect).json();
+    const queued = await (await detect).json();
+    expect(JSON.parse((await detect).request().postData()).wait).toBe(false);
+    expect(queued).toMatchObject({ queued: true, queueName: 'rule-based-detection' });
+    const alertsRes = await alerts;
+    expect(new URL(alertsRes.url()).searchParams.get('sessionId')).toBe(queued.sessionId);
+    const body = await alertsRes.json();
     expect(Array.isArray(body.alerts)).toBe(true);
     expect(body.alerts.length).toBeGreaterThan(0);
 
