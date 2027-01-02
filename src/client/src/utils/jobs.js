@@ -9,7 +9,8 @@
  *
  *   pollUntil(fn, { intervalMs, maxIntervalMs, timeoutMs, signal })  -> Promise<value>
  *     Calls fn() until it returns a truthy value: one call at a time, backoff x1.5, paused while
- *     the tab is hidden, stops on abort or timeout. For statuses that are not queue jobs.
+ *     the tab is hidden, stops on abort or timeout. For live views (online captures, edges),
+ *     which are not queue jobs.
  *
  * Both reject with an AbortError when `signal` aborts (e.g. in componentWillUnmount):
  * check isAbort(err) to ignore it.
@@ -25,6 +26,7 @@ export const QUEUES = {
   retrain: 'model-retraining',
   features: 'feature-extraction',
   rules: 'rule-based-detection',
+  training: 'model-training', // model builds, CTGAN
 };
 
 const abortError = () => {
@@ -138,15 +140,14 @@ export async function watchJob(queue, jobId, { onProgress, signal } = {}) {
 }
 
 /**
- * Waits for an MMT analysis run (POST /api/mmt/offline returns its sessionId) to finish:
- * GET /api/mmt?sessionId= reports that run only, not the last one started by anyone.
+ * Waits for a queued MMT analysis (reply of POST /api/mmt/offline: { sessionId, jobId }); resolves
+ * with the report id report-<sessionId>. onProgress(percent).
  */
-export const waitForMMTRun = (sessionId, { signal, timeoutMs = 10 * 60 * 1000 } = {}) => pollUntil(async () => {
-  const res = await fetch(`${SERVER_URL}/api/mmt?sessionId=${encodeURIComponent(sessionId)}`, { signal });
-  if (res.status === 404) throw new Error(`Unknown analysis session ${sessionId}`);
-  if (!res.ok) return null;
-  const { mmtStatus } = await res.json();
-  if (mmtStatus.isRunning) return null;
-  if (mmtStatus.error) throw new Error(`Traffic analysis failed: ${mmtStatus.error}`);
-  return mmtStatus;
-}, { intervalMs: 1000, maxIntervalMs: 3000, timeoutMs, signal });
+export async function waitForAnalysis(started, { signal, onProgress } = {}) {
+  if (!started || !started.jobId || !started.sessionId) throw new Error('The traffic analysis did not start');
+  await watchJob(QUEUES.features, started.jobId, {
+    signal,
+    onProgress: (s) => { if (onProgress && s && Number.isFinite(Number(s.progress))) onProgress(Math.round(Number(s.progress))); },
+  });
+  return `report-${started.sessionId}`;
+}

@@ -4,10 +4,10 @@
 import { SERVER_URL } from '../../constants';
 import { apiError, requestCsvReports } from '../../api';
 import { buildAttackTable, SCORE_COLUMN } from '../../utils/attacksTable';
-import { waitForMMTRun } from '../../utils/jobs';
+import { waitForAnalysis } from '../../utils/jobs';
 
 /**
- * Analyse a PCAP with MMT and wait for the end of THAT run.
+ * Analyse a PCAP with MMT (queued) and wait for the end of that job.
  *   source: { fileName } (a PCAP of the user) or { filePath, outputSessionId } (online capture slice)
  * Resolves with the report id (report-<sessionId>).
  */
@@ -19,10 +19,7 @@ export async function analyzeTraffic(source, { signal } = {}) {
     signal,
   });
   if (!res.ok) throw await apiError(res);
-  const run = await res.json();
-  if (!run || !run.sessionId) throw new Error('The traffic analysis did not start');
-  await waitForMMTRun(run.sessionId, { signal });
-  return `report-${run.sessionId}`;
+  return waitForAnalysis(await res.json(), { signal });
 }
 
 /** CSV files of a report ([] when it has none). */

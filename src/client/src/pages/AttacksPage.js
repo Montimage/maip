@@ -11,7 +11,7 @@ import {
   fetchModelDataset, fetchPoisonedDataset, queueAttack, fetchCTGANInfo, generateCTGAN,
   rememberJob, recallJob, forgetJob, resilienceJobKey,
 } from "../utils/modelLifecycle";
-import { watchJob, pollUntil, isAbort, QUEUES } from "../utils/jobs";
+import { watchJob, isAbort, QUEUES } from "../utils/jobs";
 import { Column } from '../components/charts';
 import { Col, Row, Slider, Form, Button, Radio, Select, Tooltip, Flex, Typography, InputNumber, Alert, Progress } from 'antd';
 import { SectionTitle, ModelSelect, EmptyState, Panel, StatTiles, StatusTag, GatedButton } from '../components/ui';
@@ -137,23 +137,40 @@ class AttacksPage extends Component {
     }
   }
 
-  /** Status of the model's synthetic flows, followed while they are being generated. */
+  /**
+   * Status of the model's synthetic flows; while they are being generated (a job of the
+   * model-training queue), follows the job and reads the status again at its end.
+   */
   async watchCTGAN({ announce = false } = {}) {
     if (this.ctganAbort) this.ctganAbort.abort();
     const ctganAbort = new AbortController();
     this.ctganAbort = ctganAbort;
     const { modelId } = this.state;
     if (!modelId) return;
-    const stale = () => ctganAbort.signal.aborted || modelId !== this.state.modelId || this.state.selectedAttack !== 'ctgan';
+    const { signal } = ctganAbort;
+    const stale = () => signal.aborted || modelId !== this.state.modelId || this.state.selectedAttack !== 'ctgan';
     try {
-      const ctgan = await pollUntil(async () => {
-        const info = await fetchCTGANInfo(modelId, { signal: ctganAbort.signal });
-        if (!stale()) this.setState({ ctgan: info });
-        return info && !info.isRunning ? info : null;
-      }, { intervalMs: 3000, maxIntervalMs: 10000, timeoutMs: 2 * 60 * 60 * 1000, signal: ctganAbort.signal });
-      if (stale() || !announce) return;
-      if (ctgan.lastError) notify.error(ctgan.lastError, 'CTGAN generation failed', { duration: 6 });
-      else notify.success('Synthetic flows ready', `${ctgan.samples} flows generated for ${modelId}`, { duration: 4 });
+      let info = await fetchCTGANInfo(modelId, { signal });
+      if (!stale()) this.setState({ ctgan: info });
+      if (!info || !info.isRunning || !info.jobId) return;
+      let failed = null;
+      try {
+        await watchJob(QUEUES.training, info.jobId, {
+          signal,
+          onProgress: (st) => {
+            if (!stale() && st) this.setState((prev) => ({ ctgan: { ...prev.ctgan, jobStatus: st.status, progress: Number(st.progress) || 0, position: st.position ?? null } }));
+          },
+        });
+      } catch (error) {
+        if (isAbort(error)) throw error;
+        failed = error;
+      }
+      info = await fetchCTGANInfo(modelId, { signal });
+      if (stale()) return;
+      this.setState({ ctgan: info });
+      if (!announce) return;
+      if (failed || info.lastError) notify.error(info.lastError || failed.message, 'CTGAN generation failed', { duration: 6 });
+      else notify.success('Synthetic flows ready', `${info.samples} flows generated for ${modelId}`, { duration: 4 });
     } catch (error) {
       if (!isAbort(error)) console.error('Failed to get the CTGAN dataset:', error);
     }
@@ -341,7 +358,9 @@ class AttacksPage extends Component {
               message={!ctgan
                 ? 'Checking the synthetic flows of this model ...'
                 : ctgan.isRunning
-                  ? `Generating synthetic flows (${ctgan.config?.epochs} epochs, started ${new Date(ctgan.startedAt).toLocaleTimeString()}) ...`
+                  ? (ctgan.jobStatus === 'waiting'
+                    ? `Synthetic flows queued (${ctgan.config?.epochs} epochs): waiting for ${ctgan.position ? `${ctgan.position} other training job(s)` : 'the training queue'} ...`
+                    : `Generating synthetic flows (${ctgan.config?.epochs} epochs${ctgan.progress ? `, ${Math.round(ctgan.progress)}%` : ''}) ...`)
                   : ctgan.exists
                     ? `${ctgan.samples} synthetic flows, generated ${new Date(ctgan.createdAt).toLocaleString()}`
                     : 'No synthetic flows for this model yet: generate them first (a few minutes on CPU).'}

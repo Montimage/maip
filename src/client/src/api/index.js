@@ -18,18 +18,18 @@ export const apiError = async (response) => {
   return err;
 };
 
-export const requestMMTOffline = async (file, userRole) => {
-  const url = `${SERVER_URL}/api/mmt/offline`;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      'Content-Type': 'application/json',
-    },
+/**
+ * Queues an MMT analysis of a PCAP: resolves to { sessionId, jobId } (the report will be
+ * report-<sessionId>). Follow it with waitForAnalysis (utils/jobs).
+ */
+export const requestMMTOffline = async (file) => {
+  const response = await fetch(`${SERVER_URL}/api/mmt/offline`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fileName: file }),
-  }, userRole);
-  const data = await response.json();
-  console.log(`MMT offline analysis of pcap file ${file}`);
-  return data;
+  });
+  if (!response.ok) throw await apiError(response);
+  return response.json();
 };
 
 export const requestAllReports = async () => {
@@ -59,23 +59,20 @@ export const requestAllModels = async () => {
   return data.models;
 };
 
+/** Queues a model build: resolves to { buildId, jobId } (follow it with watchJob(QUEUES.training, jobId)). */
 export const requestBuildModel = async (datasets, ratio, params) => {
-  const url = `${SERVER_URL}/api/build`;
   const buildConfig = {
-    "datasets": datasets,
-    "training_ratio": ratio,
-    "training_parameters": params,
+    datasets,
+    training_ratio: ratio,
+    training_parameters: params,
   };
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+  const response = await fetch(`${SERVER_URL}/api/build`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ buildConfig }),
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.error) throw new Error(data.error || `Build failed: ${response.status}`);
-  return data;
+  if (!response.ok) throw await apiError(response);
+  return response.json();
 };
 
 export const requestPredictOfflineQueued = async (modelId, reportId, reportFileName) => {
@@ -231,9 +228,13 @@ export const requestRuleOnlineStop = async () => {
   return res.json();
 };
 
-export const requestRuleOffline = async ({ pcapFile, filePath, verbose = false, excludeRules, cores, userRole } = {}) => {
+/**
+ * Offline rule-based detection of a PCAP. With wait:false, resolves at once to
+ * { sessionId, jobId } (or the alerts when a shared result is cached); otherwise to the alerts.
+ */
+export const requestRuleOffline = async ({ pcapFile, filePath, verbose = false, excludeRules, cores, wait = true, userRole } = {}) => {
   const url = `${SERVER_URL}/api/security/rule-based/offline`;
-  const body = {};
+  const body = wait ? {} : { wait: false };
   if (filePath) body.filePath = filePath;
   if (pcapFile) body.pcapFile = pcapFile;
   if (verbose) body.verbose = true;
@@ -244,8 +245,8 @@ export const requestRuleOffline = async ({ pcapFile, filePath, verbose = false, 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }, userRole);
-  if (!res.ok) throw new Error(await res.text());
-  return res.json(); // { ok, file, count, alerts }
+  if (!res.ok) throw await apiError(res);
+  return res.json(); // { ok, file, count, alerts } or { queued, sessionId, jobId }
 };
 
 /**

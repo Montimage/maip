@@ -144,12 +144,6 @@ export const downloadModelDataset = (modelId, datasetType) => downloadFile(
 
 // ---------------------------------------------------------------- build
 
-/** GET /api/build -> { isRunning, lastBuildId, lastError, ... } ({} when the answer is odd). */
-export async function fetchBuildStatus(opts) {
-  const data = await getJson(`${SERVER_URL}/api/build`, opts);
-  return (data && data.buildStatus) || {};
-}
-
 export async function fetchModelIds(opts) {
   const data = await getJson(`${SERVER_URL}/api/models`, opts);
   return (Array.isArray(data && data.models) ? data.models : []).map((m) => m.modelId);

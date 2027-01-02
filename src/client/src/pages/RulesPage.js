@@ -11,7 +11,7 @@ import notify from '../utils/notify';
 import { SERVER_URL } from '../constants';
 import { requestRuleStatus, requestRuleAlerts, requestRuleOnlineStart, requestRuleOnlineStop, requestRuleOffline, requestRuleList, requestRuleXml, requestRuleUpload, requestRuleUpdate, requestRuleDelete, requestAssistantExplainFlow } from '../api';
 import { computeFlowDetails } from '../utils/flowDetails';
-import { isAbort, pollUntil } from '../utils/jobs';
+import { isAbort, pollUntil, watchJob, QUEUES } from '../utils/jobs';
 import PcapPicker from '../components/PcapPicker';
 import RulesDrawer from './rules/RulesDrawer';
 import alertColumns from './rules/alertColumns';
@@ -82,6 +82,7 @@ class RulesPage extends Component {
   componentWillUnmount() {
     this.unmounted = true;
     this.stopPolling();
+    if (this.offlineAbort) this.offlineAbort.abort();
   }
 
   // ---------------------------------------------------------------- rules catalog
@@ -413,7 +414,12 @@ class RulesPage extends Component {
     try {
       this.setState({ offlineLoading: true });
       notify.info('Rule-Based Detection Started', `Analyzing "${pcapFile}" with security rules...`);
-      const data = await requestRuleOffline({ pcapFile, userRole: this.props.userRole, excludeRules: this.computeExcludeRules() });
+      const data = await this.runOfflineDetection(pcapFile);
+      if (this.unmounted) return;
+      if (!data || this.state.pcapFile !== pcapFile) { // another PCAP meanwhile
+        this.setState({ offlineLoading: false });
+        return;
+      }
       notify.success('Success', Number.isFinite(data.total) ? `Offline detection finished: ${data.total} alerts (${data.count} unique)` : `Offline detection finished: ${data.count} alerts`);
       const unique = this.dedupeAlerts(data.alerts || []);
       // Per-rule counts: prefer server-provided ruleVerdicts, else derive a minimal fallback from alerts
@@ -441,9 +447,28 @@ class RulesPage extends Component {
         },
       }));
     } catch (e) {
+      if (isAbort(e)) return;
       notify.error(`Offline detection failed: ${e.message}`, 'Error');
       this.setState({ offlineLoading: false });
     }
+  }
+
+  /**
+   * Queues the detection, follows its job, then reads the alerts of its session:
+   * resolves to { alerts, count, total?, ruleVerdicts } (the reply itself when it was cached).
+   */
+  runOfflineDetection = async (pcapFile) => {
+    if (this.offlineAbort) this.offlineAbort.abort();
+    this.offlineAbort = new AbortController();
+    const { signal } = this.offlineAbort;
+    const started = await requestRuleOffline({
+      pcapFile, wait: false, userRole: this.props.userRole, excludeRules: this.computeExcludeRules(),
+    });
+    if (!started.queued) return started; // shared result of a sample
+    const job = await watchJob(QUEUES.rules, started.jobId, { signal });
+    if (signal.aborted) return null;
+    const alerts = await requestRuleAlerts(500, started.sessionId);
+    return { ...alerts, ruleVerdicts: (job.result && job.result.ruleVerdicts) || [] };
   }
 
   // ---------------------------------------------------------------- render

@@ -12,12 +12,10 @@ import { requestAllReports } from "../actions";
 import { requestBuildModel, requestMMTOffline } from "../api";
 import { FORM_LAYOUT } from "../constants";
 import { pcapCustomRequest, validatePcapFile } from '../utils/pcap';
-import { pollUntil, waitForMMTRun, isAbort } from '../utils/jobs';
-import { fetchBuildStatus, fetchModelIds, rememberJob, recallJob, forgetJob } from '../utils/modelLifecycle';
+import { watchJob, waitForAnalysis, isAbort, QUEUES } from '../utils/jobs';
+import { rememberJob, recallJob, forgetJob } from '../utils/modelLifecycle';
 
 const BUILD_JOB = 'build';
-// Builds of the bundled datasets take minutes; large captures can take much longer
-const BUILD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
 /* The diagram is black line art on a transparent background: keep it on white so it reads in dark mode */
 const BUILD_HELP = (
@@ -57,22 +55,19 @@ class BuildPage extends Component {
     this.abort.abort();
   }
 
-  /** A build still running on the server (started here before a navigation, or by someone else). */
+  /** The build started here before a navigation or a reload, if it is still queued or running. */
   async resumeBuild() {
+    const mine = recallJob(BUILD_JOB);
+    if (!mine || !mine.jobId || !mine.buildId) return;
+    this.setState({ isRunning: true, buildId: mine.buildId, step: 'Training the model' });
     try {
-      const status = await fetchBuildStatus({ signal: this.abort.signal });
-      if (!status.isRunning) {
-        forgetJob(BUILD_JOB);
-        return;
-      }
-      const mine = recallJob(BUILD_JOB);
-      const ours = !!mine && mine.buildId === status.lastBuildId;
-      this.setState({ isRunning: true, buildId: status.lastBuildId, step: ours ? 'Training the model' : 'Another build is running' });
-      await this.waitForBuild(status.lastBuildId, { notifyResult: ours });
+      await this.waitForBuild(mine);
     } catch (error) {
       if (isAbort(error)) return;
-      console.error('Could not get the build status:', error);
+      forgetJob(BUILD_JOB);
       this.setState({ isRunning: false, step: null });
+      if (error.status === 'not-found') return; // finished long ago
+      notify.error(error.message || 'The build failed', 'Build failed');
     }
   }
 
@@ -80,39 +75,32 @@ class BuildPage extends Component {
   async analysePcap(pcapFile, label) {
     this.setState({ step: `Analysing the ${label} pcap` });
     const started = await requestMMTOffline(pcapFile);
-    if (!started || !started.sessionId) {
-      throw new Error((started && started.error) || `Could not start the analysis of the ${label} pcap`);
-    }
-    await waitForMMTRun(started.sessionId, { signal: this.abort.signal });
-    return `report-${started.sessionId}`;
+    return waitForAnalysis(started, {
+      signal: this.abort.signal,
+      onProgress: (p) => this.setState({ step: `Analysing the ${label} pcap (${p}%)` }),
+    });
   }
 
   /**
-   * Waits until the build `buildId` is finished: GET /api/build reports another build, or no
-   * running one. The server keeps one status for everybody, so the result is checked on the
-   * models list when another build has started since.
+   * Follows the build job { buildId, jobId } on the model-training queue until the model is
+   * written (the queue runs one build at a time: it may wait for others first). Rejects when the
+   * build failed.
    */
-  async waitForBuild(buildId, { notifyResult = true } = {}) {
-    const { signal } = this.abort;
-    const status = await pollUntil(async () => {
-      const s = await fetchBuildStatus({ signal }).catch((e) => { if (isAbort(e)) throw e; return null; });
-      return s && (!s.isRunning || s.lastBuildId !== buildId) ? s : null;
-    }, { intervalMs: 2000, maxIntervalMs: 10000, timeoutMs: BUILD_TIMEOUT_MS, signal });
+  async waitForBuild({ buildId, jobId }) {
+    await watchJob(QUEUES.training, jobId, {
+      signal: this.abort.signal,
+      onProgress: (s) => {
+        if (!s) return;
+        let step = 'Training the model';
+        if (s.status === 'waiting' || s.status === 'delayed') step = s.position ? `Waiting for ${s.position} other build(s)` : 'Waiting in the queue';
+        else if (Number(s.progress) > 0) step = `Training the model (${Math.round(Number(s.progress))}%)`;
+        this.setState({ step });
+      },
+    });
     forgetJob(BUILD_JOB);
-    this.setState({ isRunning: false, step: null });
-    if (!notifyResult) return;
-    if (status.lastBuildId === buildId && status.lastError) {
-      notify.error(new Error(status.lastError), 'Build failed');
-      return;
-    }
     const modelId = `${buildId}.h5`;
-    const models = await fetchModelIds({ signal });
-    if (!models.includes(modelId)) {
-      notify.error(`The build ${buildId} finished without a model: see the server logs`, 'Build failed');
-      return;
-    }
+    this.setState({ isRunning: false, step: null, attackDataset: null, normalDataset: null });
     notify.success('Success', `The model ${modelId} was built successfully!`);
-    this.setState({ attackDataset: null, normalDataset: null });
     if (this.props.navigate) this.props.navigate('/models');
   }
 
@@ -154,14 +142,15 @@ class BuildPage extends Component {
 
       this.setState({ step: 'Training the model' });
       const started = await requestBuildModel(datasets, training_ratio, training_parameters);
-      const buildId = started && started.lastBuildId;
-      if (!buildId) throw new Error('The server did not return a build id');
-      rememberJob(BUILD_JOB, { buildId });
-      this.setState({ buildId });
-      notify.info('Build started', `Building the model ${buildId}.h5 ...`);
-      await this.waitForBuild(buildId);
+      if (!started || !started.buildId || !started.jobId) throw new Error('The server did not return a build job');
+      const job = { buildId: started.buildId, jobId: started.jobId };
+      rememberJob(BUILD_JOB, job);
+      this.setState({ buildId: started.buildId });
+      notify.info('Build queued', `Building the model ${started.buildId}.h5 ...`);
+      await this.waitForBuild(job);
     } catch (error) {
       if (isAbort(error)) return; // left the page: the build goes on and is resumed on return
+      if (error.status) forgetJob(BUILD_JOB); // the job failed: do not resume it
       console.error('Error during model building:', error);
       notify.error(error.message || 'An error occurred while building the model.', 'Build Failed');
       this.setState({ isRunning: false, step: null });
