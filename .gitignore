@@ -30,3 +30,6 @@ src/server/mmt-rules/rules/
 src/server/mmt-rules/rules.building/
 src/server/mmt-rules/user-rules.json
 
+# Playwright
+e2e/test-results/
+e2e/playwright-report/
