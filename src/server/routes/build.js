@@ -22,19 +22,19 @@ router.post('/', (req, res) => {
     buildConfig,
   } = req.body;
   if (!buildConfig) {
-    res.status(401).send({
+    res.status(400).send({
       error: 'Missing building configuration. Please read the docs',
     });
   } else { 
     const buildingStatus = getBuildingStatus();
     if (buildingStatus.isRunning) {
-      res.status(401).send({
+      res.status(409).send({
         error: 'A building process is running. Only one process is allowed at the time. Please try again later',
       });
     } else {
       startBuildingModel(buildConfig, (buildStatus) => {
         if (buildStatus.error) {
-          res.status(401).send({
+          res.status(400).send({
             error: buildStatus.error,
           });
         } else {

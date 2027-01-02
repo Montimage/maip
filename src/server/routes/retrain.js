@@ -1,3 +1,4 @@
+const { publicJobStatus } = require('../utils/ownership');
 const express = require('express');
 const {
   getRetrainStatus,
@@ -13,35 +14,18 @@ router.get('/', (req, res) => {
   });
 });
 
-router.post('/', (req, res) => {
-  const {
-    retrainConfig,
-  } = req.body;
-
-  if (!retrainConfig) {
-    res.status(401).send({
-      error: 'Missing retrain configuration. Please read the docs',
-    });
-  } else {
-    const retrainStatus = getRetrainStatus();
-    if (retrainStatus.isRunning) {
-      res.status(401).send({
-        error: 'A building process is running. Only one process is allowed at the time. Please try again later',
-      });
-    } else {
-      retrainModel(retrainConfig, (retrainStatus) => {
-        if (retrainStatus.error) {
-          res.status(401).send({
-            error: retrainStatus.error,
-          });
-        } else {
-          console.log(retrainStatus);
-          res.send(retrainStatus);
-        }
-      });
-    }
+/** Direct (blocking-status) retrain shared by the legacy endpoints; the UI uses POST /offline. */
+const retrainDirect = (res, retrainConfig) => {
+  if (!retrainConfig) return res.status(400).send({ error: 'Missing retrain configuration. Please read the docs' });
+  if (getRetrainStatus().isRunning) {
+    return res.status(409).send({ error: 'A retraining process is running. Only one is allowed at a time. Please try again later' });
   }
-});
+  return retrainModel(retrainConfig, (status) => (status.error
+    ? res.status(400).send({ error: status.error })
+    : res.send(status)));
+};
+
+router.post('/', (req, res) => retrainDirect(res, (req.body || {}).retrainConfig));
 
 /**
  * POST /api/retrain/offline
@@ -170,7 +154,8 @@ router.get('/job/:jobId', async (req, res) => {
     
     const { jobId } = req.params;
     const status = await getJobStatus(jobId, 'model-retraining');
-    res.json(status);
+    if (status.status === 'not-found') return res.status(404).json(status);
+    res.json(publicJobStatus(req, status));
   } catch (error) {
     res.status(500).json({
       error: 'Failed to get job status',
@@ -185,37 +170,8 @@ router.get('/job/:jobId', async (req, res) => {
  * Body: { retrainADConfig }
  */
 router.post('/:modelId', (req, res) => {
-  const { modelId } = req.params;
-  const {
-    retrainADConfig,
-  } = req.body;
-  console.log(modelId);
-  console.log(retrainADConfig);
-  if (!retrainADConfig) {
-    res.status(401).send({
-      error: 'Missing retrain configuration. Please read the docs',
-    });
-  } else {
-    const retrainStatus = getRetrainStatus();
-    if (retrainStatus.isRunning) {
-      res.status(401).send({
-        error: 'A building process is running. Only one process is allowed at the time. Please try again later',
-      });
-    } else {
-      const retrainConfig = { "modelId": modelId, ...retrainADConfig };
-      console.log(retrainConfig);
-      retrainModel(retrainConfig, (retrainStatus) => {
-        if (retrainStatus.error) {
-          res.status(401).send({
-            error: retrainStatus.error,
-          });
-        } else {
-          console.log(retrainStatus);
-          res.send(retrainStatus);
-        }
-      });
-    }
-  }
+  const { retrainADConfig } = req.body || {};
+  retrainDirect(res, retrainADConfig && { modelId: req.params.modelId, ...retrainADConfig });
 });
 
 module.exports = router;

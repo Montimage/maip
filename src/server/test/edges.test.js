@@ -94,7 +94,7 @@ test('capture analysis checks the model, runs once at a time and merges the CSV 
   const session = () => stored().sessions[0];
   assert.throws(() => analysis.start(stored(), session(), '../models', 'u1'), /unknown model/);
   assert.throws(() => analysis.start(stored(), session(), 'no-such-model', 'u1'), /unknown model/);
-  assert.throws(() => analysis.start(stored(), session(), 'model_1', 'u1'), (err) => err.status === 409);
+  assert.throws(() => analysis.start(stored(), session(), 'sae-dense-cicids2017.h5', 'u1'), (err) => err.status === 409);
 
   // A restart leaves running analyses failed, not stuck
   analysis.failInterrupted();

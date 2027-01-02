@@ -105,7 +105,7 @@ router.post('/extract', async (req, res) => {
     console.log('[Features] Using direct processing (blocking) for:', pcapFile);
     startMMTOffline(pcapFile, (status) => {
       if (status && status.error) {
-        return res.status(401).send(status.error);
+        return res.status(400).send(status.error);
       }
       const { sessionId } = status;
       if (!sessionId) {

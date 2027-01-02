@@ -173,7 +173,7 @@
               }
             }
           },
-          "401" : {
+          "400" : {
             "description" : "Cannot launch MMT Tool"
           }
         }
@@ -581,9 +581,15 @@
       "get" : {
         "tags" : [ "models" ],
         "summary" : "Get the list of all models",
-        "description" : "Get the list of all models can be used",
+        "description" : "Models that can be used for prediction. Models trained by the old (v1) code, without model.json, are left out unless legacy=1 (they are then flagged legacy: true).",
         "operationId" : "getAllModels",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "legacy",
+          "in" : "query",
+          "description" : "Also list old models that cannot predict (e.g. to delete them)",
+          "required" : false,
+          "schema" : { "type" : "boolean", "default" : false }
+        } ],
         "responses" : {
           "200" : {
             "description" : "Successful operation",
@@ -731,7 +737,7 @@
               }
             }
           },
-          "401" : {
+          "404" : {
             "description" : "Model file does not exist"
           }
         }
@@ -773,7 +779,7 @@
               }
             }
           },
-          "401" : {
+          "404" : {
             "description" : "Model does not exist"
           }
         }
@@ -817,7 +823,7 @@
               }
             }
           },
-          "401" : {
+          "404" : {
             "description" : "Dataset file does not exist"
           }
         }
@@ -908,7 +914,7 @@
           "200" : {
             "description" : "{ stats } (CSV text)"
           },
-          "401" : {
+          "404" : {
             "description" : "Statistics not found"
           }
         }
@@ -1182,7 +1188,7 @@
               }
             }
           },
-          "401" : {
+          "404" : {
             "description" : "Prediction does not exist"
           }
         }
@@ -1420,6 +1426,53 @@
         }
       }
     },
+    "/attacks/ctgan/{modelId}" : {
+      "get" : {
+        "tags" : [ "attacks" ],
+        "summary" : "Synthetic flows of a model for GAN-driven poisoning",
+        "description" : "Whether attacks/<model>/ctgan_samples.csv exists, its size, and the state of a running generation",
+        "operationId" : "getCTGANDataset",
+        "parameters" : [ {
+          "name" : "modelId", "in" : "path", "required" : true,
+          "schema" : { "type" : "string", "example" : "sae-dense-cicids2017.h5" }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Successful operation",
+            "content" : { "application/json" : { "schema" : { "type" : "object", "properties" : {
+              "exists" : { "type" : "boolean" },
+              "samples" : { "type" : "integer" },
+              "createdAt" : { "type" : "number" },
+              "isRunning" : { "type" : "boolean" },
+              "lastError" : { "type" : "string", "nullable" : true }
+            } } } }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "attacks" ],
+        "summary" : "Generate synthetic flows with a CTGAN (admins only)",
+        "description" : "Fits a CTGAN on the training flows of sourceClass (default 1, malicious) and writes samples that look like that class but carry the other label. Runs in the background and takes minutes on CPU; poll the GET endpoint. The CTGAN poisoning attack then adds rate% of these flows to the training set.",
+        "operationId" : "generateCTGANDataset",
+        "parameters" : [ {
+          "name" : "modelId", "in" : "path", "required" : true,
+          "schema" : { "type" : "string", "example" : "sae-dense-cicids2017.h5" }
+        } ],
+        "requestBody" : {
+          "content" : { "application/json" : { "schema" : { "type" : "object", "properties" : {
+            "epochs" : { "type" : "integer", "default" : 100, "minimum" : 1, "maximum" : 1000 },
+            "samples" : { "type" : "integer", "description" : "Default: as many as the training set", "minimum" : 10, "maximum" : 100000 },
+            "sourceClass" : { "type" : "integer", "enum" : [ 0, 1 ], "default" : 1 }
+          } } } }
+        },
+        "responses" : {
+          "202" : { "description" : "Generation started" },
+          "400" : { "description" : "Invalid parameters" },
+          "404" : { "description" : "Unknown model" },
+          "409" : { "description" : "A generation is already running for this model" }
+        }
+      }
+    },
     "/attacks/poisoning/ctgan" : {
       "post" : {
         "tags" : [ "attacks" ],
@@ -1538,7 +1591,7 @@
               }
             }
           },
-          "401" : {
+          "404" : {
             "description" : "The poisoned training dataset does not exist"
           }
         }
@@ -1603,7 +1656,7 @@
               }
             }
           },
-          "401" : {
+          "404" : {
             "description" : "The poisoned training dataset does not exist"
           }
         }

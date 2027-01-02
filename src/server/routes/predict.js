@@ -44,7 +44,7 @@ router.post('/', async (req, res) => {
     predictConfig,
   } = req.body;
   if (!predictConfig) {
-    res.status(401).send({
+    res.status(400).send({
       error: 'Missing predicting configuration. Please read the docs',
     });
   } else {
@@ -178,6 +178,7 @@ router.get('/job/:jobId', async (req, res) => {
   try {
     const { jobId } = req.params;
     const status = await getJobStatus(jobId, 'prediction');
+    if (status.status === 'not-found') return res.status(404).json(status);
     if (!ownsSession(req, status.data)) return res.status(404).json({ error: 'Job not found' });
     const publicStatus = publicJobStatus(req, status);
     res.json(publicStatus);

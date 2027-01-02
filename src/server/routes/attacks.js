@@ -81,50 +81,16 @@ router.post('/ctgan/:modelId', (req, res) => {
   }
 });
 
-router.post('/poisoning/ctgan', async (req, res) => {
-  const {
-    ctganConfig,
-  } = req.body;
-  if (!ctganConfig) {
-    res.status(401).send({
-      error: 'Missing CTGAN poisoning attack configuration. Please read the docs',
-    });
-  } else {
-    performPoisoningCTGAN(ctganConfig, (attacksStatus) => {
-      res.send(attacksStatus);
-    });
-  }
-});
+// Direct poisoning (the Attacks page queues attacks with POST /api/queue/attack)
+const poisoning = (configKey, perform, label) => (req, res) => {
+  const config = (req.body || {})[configKey];
+  if (!config) return res.status(400).send({ error: `Missing ${label} attack configuration. Please read the docs` });
+  return perform(config, (status) => res.status(status.error ? 400 : 200).send(status));
+};
 
-router.post('/poisoning/random-swapping-labels', async (req, res) => {
-  const {
-    randomSwappingLabelsConfig,
-  } = req.body;
-  if (!randomSwappingLabelsConfig) {
-    res.status(401).send({
-      error: 'Missing poisoning RSL attack configuration. Please read the docs',
-    });
-  } else {
-    performPoisoningRSL(randomSwappingLabelsConfig, (attacksStatus) => {
-      res.send(attacksStatus);
-    });
-  }
-});
-
-router.post('/poisoning/target-label-flipping', async (req, res) => {
-  const {
-    targetLabelFlippingConfig,
-  } = req.body;
-  if (!targetLabelFlippingConfig) {
-    res.status(401).send({
-      error: 'Missing poisoning TLF attack configuration. Please read the docs',
-    });
-  } else {
-    performPoisoningTLF(targetLabelFlippingConfig, (attacksStatus) => {
-      res.send(attacksStatus);
-    });
-  }
-});
+router.post('/poisoning/ctgan', poisoning('ctganConfig', performPoisoningCTGAN, 'CTGAN poisoning'));
+router.post('/poisoning/random-swapping-labels', poisoning('randomSwappingLabelsConfig', performPoisoningRSL, 'RSL poisoning'));
+router.post('/poisoning/target-label-flipping', poisoning('targetLabelFlippingConfig', performPoisoningTLF, 'TLF poisoning'));
 
 router.get('/poisoning/:typeAttack/:modelId/download', (req, res, next) => {
   const {
@@ -132,11 +98,11 @@ router.get('/poisoning/:typeAttack/:modelId/download', (req, res, next) => {
     modelId,
   } = req.params;
 
-  const poisonedDatasetPath = `${ATTACKS_PATH}${modelId.replace('.h5', '')}/${typeAttack}_poisoned_dataset.csv`;
+  const poisonedDatasetPath = path.join(ATTACKS_PATH, path.basename(modelId).replace('.h5', ''), `${path.basename(typeAttack)}_poisoned_dataset.csv`);
 
   isFileExist(poisonedDatasetPath, (ret) => {
     if (!ret) {
-      res.status(401).send(`The poisoned dataset does not exist`);
+      res.status(404).send(`The poisoned dataset does not exist`);
     } else {
       res.sendFile(poisonedDatasetPath);
     }

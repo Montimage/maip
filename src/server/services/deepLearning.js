@@ -254,12 +254,11 @@ const retrainModel = (retrainConfig, callback) => {
   retrainStatus.lastRetrainAt = Date.now();
 
   const logFile = `${LOG_PATH}retraining_${retrainId.replace('.h5', '')}.log`;
-  const resultsPath = `${TRAINING_PATH}${retrainId.replace('.h5', '')}/results`;
-  createFolderSync(resultsPath);
+  // Same layout as the queued retrain (queue/workers.js): results at the root of the retrain folder
   python.runCallback('retrain', {
     train_csv: trainingDatasetFile,
     test_csv: testingDatasetFile,
-    out_dir: resultsPath,
+    out_dir: retrainPath,
     training_parameters,
   }, { logFile }, (err) => {
     retrainStatus.isRunning = false;
@@ -283,38 +282,23 @@ const retrainModel = (retrainConfig, callback) => {
  * @param {String} logPath Path to the log of what's going on with the prediction process
  * @param {Number} currentIndex The index of the report is going to be processed
  */
+const ONLINE_POLL_MS = 1000;
 const startOnlinePrediction = (reportPath, modelPath, predictionPath, logPath, currentIndex) => {
   if (!predictingStatus.isRunning) {
     console.log('The online prediction process has been terminated');
     return;
   }
-  console.log(`startOnlinePrediction: ${currentIndex}`);
-  let allCSVFiles = listFilesByTypeAsync(reportPath, '.csv');
-  let allSEMFiles = listFilesByTypeAsync(reportPath, '.sem');
-  let currentReport = allCSVFiles[currentIndex];
-  while (!currentReport && predictingStatus.isRunning) {
-    // waiting for the report to be generated
-    console.log(`Waiting for ${currentIndex}`);
-    // Should put some sleep?
-    allCSVFiles = listFilesAsync(reportPath, 'csv');
-    currentReport = allCSVFiles[currentIndex];
+  // Wait (without blocking the event loop) until report number currentIndex and its .sem file,
+  // written when the report is complete, exist
+  const reports = fs.existsSync(reportPath) ? listFilesByTypeAsync(reportPath, '.csv').sort() : [];
+  const currentReport = reports[currentIndex];
+  if (!currentReport || !fs.existsSync(path.join(reportPath, `${currentReport}.sem`))) {
+    setTimeout(() => startOnlinePrediction(reportPath, modelPath, predictionPath, logPath, currentIndex), ONLINE_POLL_MS);
+    return;
   }
-
-  console.log(`Got the report: ${currentReport}`);
-  // The report exist
-  const currentSemFile = `${currentReport}.sem`;
-  console.log(`Sem files: ${allSEMFiles.length}`);
-  while (allSEMFiles.indexOf(currentSemFile) === -1 && predictingStatus.isRunning) {
-    // wait until there is a .sem file - which means the report has been completed
-    console.log(`Waiting for ${currentSemFile}`);
-    // Should put some sleep?
-    allSEMFiles = listFilesAsync(reportPath, 'sem');
-    console.log(`Sem files: ${allSEMFiles.length}`);
-  }
-  // We have the .sem file, going to process the report
-  console.log(`Got the sem file: ${currentSemFile}`);
-  const csvPath = `${reportPath}/${currentReport}`;
-  python.runCallback('predict', { csv_path: csvPath, model: modelPath, result_path: `${predictionPath}/${currentReport}/` }, { logFile: logPath }, () => {
+  const csvPath = path.join(reportPath, currentReport);
+  python.runCallback('predict', { csv_path: csvPath, model: modelPath, result_path: `${predictionPath}/${currentReport}/` }, { logFile: logPath }, (err) => {
+    if (err) console.error(`[Online prediction] ${currentReport}: ${err.message}`);
     startOnlinePrediction(reportPath, modelPath, predictionPath, logPath, currentIndex + 1);
   });
 };

@@ -40,7 +40,7 @@ router.post('/offline', (req, res) => {
   }
   // Record the requester as owner of the report this run creates
   const done = (mmtStatus) => {
-    if (mmtStatus.error) return res.status(401).send({ error: mmtStatus.error });
+    if (mmtStatus.error) return res.status(400).send({ error: mmtStatus.error });
     if (mmtStatus.sessionId) setOwner('report', `report-${mmtStatus.sessionId}`, req.userId);
     return res.send(mmtStatus);
   };
@@ -65,7 +65,7 @@ router.post('/offline', (req, res) => {
       }
       return startMMTOffline(basename, done, outputSessionId || null, false, req.userId || null);
     } catch (e) {
-      return res.status(401).send({ error: e.message || 'Failed to copy pcap' });
+      return res.status(500).send({ error: e.message || 'Failed to copy pcap' });
     }
   }
 

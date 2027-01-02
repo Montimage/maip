@@ -1,4 +1,6 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 
 const router = express.Router();
 
@@ -14,7 +16,9 @@ const {
 router.get('/:modelId/currentness', async (req, res, next) => {
   const { modelId } = req.params;
   const files = [
-    `${TRAINING_PATH}${modelId.replace('.h5', '')}/results/time_stats.txt`, 
+    // built models keep their results in results/, retrained ones at the root of the training folder
+    [`${TRAINING_PATH}${modelId.replace('.h5', '')}/results/time_stats.txt`, `${TRAINING_PATH}${modelId.replace('.h5', '')}/time_stats.txt`]
+      .find((f) => fs.existsSync(f)) || path.join(TRAINING_PATH, 'missing'),
     `${XAI_PATH}${modelId.replace('.h5', '')}/time_stats_shap.txt`,
     `${XAI_PATH}${modelId.replace('.h5', '')}/time_stats_lime.txt`  
   ];
