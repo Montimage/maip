@@ -1,178 +1,103 @@
-const { publicJobStatus } = require('../utils/ownership');
 const express = require('express');
-const {
-  getRetrainStatus,
-  retrainModel,
-} = require('../services/deepLearning');
+const fs = require('fs');
+const path = require('path');
+const { publicJobStatus, ownsSession } = require('../utils/ownership');
 const { queueRetrain, getJobStatus } = require('../queue/jobQueue');
+const { TRAINING_PATH } = require('../constants');
 
 const router = express.Router();
 
-router.get('/', (req, res) => {
-  res.send({
-    retrainStatus: getRetrainStatus(),
-  });
-});
+// Retrain folders are trainings/<uuid> (queue/workers.js)
+const RETRAIN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Direct (blocking-status) retrain shared by the legacy endpoints; the UI uses POST /offline. */
-const retrainDirect = (res, retrainConfig) => {
-  if (!retrainConfig) return res.status(400).send({ error: 'Missing retrain configuration. Please read the docs' });
-  if (getRetrainStatus().isRunning) {
-    return res.status(409).send({ error: 'A retraining process is running. Only one is allowed at a time. Please try again later' });
+/** trainings/<retrainId>/ of a retrain the requester may see, or null (unknown, not a retrain, not theirs). */
+const retrainDir = (req, retrainId) => {
+  if (!RETRAIN_ID.test(String(retrainId))) return null;
+  const dir = path.join(TRAINING_PATH, retrainId);
+  let config;
+  try {
+    config = JSON.parse(fs.readFileSync(path.join(dir, 'retrain-config.json'), 'utf8'));
+  } catch (e) {
+    return null;
   }
-  return retrainModel(retrainConfig, (status) => (status.error
-    ? res.status(400).send({ error: status.error })
-    : res.send(status)));
+  return ownsSession(req, config) ? dir : null;
 };
-
-router.post('/', (req, res) => retrainDirect(res, (req.body || {}).retrainConfig));
 
 /**
  * POST /api/retrain/offline
- * Queue-based model retraining (non-blocking)
- * Body: { modelId, trainingDataset, testingDataset, training_parameters, useQueue? }
- * IMPORTANT: Must be BEFORE /:modelId route to avoid matching "offline" as modelId
+ * Queues a retrain of a model on a (possibly poisoned) training set, evaluated on a test set.
+ * Body: { modelId, trainingDataset, testingDataset, training_parameters? }
+ * Reply: { jobId, queueName: 'model-retraining', position, estimatedWait }; follow the job with
+ * GET /api/queue/events/model-retraining/:jobId. Its result has the retrainId.
  */
 router.post('/offline', async (req, res) => {
   try {
-    const { modelId, trainingDataset, testingDataset, training_parameters, useQueue } = req.body || {};
-    
+    const { modelId, trainingDataset, testingDataset, training_parameters } = req.body || {};
     if (!modelId || !trainingDataset || !testingDataset) {
-      return res.status(400).json({ 
+      return res.status(400).json({
         error: 'Missing required parameters',
         message: 'modelId, trainingDataset, and testingDataset are required'
       });
     }
-    
-    // training_parameters is optional
-    const params = training_parameters || {};
-    
-    // Queue-based approach is ENABLED BY DEFAULT
-    const shouldUseQueue = useQueue !== undefined ? useQueue : true;
-    
-    if (shouldUseQueue) {
-      // Queue the retrain job
-      const jobInfo = await queueRetrain({
-        ownerId: req.userId || null,
-        modelId,
-        trainingDataset,
-        testingDataset,
-        training_parameters: params,
-        priority: 5
-      });
-      
-      return res.json({
-        success: true,
-        useQueue: true,
-        jobId: jobInfo.jobId,
-        queueName: jobInfo.queueName,
-        position: jobInfo.position,
-        estimatedWait: jobInfo.estimatedWait,
-        message: 'Retrain job queued successfully'
-      });
-    }
-    
-    // Direct processing (blocking) - only if useQueue=false
-    
-    const retrainConfig = {
+    const jobInfo = await queueRetrain({
+      ownerId: req.userId || null,
       modelId,
       trainingDataset,
       testingDataset,
-      training_parameters: params
-    };
-    
-    retrainModel(retrainConfig, (retrainStatus) => {
-      if (retrainStatus.error) {
-        return res.status(500).json({
-          success: false,
-          error: retrainStatus.error
-        });
-      }
-      
-      res.json({
-        success: true,
-        useQueue: false,
-        retrainId: retrainStatus.retrainId,
-        ...retrainStatus,
-        message: 'Retrain started (blocking mode)'
-      });
+      training_parameters: training_parameters || {},
+      priority: 5
     });
-    
+    return res.json({
+      success: true,
+      jobId: jobInfo.jobId,
+      queueName: jobInfo.queueName,
+      position: jobInfo.position,
+      estimatedWait: jobInfo.estimatedWait,
+      message: 'Retrain job queued successfully'
+    });
   } catch (error) {
     console.error('[Retrain] Error:', error);
-    res.status(500).json({
-      error: 'Internal server error',
-      message: error.message
-    });
+    return res.status(500).json({ error: 'Internal server error', message: error.message });
   }
 });
 
-/**
- * GET /api/retrain/predictions/:retrainId
- * Get predictions from a completed retrain job
- */
-router.get('/predictions/:retrainId', async (req, res) => {
+/** GET /api/retrain/predictions/:retrainId: predictions.csv of a completed retrain. */
+router.get('/predictions/:retrainId', (req, res) => {
+  const dir = retrainDir(req, req.params.retrainId);
+  const file = dir && path.join(dir, 'predictions.csv');
+  if (!file || !fs.existsSync(file)) {
+    return res.status(404).json({
+      error: 'Predictions file not found',
+      message: `No predictions file for retrain ID: ${req.params.retrainId}`
+    });
+  }
+  return res.type('text/plain').send(fs.readFileSync(file, 'utf8'));
+});
+
+/** DELETE /api/retrain/:retrainId: removes the folder of a retrain (its owner or an admin). */
+router.delete('/:retrainId', async (req, res) => {
+  const dir = retrainDir(req, req.params.retrainId);
+  if (!dir) return res.status(404).json({ error: `Unknown retrain ${req.params.retrainId}` });
   try {
-    const { retrainId } = req.params;
-    const path = require('path');
-    const fs = require('fs');
-    const { TRAINING_PATH } = require('../constants');
-    
-    const predictionsFile = path.join(TRAINING_PATH, retrainId, 'predictions.csv');
-    
-    if (!fs.existsSync(predictionsFile)) {
-      return res.status(404).json({
-        error: 'Predictions file not found',
-        message: `No predictions file for retrain ID: ${retrainId}`
-      });
-    }
-    
-    const predictionsData = fs.readFileSync(predictionsFile, 'utf8');
-    res.type('text/plain').send(predictionsData);
+    await fs.promises.rm(dir, { recursive: true, force: true });
+    return res.json({ deleted: req.params.retrainId });
   } catch (error) {
-    console.error('[Retrain] Error loading predictions:', error);
-    res.status(500).json({
-      error: 'Failed to load predictions',
-      message: error.message
-    });
+    return res.status(500).json({ error: error.message });
   }
 });
 
-/**
- * GET /api/retrain/job/:jobId
- * Get status of a queued retrain job
- * IMPORTANT: Must be BEFORE /:modelId route
- */
+/** GET /api/retrain/job/:jobId: status of a queued retrain job (its owner or an admin). */
 router.get('/job/:jobId', async (req, res) => {
   try {
-    // Disable caching for job status to get real-time updates
-    res.set({
-      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-      'Pragma': 'no-cache',
-      'Expires': '0',
-      'Surrogate-Control': 'no-store'
-    });
-    
-    const { jobId } = req.params;
-    const status = await getJobStatus(jobId, 'model-retraining');
-    if (status.status === 'not-found') return res.status(404).json(status);
-    res.json(publicJobStatus(req, status));
+    res.set('Cache-Control', 'no-store');
+    const status = await getJobStatus(req.params.jobId, 'model-retraining');
+    if (status.status === 'not-found' || (status.data && !ownsSession(req, status.data))) {
+      return res.status(404).json({ status: 'not-found', message: 'Job not found' });
+    }
+    return res.json(publicJobStatus(req, status));
   } catch (error) {
-    res.status(500).json({
-      error: 'Failed to get job status',
-      message: error.message
-    });
+    return res.status(500).json({ error: 'Failed to get job status', message: error.message });
   }
-});
-
-/**
- * POST /api/retrain/:modelId
- * Legacy endpoint for backward compatibility
- * Body: { retrainADConfig }
- */
-router.post('/:modelId', (req, res) => {
-  const { retrainADConfig } = req.body || {};
-  retrainDirect(res, retrainADConfig && { modelId: req.params.modelId, ...retrainADConfig });
 });
 
 module.exports = router;

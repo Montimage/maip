@@ -23,6 +23,8 @@ const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConve
  * run at once, so each probe's exit updates its own run. mmtStatus is the last run started
  * (GET /api/mmt without a sessionId, and the online capture lock).
  */
+const { EventEmitter } = require('events');
+
 const runs = new Map();
 const MAX_RUNS = 500;
 const newRun = (sessionId, isOnlineMode) => {
@@ -33,10 +35,13 @@ const newRun = (sessionId, isOnlineMode) => {
   }
   return run;
 };
+const runEnded = new EventEmitter();
+runEnded.setMaxListeners(0);
 const finishRun = (run, err) => {
   run.isRunning = false;
   run.finishedAt = Date.now();
   run.error = err ? err.message : null;
+  runEnded.emit(run.sessionId, run);
 };
 
 let mmtStatus = {
@@ -151,14 +156,13 @@ const stopMMT = (callback) => {
 const getMMTStatus = (sessionId) => (sessionId ? runs.get(String(sessionId)) || null : mmtStatus);
 
 /** Resolves with the run's status when it has finished (or after timeoutMs, with isRunning still true). */
-const waitForMMT = (sessionId, { timeoutMs = 10 * 60 * 1000, pollMs = 500 } = {}) => new Promise((resolve) => {
-  const t0 = Date.now();
-  const check = () => {
-    const run = runs.get(String(sessionId));
-    if (!run || !run.isRunning || Date.now() - t0 > timeoutMs) return resolve(run || null);
-    return setTimeout(check, pollMs);
-  };
-  check();
+const waitForMMT = (sessionId, { timeoutMs = 10 * 60 * 1000 } = {}) => new Promise((resolve) => {
+  const id = String(sessionId);
+  const run = runs.get(id);
+  if (!run || !run.isRunning) return resolve(run || null);
+  const onEnd = (r) => { clearTimeout(timer); resolve(r); };
+  const timer = setTimeout(() => { runEnded.off(id, onEnd); resolve(runs.get(id) || null); }, timeoutMs);
+  return runEnded.once(id, onEnd);
 });
 
 module.exports = {

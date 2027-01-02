@@ -1,24 +1,13 @@
 /**
- * SHAP and LIME explanations, run by the Python worker (xai.py). Each kind can run directly
- * (the route answers at once, the client polls GET /api/xai) or through the XAI queue.
+ * SHAP and LIME explanations, run by the Python worker (xai.py) through the XAI queue.
  *
- * Direct runs write xai/<model>/*.json, shared by everyone. Queued jobs also write their own copy
- * to xai/<model>/<jobId>/ (served by GET /api/xai/jobs/:jobId/:file), so users do not read each
+ * Jobs write xai/<model>/*.json (latest explanation of the model) and their own copy to
+ * xai/<model>/<jobId>/ (served by GET /api/xai/jobs/:jobId/:file), so users do not read each
  * other's results.
  */
 const fs = require('fs');
 const path = require('path');
 const { LOG_PATH, MODEL_PATH, PREDICTION_PATH, XAI_PATH } = require('../constants');
-const python = require('./pythonWorker');
-
-const xaiStatus = {
-  isRunning: false, // an explanation is being computed
-  config: null, // configuration of the last one
-  lastRunAt: null,
-  lastError: null,
-};
-
-const getXAIStatus = () => xaiStatus;
 
 const modelExists = (modelId) => Boolean(modelId) && fs.existsSync(path.join(MODEL_PATH, path.basename(String(modelId))));
 
@@ -35,24 +24,7 @@ const modelDirName = (modelId) => path.basename(String(modelId)).replace(/\.h5$/
 /** xai/<model>/<jobId>/: results of one queued explanation. */
 const xaiJobDir = (modelId, jobId) => path.join(XAI_PATH, modelDirName(modelId), path.basename(String(jobId)));
 
-const JOB_DIR_TTL_MS = Number(process.env.XAI_JOB_DIR_TTL_MS || 7 * 24 * 3600 * 1000);
-
-/** Delete job folders (numeric names) older than JOB_DIR_TTL_MS; their jobs are gone from Redis long before. */
-const pruneXaiJobDirs = () => {
-  const now = Date.now();
-  let models = [];
-  try { models = fs.readdirSync(XAI_PATH, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch (e) { return; }
-  models.forEach((m) => {
-    let entries = [];
-    try { entries = fs.readdirSync(path.join(XAI_PATH, m.name), { withFileTypes: true }); } catch (e) { return; }
-    entries.filter((d) => d.isDirectory() && /^\d+$/.test(d.name)).forEach((d) => {
-      const dir = path.join(XAI_PATH, m.name, d.name);
-      try {
-        if (now - fs.statSync(dir).mtimeMs > JOB_DIR_TTL_MS) fs.rmSync(dir, { recursive: true, force: true });
-      } catch (e) { /* ignore */ }
-    });
-  });
-};
+// Job folders are removed after a week by services/retention.js (kind 'xai')
 
 /**
  * Worker operation and arguments for an explanation request (xaiType as used by the queue).
@@ -97,28 +69,6 @@ const xaiJobArgs = (xaiType, config) => {
 
 const xaiLogFile = (xaiType, modelId) => path.join(LOG_PATH, `xai_${xaiType}_${path.basename(String(modelId))}.log`);
 
-/** Direct run: answer with the status at once, the explanation is computed in the background. */
-const runDirect = (xaiType) => (config, callback) => {
-  if (!modelExists(config.modelId)) {
-    return callback({ error: `The given model file ${config.modelId} does not exist` });
-  }
-  let job;
-  try {
-    job = xaiJob(xaiType, config);
-  } catch (e) {
-    return callback({ error: e.message });
-  }
-  xaiStatus.isRunning = true;
-  xaiStatus.config = config;
-  xaiStatus.lastRunAt = Date.now();
-  xaiStatus.lastError = null;
-  python.runCallback(job[0], job[1], { logFile: xaiLogFile(xaiType, config.modelId) }, (err) => {
-    xaiStatus.isRunning = false;
-    xaiStatus.lastError = err ? err.message : null;
-  });
-  return callback(xaiStatus);
-};
-
 /** Queued run: returns the job information. */
 const runQueued = (xaiType) => async (config, ownerId = null) => {
   const { queueXAI } = require('../queue/jobQueue');
@@ -129,7 +79,6 @@ const runQueued = (xaiType) => async (config, ownerId = null) => {
   const jobInfo = await queueXAI({ xaiType, modelId: config.modelId, config, ownerId });
   return {
     success: true,
-    useQueue: true,
     jobId: jobInfo.jobId,
     queueName: jobInfo.queueName,
     position: jobInfo.position,
@@ -139,16 +88,10 @@ const runQueued = (xaiType) => async (config, ownerId = null) => {
 };
 
 module.exports = {
-  getXAIStatus,
   xaiJob,
   xaiJobDir,
-  pruneXaiJobDirs,
   XAI_JOB_FILES,
   xaiLogFile,
-  runSHAP: runDirect('shap'),
-  runLIME: runDirect('lime'),
-  runSHAPForFlow: runDirect('shap-flow'),
-  runLIMEForFlow: runDirect('lime-flow'),
   runSHAPQueued: runQueued('shap'),
   runLIMEQueued: runQueued('lime'),
   runSHAPForFlowQueued: runQueued('shap-flow'),

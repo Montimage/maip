@@ -1,15 +1,10 @@
-/* eslint-disable no-plusplus */
+/**
+ * Model builds (queued on the model-training queue, run by queue/workers.js) and flow features.
+ */
+const fs = require('fs');
+const path = require('path');
+const { REPORT_PATH, TRAINING_PATH } = require('../constants');
 const {
-  REPORT_PATH,
-  LOG_PATH,
-  MODEL_PATH,
-  PREDICTION_PATH,
-  TRAINING_PATH,
-  ATTACKS_PATH,
-} = require('../constants');
-const { startMMTOnline } = require('./mmt');
-const {
-  isFileExist,
   isFileExistSync,
   listFilesAsync,
   createFolderSync,
@@ -18,43 +13,7 @@ const {
 } = require('../utils/fileUtils');
 const { getUniqueId } = require('../utils/utils');
 const python = require('./pythonWorker');
-
-const fs = require('fs');
-const path = require('path');
-const sessionManager = require('../utils/sessionManager');
-
-/**
- * The building status
- */
-const buildingStatus = {
-  isRunning: false, // indicates if the building process is on going
-  lastBuildAt: null, // indicates the started time of the last build
-  lastBuildId: null, // indicates the id of the last build
-  config: null, // the configuration of the last build
-};
-
-/**
- * DEPRECATED: The prediction status - kept for backward compatibility
- * Use predictionSessionManager instead for multi-user support
- */
-const predictingStatus = {
-  isRunning: false, // indicate if the predicting process is ongoing
-  lastPredictedAt: null, // indicate the time started time of the last prediction
-  lastPredictedId: null, // indicate the last prediction id -> to get the result
-  config: null, // the configuration of the last prediction
-};
-
-/**
- * The retrain status
- */
-const retrainStatus = {
-  isRunning: false, // indicate if the retraining process is ongoing
-  lastRetrainAt: null, // indicate the time started time of the last retraining model
-  config: null, // the configuration of the last retraining model
-};
-
-// Get the building status
-const getBuildingStatus = () => buildingStatus;
+const { queueTraining } = require('../queue/jobQueue');
 
 const prepareTraining = (buildConfig, callback) => {
   const {
@@ -113,346 +72,25 @@ const prepareTraining = (buildConfig, callback) => {
 };
 
 /**
- *  Start building a model
- * - Verify if all the dataset exist
- * -
- * @param {Object} buildConfig information needed for building a model
- * Example of buildConfig
- * {
- *  datasets: [
- *    {
- *      datasetId: 'my-dataset-01',
- *      isAttack: true
- *    },
- *    {
- *      datasetId: 'my-dataset-02',
- *      isAttack: false
- *    },
- *  ],
- *  total_sample: '4567',
- *  train_ratio: 0.7,
- *  train_parameters: {
- *    nb_epoch_cnn: 5,
- *    nb_epoch_sae: 2,
- *    batch_size_cnn: 16,
- *    batch_size_sae: 32
- *  }
- * }
- * @param {Function} callback callback function after setting up the building process
- */
-const startBuildingModel = (buildConfig, callback) => {
-  // Generate an Id for the build
-  // Create the location of the build
-  // Generate the build-configuration file. build-config.json
-  // - convert the datasetId to dataPath
-  // - Create the build-config.json file
-  // - execute the command to build the model
-
-  prepareTraining(buildConfig, (ret) => {
-    if (ret.error) {
-      callback({
-        error: `Failed to prepare the training: ${ret.error}`,
-      });
-    } else {
-      console.log(ret);
-      console.log('Start building the model');
-      buildingStatus.isRunning = true;
-      buildingStatus.config = buildConfig;
-      buildingStatus.lastBuildAt = Date.now();
-      buildingStatus.lastBuildId = ret.buildId;
-      const logFilePath = `${LOG_PATH}training_${ret.buildId}.log`;
-      python.runCallback('build', { build_id: ret.buildId, config_path: ret.buildConfig }, { logFile: logFilePath }, (err) => {
-        buildingStatus.isRunning = false;
-        buildingStatus.lastError = err ? err.message : null;
-      });
-      callback(buildingStatus);
-    }
-  });
-};
-
-const getRetrainStatus = () => retrainStatus;
-
-const retrainModel = (retrainConfig, callback) => {
-  const {
-    modelId,
-    trainingDataset,
-    testingDataset,
-    training_parameters,
-  } = retrainConfig;
-  console.log(retrainConfig);
-  if (retrainStatus.isRunning) {
-    console.warn('An building process is on going. Only one process can be run at a time');
-    return callback({
-      error: 'An building process is on going',
-    });
-  }
-
-  const retrainId = getUniqueId();
-  const retrainPath = `${TRAINING_PATH}${retrainId}/`;
-  createFolderSync(retrainPath);
-  console.log(retrainPath);
-  const retrainConfigPath = `${retrainPath}retrain-config.json`;
-  writeTextFile(retrainConfigPath, JSON.stringify(retrainConfig), (error) => {
-    if (error) {
-      console.log('Failed to create retrainConfig file');
-      return callback({
-        error: 'Failed to create retrainConfig file',
-      });
-    }
-  });
-
-  const attacksPath = `${ATTACKS_PATH}${modelId.replace('.h5', '')}/`;
-  const trainingPath = `${TRAINING_PATH}${modelId.replace('.h5', '')}/datasets/`;
-
-  let trainingDatasetFile = null;
-  let testingDatasetFile = null;
-
-  if (isFileExistSync(path.join(attacksPath, trainingDataset))) {
-    trainingDatasetFile = path.join(attacksPath, trainingDataset);
-  } else if (isFileExistSync(path.join(trainingPath, trainingDataset))) {
-    trainingDatasetFile = path.join(trainingPath, trainingDataset);
-  } else {
-    return callback({
-      error: `Invalid training dataset`,
-    });
-  }
-  console.log(path.join(trainingPath, testingDataset));
-  if (isFileExistSync(path.join(trainingPath, testingDataset))) {
-    testingDatasetFile = path.join(trainingPath, testingDataset);
-  } else {
-    return callback({
-      error: `Invalid testing dataset`,
-    });
-  }
-
-  console.log(trainingDatasetFile);
-  console.log(testingDatasetFile);
-
-  const datasetsPath = `${TRAINING_PATH}${retrainId.replace('.h5', '')}/datasets`;
-  createFolderSync(datasetsPath);
-  fs.copyFile(trainingDatasetFile, path.join(datasetsPath, 'Train_samples.csv'), (err) => {
-    if (err) {
-      callback(err);
-    }
-  });
-  fs.copyFile(testingDatasetFile, path.join(datasetsPath, 'Test_samples.csv'), (err) => {
-    if (err) {
-      callback(err);
-    }
-  });
-
-  const inputModelFilePath = `${MODEL_PATH}${modelId}`;
-  if (!fs.existsSync(inputModelFilePath)) {
-    return callback({
-      error: `The given model file ${modelId} does not exist`,
-    });
-  }
-
-  retrainStatus.isRunning = true;
-  retrainStatus.config = retrainConfig;
-  retrainStatus.lastRetrainId = retrainId;
-  retrainStatus.lastRetrainAt = Date.now();
-
-  const logFile = `${LOG_PATH}retraining_${retrainId.replace('.h5', '')}.log`;
-  // Same layout as the queued retrain (queue/workers.js): results at the root of the retrain folder
-  python.runCallback('retrain', {
-    train_csv: trainingDatasetFile,
-    test_csv: testingDatasetFile,
-    out_dir: retrainPath,
-    training_parameters,
-  }, { logFile }, (err) => {
-    retrainStatus.isRunning = false;
-    retrainStatus.lastError = err ? err.message : null;
-  });
-
-  return callback({
-    retrainConfig: retrainConfigPath,
-    retrainId,
-  });
-};
-
-/**
- * Start online prediction process
- * - Read the list of completed report file (which has both .csv and .sem files)
- * - Execute the prediction process for the one that has not been processed (not in the list of processedReports)
- * - Recursive until there is no report to process.
- * @param {String} reportPath Path to the folder where reports are being generated
- * @param {String} modelPath Path to the model which is being used for prediction
- * @param {String} predictionPath Path to the location where the prediction output will be stored
- * @param {String} logPath Path to the log of what's going on with the prediction process
- * @param {Number} currentIndex The index of the report is going to be processed
- */
-const ONLINE_POLL_MS = 1000;
-const startOnlinePrediction = (reportPath, modelPath, predictionPath, logPath, currentIndex) => {
-  if (!predictingStatus.isRunning) {
-    console.log('The online prediction process has been terminated');
-    return;
-  }
-  // Wait (without blocking the event loop) until report number currentIndex and its .sem file,
-  // written when the report is complete, exist
-  const reports = fs.existsSync(reportPath) ? listFilesByTypeAsync(reportPath, '.csv').sort() : [];
-  const currentReport = reports[currentIndex];
-  if (!currentReport || !fs.existsSync(path.join(reportPath, `${currentReport}.sem`))) {
-    setTimeout(() => startOnlinePrediction(reportPath, modelPath, predictionPath, logPath, currentIndex), ONLINE_POLL_MS);
-    return;
-  }
-  const csvPath = path.join(reportPath, currentReport);
-  python.runCallback('predict', { csv_path: csvPath, model: modelPath, result_path: `${predictionPath}/${currentReport}/` }, { logFile: logPath }, (err) => {
-    if (err) console.error(`[Online prediction] ${currentReport}: ${err.message}`);
-    startOnlinePrediction(reportPath, modelPath, predictionPath, logPath, currentIndex + 1);
-  });
-};
-
-/**
- * Start a predicting process
- * - verify if the model exist
- * - verify if the input traffic exist
- * - Execute the MMT to analyze the traffic
- * - on the callback, execute the prediction to get the result
+ * Queues a model build. Checks the datasets and writes trainings/<buildId>/build-config.json
+ * first, so a bad configuration is refused at once. Resolves with { buildId, jobId, queueName,
+ * position, estimatedWait }; rejects with err.status 400 on a bad configuration.
  *
- * @param {Object} predictConfig configuration relates to the predicting process
- * Example of a predictConfig
- * - Analyze a pcap file
- * {
- *  modelId: 'model-001',
- *  inputTraffic: {
- *    type: 'pcapFile',
- *    value: 'my-pcap-file.pcap'
- *  }
- * }
- * - Analyze a dataset
- * {
- *  modelId: 'model-001',
- *  inputTraffic: {
- *    type: 'dataset',
- *    value: 'my-dataset-01'
- *  }
- * }
- * - Analyze a live traffic
- * {
- *  modelId: 'model-001',
- *  inputTraffic: {
- *    type: 'net',
- *    value: 'eth0'
- *  }
- * }
- *
- * - Analyze a report
- * {
- *  modelId: 'model-01',
- *  inputTraffic:{
- *    type: 'report',
- *    value: {
- *      reportId: 'report-tcp_segmented_fpm.pcap-40f5e3ce-d0a7-4cd7-8f98-d9016bbbfd79',
- *      reportFileName: '1675545880.212144_0_tcp_segmented_fpm.pcap.csv'
- *    }
- *  }
- * }
- * @param {Function} callback callback function after setting up the predicting process
+ * buildConfig: { datasets: [{ datasetId, isAttack }, ...], total_sample, training_ratio,
+ *                training_parameters: { nb_epoch_cnn, nb_epoch_sae, batch_size_cnn, batch_size_sae } }
  */
-const startPredicting = async (predictConfig, callback) => {
-  const {
-    modelId,
-    inputTraffic,
-  } = predictConfig;
-  const modelPath = `${MODEL_PATH}${modelId}`;
-  const logFilePath = `${LOG_PATH}predict_`;
-  const predictionId = getUniqueId();
-  const predictionPath = `${PREDICTION_PATH}${predictionId}/`;
-  const logFile = `${logFilePath}${predictionId}.log`;
-  isFileExist(modelPath, async (exist) => {
-    if (!exist) {
-      callback({
-        error: `Model ${modelId} doest not exist`,
-      });
-    } else {
-      const {
-        type,
-        value,
-      } = inputTraffic;
-      switch (type) {
-        case 'report':
-          // eslint-disable-next-line no-case-declarations
-          const csvPath = `${REPORT_PATH}/${value.reportId}/${value.reportFileName}`;
-          isFileExist(csvPath, async (report) => {
-            if (!report) {
-              callback({
-                error: `The input traffic ${JSON.stringify(value)} doest not exist`,
-              });
-            } else {
-              // Create session in session manager
-              const session = sessionManager.createSession('prediction', predictionId, 'offline', { config: predictConfig });
-              
-              python.runCallback('predict', { csv_path: csvPath, model: modelPath, result_path: predictionPath }, { logFile }, () => {
-                sessionManager.completeSession('prediction', predictionId);
-              });
-              
-              // Return session data in legacy format
-              callback({
-                isRunning: session.isRunning,
-                lastPredictedAt: session.createdAt,
-                lastPredictedId: session.sessionId,
-                config: session.config
-              });
-            }
-          });
-          break;
-        case 'online':
-          // Start MMTOnline
-          // eslint-disable-next-line no-case-declarations
-          startMMTOnline(value, (mmtStatus) => {
-            console.log('MMTStatus:');
-            // isRunning: true,
-            // sessionId,
-            // isOnlineMode: true,
-            // startedAt: Date.now(),
-            console.log(mmtStatus);
-            if (mmtStatus && mmtStatus.isRunning) {
-              // MMT has been started, start processing the report
-              // Create session in session manager
-              const session = sessionManager.createSession('prediction', predictionId, 'online', { config: predictConfig });
-              
-              const { sessionId } = mmtStatus;
-              const csvRootPath = `${REPORT_PATH}/report-${sessionId}`;
-              
-              // Return session data in legacy format
-              callback({
-                isRunning: session.isRunning,
-                lastPredictedAt: session.createdAt,
-                lastPredictedId: session.sessionId,
-                config: session.config
-              });
-              
-              startOnlinePrediction(csvRootPath, modelPath, predictionPath, logFile, 0);
-            }
-          });
-          break;
-        case 'pcap':
-          // get the pcap file
-          // move the pcap file to the pcaps/ folder
-          // execute startMMTOffline
-          // analysing based on the result of startMMTOffline
-          break;
-        default:
-          callback({
-            error: `Unsupported input traffic type: ${type}`,
-          });
-          break;
-      }
-    }
+const queueBuild = async (buildConfig, ownerId = null) => {
+  const ret = await new Promise((resolve) => prepareTraining(buildConfig || {}, resolve));
+  if (ret.error) {
+    const err = new Error(`Failed to prepare the training: ${ret.error}`);
+    err.status = 400;
+    throw err;
+  }
+  const job = await queueTraining('build', {
+    buildId: ret.buildId, configPath: ret.buildConfig, config: buildConfig, ownerId,
   });
-
-  // callback(predictingStatus);
+  return { buildId: ret.buildId, ...job };
 };
-/**
- * Get status of the current prediction
- * Returns legacy format for backward compatibility
- */
-const getPredictingStatus = () => {
-  // Return legacy status format from session manager
-  return sessionManager.getLegacyStatus('prediction');
-};
-
 
 /**
  * Flow features of an mmt-probe report folder for the Features page: writes <report>.features.csv
@@ -474,11 +112,6 @@ const extractFeatures = async (outputDir, isMalicious, logFile) => {
 };
 
 module.exports = {
-  getBuildingStatus,
-  startBuildingModel,
-  getRetrainStatus,
-  retrainModel,
-  getPredictingStatus,
-  startPredicting,
+  queueBuild,
   extractFeatures,
 };

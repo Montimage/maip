@@ -1,64 +1,10 @@
 const express = require('express');
 const { setOwner, canAccess, ownsSession, publicJobStatus } = require('../utils/ownership');
-const {
-  getPredictingStatus,
-  startPredicting,
-} = require('../services/deepLearning');
 const { listNetworkInterfaces } = require('../utils/utils');
 const { queuePrediction, getJobStatus } = require('../queue/jobQueue');
 const { v4: uuidv4 } = require('uuid');
 
 const router = express.Router();
-
-/**
- * Use a selectedModel (modelId) to classify an input traffic
- * The input traffic can be from a pcap file, a dataset or a network interface
- * Example of the predictConfig
- * - Analyze a pcap file
- * {
- *  selectedModel: 'model-001',
- *  inputTraffic: {
- *    type: 'pcapFile',
- *    value: 'my-pcap-file.pcap'
- *  }
- * }
- * - Analyze a dataset
- * {
- *  selectedModel: 'model-001',
- *  inputTraffic: {
- *    type: 'dataset',
- *    value: 'my-dataset-01'
- *  }
- * }
- * - Analyze a live traffic
- * {
- *  selectedModel: 'model-001',
- *  inputTraffic: {
- *    type: 'net',
- *    value: 'eth0'
- *  }
- * }
- */
-router.post('/', async (req, res) => {
-  const {
-    predictConfig,
-  } = req.body;
-  if (!predictConfig) {
-    res.status(400).send({
-      error: 'Missing predicting configuration. Please read the docs',
-    });
-  } else {
-    startPredicting(predictConfig, (predictingStatus) => {
-      res.send(predictingStatus);
-    });
-  }
-});
-
-router.get('/', (req, res) => {
-  res.send({
-    predictingStatus: getPredictingStatus(),
-  });
-});
 
 router.get('/interfaces', (req, res) => {
   const networkInterfaces = listNetworkInterfaces();
@@ -81,12 +27,12 @@ router.get('/interfaces', (req, res) => {
 
 /**
  * POST /api/predict/offline
- * Queue-based offline prediction (non-blocking)
- * Body: { modelId: string, reportId: string, reportFileName: string, useQueue?: boolean }
+ * Queues a prediction of an MMT report: { predictionId, jobId, queueName: 'prediction', ... }
+ * Body: { modelId: string, reportId: string, reportFileName: string }
  */
 router.post('/offline', async (req, res) => {
   try {
-    const { modelId, reportId, reportFileName, useQueue } = req.body || {};
+    const { modelId, reportId, reportFileName } = req.body || {};
     
     if (reportId && !canAccess(req, 'report', reportId)) {
       return res.status(404).json({ error: 'Report not found' });
@@ -98,67 +44,29 @@ router.post('/offline', async (req, res) => {
       });
     }
     
-    // Queue-based approach is ENABLED BY DEFAULT
-    // The blocking direct mode shares one global predictor, so only admins may choose it
-    let shouldUseQueue = useQueue !== undefined ? useQueue : true;
-    if (!req.isAdmin) shouldUseQueue = true;
     
-    if (shouldUseQueue) {
-      console.log('[Prediction] Using queue-based processing for model:', modelId);
-      
-      // Generate unique prediction ID
-      const predictionId = `predict-${Date.now()}-${uuidv4().substring(0, 8)}`;
-      
-      // Queue the prediction job
-      setOwner('prediction', predictionId, req.userId);
-      const jobInfo = await queuePrediction({
-        ownerId: req.userId,
-        modelId,
-        reportId,
-        reportFileName,
-        predictionId,
-        priority: 5
-      });
-      
-      return res.json({
-        success: true,
-        useQueue: true,
-        predictionId,
-        jobId: jobInfo.jobId,
-        queueName: jobInfo.queueName,
-        position: jobInfo.position,
-        estimatedWait: jobInfo.estimatedWait,
-        message: 'Prediction job queued successfully'
-      });
-    }
+    // Generate unique prediction ID
+    const predictionId = `predict-${Date.now()}-${uuidv4().substring(0, 8)}`;
     
-    // OLD: Direct processing (blocking) - only if useQueue=false
-    console.log('[Prediction] Using direct processing (blocking) for model:', modelId);
-    
-    // Use existing direct prediction method (legacy)
-    const predictConfig = {
+    // Queue the prediction job
+    setOwner('prediction', predictionId, req.userId);
+    const jobInfo = await queuePrediction({
+      ownerId: req.userId,
       modelId,
-      inputTraffic: {
-        type: 'report',
-        value: { reportId, reportFileName }
-      }
-    };
+      reportId,
+      reportFileName,
+      predictionId,
+      priority: 5
+    });
     
-    startPredicting(predictConfig, (predictingStatus) => {
-      if (predictingStatus.error) {
-        return res.status(500).json({
-          success: false,
-          error: predictingStatus.error
-        });
-      }
-      
-      res.json({
-        success: true,
-        useQueue: false,
-        predictionId: predictingStatus.lastPredictedId,
-        ...predictingStatus,
-        message: 'Prediction started (blocking mode)'
-      });
+    return res.json({
+      success: true,
+      predictionId,
+      jobId: jobInfo.jobId,
+      queueName: jobInfo.queueName,
+      position: jobInfo.position,
+      estimatedWait: jobInfo.estimatedWait,
+      message: 'Prediction job queued successfully'
     });
     
   } catch (error) {

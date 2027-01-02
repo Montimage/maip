@@ -22,7 +22,6 @@ const {
 ruleManager.bootstrap().catch((e) => console.error('[ruleManager] bootstrap error:', e.message));
 const { resolvePcapPath } = require('../utils/pcapResolver');
 const { resolveInside } = require('../utils/safePath');
-const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConverter');
 const {
   formatCommand,
   isValidIface, normalizeExcludeRules, parseIntInRange,
@@ -32,7 +31,8 @@ const SECURITY_OUT_DIR = path.join(__dirname, '../mmt/outputs');
 // Import unified session manager
 const sessionManager = require('../utils/sessionManager');
 // Import queue functions
-const { queueRuleBasedDetection, getJobStatus } = require('../queue/jobQueue');
+const { queueRuleBasedDetection } = require('../queue/jobQueue');
+const { waitForJob } = require('../queue/jobEvents');
 
 // Validates common mmt_security options; returns { error } or normalized values
 function parseSecurityOptions({ excludeRules, cores }) {
@@ -395,30 +395,11 @@ router.post('/rule-based/online/stop', async (req, res) => {
 
 // Running shared (anonymous, sample pcap) rule-based jobs, so concurrent requests wait for one job
 const sharedRuleRuns = new Map();
+const RULE_JOB_TIMEOUT_MS = 10 * 60 * 1000;
 
-/** Waits up to 5 minutes for a queued rule-based job; returns its status (or { status: 'timeout' }). */
-async function waitForRuleJob(jobId) {
-  const maxWaitTime = 5 * 60 * 1000;
-  const pollInterval = 2000;
-  const startTime = Date.now();
-  while (Date.now() - startTime < maxWaitTime) {
-    const status = await getJobStatus(jobId, 'rule-based-detection');
-    if (status.status === 'completed' || status.status === 'failed') return status;
-    await new Promise((resolve) => setTimeout(resolve, pollInterval));
-  }
-  return { status: 'timeout' };
-}
-
-/** Stores a finished rule-based job in its session and sends its alerts. */
+/** Sends the alerts of a finished rule-based job (the worker has updated its session). */
 function sendRuleJobResult(res, sessionId, jobId, status) {
   if (status.status === 'completed') {
-    console.log('[SECURITY] Job completed:', jobId);
-    sessionManager.updateSession('attacks', sessionId, {
-      isRunning: false,
-      outputDir: status.result?.outputDir,
-      outputFile: status.result?.outputFile,
-      ruleVerdicts: status.result?.ruleVerdicts
-    });
     const file = status.result?.outputFile;
     const rawAlerts = file ? parseSecurityCsv(file, MAX_SESSION_ALERTS) : [];
     return res.send({
@@ -432,20 +413,32 @@ function sendRuleJobResult(res, sessionId, jobId, status) {
     });
   }
   if (status.status === 'failed') {
-    console.error('[SECURITY] Job failed:', jobId, status.failedReason);
-    sessionManager.updateSession('attacks', sessionId, { isRunning: false, error: status.failedReason });
     return res.status(500).send(status.failedReason || 'Rule-based detection failed');
   }
+  if (status.status === 'not-found') return res.status(500).send('Rule-based detection job lost');
   return res.status(408).send('Request timeout: Rule-based detection took too long');
 }
 
+/** Replies 202 with the job to follow (GET /api/queue/events/rule-based-detection/:jobId). */
+const sendQueued = (res, sessionId, jobId) => res.status(202).send({
+  ok: true, queued: true, sessionId, jobId, queueName: 'rule-based-detection',
+});
+
+/**
+ * Offline rule-based detection (mmt_security) of a PCAP, on the rule-based-detection queue.
+ * Body: { pcapFile | filePath (admins), verbose?, excludeRules?, cores?, wait? }
+ * wait:false replies 202 { sessionId, jobId, queueName } at once: follow the job, then read
+ * GET /rule-based/alerts?sessionId= (ruleVerdicts are in the job result). Otherwise the reply
+ * is the alerts once the job is done.
+ */
 router.post('/rule-based/offline', async (req, res) => {
   try {
     // Anonymous visitors run on a sample only (see accessPolicy) with the default options, so
     // one shared, cached result per sample answers every anonymous request
     const shared = !!req.isAnonymous;
     const body = shared ? { pcapFile: (req.body || {}).pcapFile } : (req.body || {});
-    const { pcapFile, filePath, verbose = false, useQueue } = body;
+    const { pcapFile, filePath, verbose = false } = body;
+    const wait = (req.body || {}).wait !== false;
     const userId = shared ? null : req.userId;
     const ownerId = shared ? null : req.userId;
     const opts = parseSecurityOptions(body);
@@ -465,134 +458,67 @@ router.post('/rule-based/offline', async (req, res) => {
     if (!inputPath) return res.status(400).send('Missing pcapFile or filePath');
     if (!fs.existsSync(inputPath)) return res.status(404).send(`PCAP not found: ${pcapFile || path.basename(inputPath)}`);
 
-    // Generate unique session ID for this offline detection
-    const sessionId = `security_offline_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    
-    // Queue-based approach is ENABLED BY DEFAULT (always for shared anonymous runs)
-    const shouldUseQueue = shared || (useQueue !== undefined ? useQueue : true);
-    
-    if (shouldUseQueue) {
-      // Anonymous visitors: return the shared result of this sample, or wait for its running job
-      if (shared) {
-        const cached = getShared('rules', pcapFile);
-        if (cached && cached.outputFile && fs.existsSync(cached.outputFile)) {
-          if (!sessionManager.getSession('attacks', cached.sessionId)) {
-            sessionManager.createSession('attacks', cached.sessionId, 'offline', {
-              ownerId: null, pcapFile, outputDir: path.dirname(cached.outputFile), outputFile: cached.outputFile,
-              ruleVerdicts: cached.ruleVerdicts || [], isRunning: false,
-            });
-          }
-          const rawAlerts = parseSecurityCsv(cached.outputFile, MAX_SESSION_ALERTS);
-          return res.send({
-            ok: true, sessionId: cached.sessionId, file: fileName(cached.outputFile),
-            ...alertsPayload(rawAlerts), ruleVerdicts: cached.ruleVerdicts || [], cached: true,
+    // Anonymous visitors: the shared result of this sample, or its running job
+    if (shared) {
+      const cached = getShared('rules', pcapFile);
+      if (cached && cached.outputFile && fs.existsSync(cached.outputFile)) {
+        if (!sessionManager.getSession('attacks', cached.sessionId)) {
+          sessionManager.createSession('attacks', cached.sessionId, 'offline', {
+            ownerId: null, pcapFile, outputDir: path.dirname(cached.outputFile), outputFile: cached.outputFile,
+            ruleVerdicts: cached.ruleVerdicts || [], isRunning: false,
           });
         }
-        const running = sharedRuleRuns.get(pcapFile);
-        if (running) return sendRuleJobResult(res, running.sessionId, running.jobId, await waitForRuleJob(running.jobId));
+        const rawAlerts = parseSecurityCsv(cached.outputFile, MAX_SESSION_ALERTS);
+        return res.send({
+          ok: true, sessionId: cached.sessionId, file: fileName(cached.outputFile),
+          ...alertsPayload(rawAlerts), ruleVerdicts: cached.ruleVerdicts || [], cached: true,
+        });
       }
+      const running = sharedRuleRuns.get(pcapFile);
+      if (running) {
+        if (!wait) return sendQueued(res, running.sessionId, running.jobId);
+        const status = await waitForJob('rule-based-detection', running.jobId, { timeoutMs: RULE_JOB_TIMEOUT_MS });
+        return sendRuleJobResult(res, running.sessionId, running.jobId, status);
+      }
+    }
 
-      console.log('[SECURITY][rule-based][offline] Using queue-based processing for session:', sessionId);
-      
-      // Queue the job
-      const result = await queueRuleBasedDetection({
-        ownerId,
-        pcapFile,
-        filePath: inputPath,
-        sessionId,
-        verbose,
-        excludeRules,
-        cores,
-        priority: 5
-      });
-      
-      const jobId = result.jobId;
-      console.log('[SECURITY] Job queued:', jobId, 'Waiting for completion...');
-      
-      // Create session in session manager
-      sessionManager.createSession('attacks', sessionId, 'offline', {
-        ownerId,
-        pcapFile,
-        filePath: inputPath,
-        outputDir: null, // Will be set by worker
-        outputFile: null,
-        excludeRules,
-        cores,
-        queued: true,
-        jobId: jobId
-      });
+    const sessionId = `security_offline_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const { jobId } = await queueRuleBasedDetection({
+      ownerId,
+      pcapFile,
+      filePath: inputPath,
+      sessionId,
+      verbose,
+      excludeRules,
+      cores,
+      priority: 5
+    });
+    sessionManager.createSession('attacks', sessionId, 'offline', {
+      ownerId,
+      pcapFile,
+      filePath: inputPath,
+      outputDir: path.join(SECURITY_OUT_DIR, `offline-${sessionId}`), // written by the worker
+      outputFile: null,
+      excludeRules,
+      cores,
+      queued: true,
+      jobId
+    });
 
-      if (shared) sharedRuleRuns.set(pcapFile, { sessionId, jobId });
-      const status = await waitForRuleJob(jobId);
-      if (shared) {
+    const done = waitForJob('rule-based-detection', jobId, { timeoutMs: RULE_JOB_TIMEOUT_MS });
+    if (shared) {
+      sharedRuleRuns.set(pcapFile, { sessionId, jobId });
+      done.then((status) => {
         sharedRuleRuns.delete(pcapFile);
         if (status.status === 'completed' && status.result?.outputFile) {
           setShared('rules', pcapFile, {
             sessionId, outputFile: status.result.outputFile, ruleVerdicts: status.result.ruleVerdicts || [],
           });
         }
-      }
-      return sendRuleJobResult(res, sessionId, jobId, status);
+      });
     }
-    
-    // OLD: Direct processing (blocking) - only if useQueue=false
-    console.log('[SECURITY][rule-based][offline] Using direct processing (blocking) for session:', sessionId);
-    
-    const outDir = path.join(SECURITY_OUT_DIR, `offline-${sessionId}`);
-    ensureDir(outDir);
-    // mmt_security cannot inspect TCP/UDP in LINUX_SLL captures: convert them to Ethernet first
-    const pcap = await ensureEthernetPcap(inputPath, outDir, '[SECURITY][pcap-preprocess]');
-    const bin = resolveSecurityBin();
-
-    const args = [];
-    args.push('-t', pcap.path);
-    if (verbose) args.push('-v');
-    if (excludeRules) args.push('-x', String(excludeRules));
-    if (cores) args.push('-c', String(cores));
-    args.push('-f', `${outDir}/`);
-
-    console.log('[SECURITY][rule-based][offline] Executing:', formatCommand(bin, args));
-
-    // Create session in session manager
-    sessionManager.createSession('attacks', sessionId, 'offline', {
-      ownerId,
-      pcapFile,
-      filePath: inputPath,
-      outputDir: outDir,
-      outputFile: null,
-      excludeRules,
-      cores,
-    });
-
-    execFile(bin, args, { cwd: ruleManager.WORKSPACE, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
-      cleanupConvertedPcap(pcap);
-      if (error) {
-        console.error('mmt_security offline error:', stderr || error.message);
-        sessionManager.updateSession('attacks', sessionId, {
-          isRunning: false,
-          error: stderr || error.message
-        });
-        return res.status(500).send(stderr || error.message);
-      }
-      const file = findLatestSecurityCsv(outDir);
-      const payload = alertsPayload(parseSecurityCsv(file, MAX_SESSION_ALERTS));
-      const ruleVerdicts = parseRuleVerdictsFromText(`${stdout}\n${stderr}`);
-      
-      sessionManager.updateSession('attacks', sessionId, {
-        isRunning: false,
-        outputFile: file,
-        ruleVerdicts,
-        alertCount: payload.count
-      });
-      
-      res.send({ 
-        ok: true, 
-        sessionId, 
-        file: fileName(file), 
-        ...payload, 
-        ruleVerdicts 
-      });
-    });
+    if (!wait) return sendQueued(res, sessionId, jobId);
+    return sendRuleJobResult(res, sessionId, jobId, await done);
   } catch (e) {
     res.status(500).send(e.message || 'Failed to run offline rule-based detection');
   }

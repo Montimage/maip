@@ -17,6 +17,7 @@ const ADMIN = [
   ['POST', /^\/build\/?$/],
   ['POST', /^\/retrain(\/|$)/],
   ['GET', /^\/retrain\/(job|predictions)\//],
+  ['DELETE', /^\/retrain\/[^/]+$/],
   ['PUT', /^\/models\/[^/]+$/],
   ['DELETE', /^\/models(\/|$)/],
   // Adversarial attacks (CPU-heavy, write datasets next to the shared models)
@@ -29,8 +30,6 @@ const ADMIN = [
   ['POST', /^\/dpi\/(start\/online|stop)$/],
   ['POST', /^\/security\/rule-based\/online\/(start|stop)$/],
   ['GET', /^\/(predict|dpi)\/interfaces$/],
-  // Legacy prediction endpoint with one global predictor (the UI uses POST /predict/offline)
-  ['POST', /^\/predict\/?$/],
   // Custom mmt-security rules
   ['POST', /^\/security\/rule-based\/rules\/?$/],
   ['PUT', /^\/security\/rule-based\/rules\/[^/]+$/],
@@ -42,6 +41,8 @@ const ADMIN = [
   // AI assistant (spends OpenAI credits) and operations
   ['POST', /^\/assistant\/explain\//],
   ['GET', /^\/queue\/(stats|health)$/],
+  ['GET', /^\/retention$/],
+  ['POST', /^\/retention\/run$/],
 ];
 
 // Analyses anonymous visitors may run, on a sample pcap only (no uploads, no filePath)

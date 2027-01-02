@@ -5,12 +5,8 @@ const router = express.Router();
 const { promisify } = require('util');
 const readdirAsync = promisify(fs.readdir);
 const {
-  getAttacksStatus,
   getCTGANInfo,
   generateCTGAN,
-  performPoisoningCTGAN,
-  performPoisoningRSL,
-  performPoisoningTLF,
 } = require('../services/attacks');
 const {
   ATTACKS_PATH,
@@ -22,12 +18,6 @@ const {
 const {
   replaceDelimiterInCsv,
 } = require('../utils/utils');
-
-router.get('/', (_, res) => {
-  res.send({
-    attacksStatus: getAttacksStatus(),
-  });
-});
 
 router.get('/:modelId/datasets', async (req, res, next) => {
   const { modelId } = req.params;
@@ -69,28 +59,22 @@ router.delete('/:modelId/datasets', async (req, res, next) => {
 });
 
 // Synthetic flows used by the GAN-driven poisoning: status, and (admin) generation in the background
-router.get('/ctgan/:modelId', (req, res) => {
-  res.send(getCTGANInfo(req.params.modelId));
+router.get('/ctgan/:modelId', async (req, res) => {
+  try {
+    res.send(await getCTGANInfo(req.params.modelId));
+  } catch (err) {
+    res.status(500).send({ error: err.message });
+  }
 });
 
-router.post('/ctgan/:modelId', (req, res) => {
+// Queued on the model-training queue: 202 with the jobId to follow (GET /api/queue/events/model-training/:jobId)
+router.post('/ctgan/:modelId', async (req, res) => {
   try {
-    res.status(202).send(generateCTGAN(req.params.modelId, req.body || {}));
+    res.status(202).send(await generateCTGAN(req.params.modelId, req.body || {}, req.userId || null));
   } catch (err) {
     res.status(err.status || 500).send({ error: err.message });
   }
 });
-
-// Direct poisoning (the Attacks page queues attacks with POST /api/queue/attack)
-const poisoning = (configKey, perform, label) => (req, res) => {
-  const config = (req.body || {})[configKey];
-  if (!config) return res.status(400).send({ error: `Missing ${label} attack configuration. Please read the docs` });
-  return perform(config, (status) => res.status(status.error ? 400 : 200).send(status));
-};
-
-router.post('/poisoning/ctgan', poisoning('ctganConfig', performPoisoningCTGAN, 'CTGAN poisoning'));
-router.post('/poisoning/random-swapping-labels', poisoning('randomSwappingLabelsConfig', performPoisoningRSL, 'RSL poisoning'));
-router.post('/poisoning/target-label-flipping', poisoning('targetLabelFlippingConfig', performPoisoningTLF, 'TLF poisoning'));
 
 router.get('/poisoning/:typeAttack/:modelId/download', (req, res, next) => {
   const {

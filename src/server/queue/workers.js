@@ -5,7 +5,9 @@
  * Just import existing functions and call them from workers
  */
 
-const { featureQueue, predictionQueue, ruleBasedQueue, xaiQueue, attackQueue, retrainQueue } = require('./jobQueue');
+const {
+  featureQueue, predictionQueue, ruleBasedQueue, xaiQueue, attackQueue, retrainQueue, trainingQueue,
+} = require('./jobQueue');
 const path = require('path');
 const fs = require('fs');
 
@@ -22,14 +24,11 @@ const {
 const { getUniqueId } = require('../utils/utils');
 const python = require('../services/pythonWorker');
 const { extractFeatures } = require('../services/deepLearning');
-const { xaiJob, xaiLogFile, xaiJobDir, pruneXaiJobDirs } = require('../services/xai');
-const { startMMTOffline, getMMTStatus } = require('../services/mmt');
+const { xaiJob, xaiLogFile, xaiJobDir } = require('../services/xai');
+const { GENERATED_MARKER } = require('../services/retention');
+const { startMMTOffline, waitForMMT } = require('../services/mmt');
 const { resolvePcapPath } = require('../utils/pcapResolver');
-const {
-  performPoisoningCTGAN,
-  performPoisoningRSL,
-  performPoisoningTLF,
-} = require('../services/attacks');
+const { poison } = require('../services/attacks');
 
 // Configuration
 const CONCURRENCY = {
@@ -38,12 +37,14 @@ const CONCURRENCY = {
   ruleBasedDetection: 2,
   xaiExplanations: 1,  // XAI is CPU intensive
   adversarialAttacks: 1,  // Attacks are CPU/memory intensive
-  modelRetraining: 1  // Retraining is very resource intensive
+  modelRetraining: 1,  // Retraining is very resource intensive
+  modelTraining: 1  // Builds and CTGAN: one at a time
 };
 
 // Logging configuration - disable verbose logging in production
 const VERBOSE_LOGGING = process.env.NODE_ENV !== 'production' && process.env.VERBOSE_LOGS === 'true';
 const { setOwner } = require('../utils/ownership');
+const sessionManager = require('../utils/sessionManager');
 const logInfo = (...args) => VERBOSE_LOGGING && console.log(...args);
 const logError = (...args) => console.error(...args);
 
@@ -52,159 +53,81 @@ const logError = (...args) => console.error(...args);
  * 
  * Wraps your existing feature extraction code from routes/features.js
  */
-featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
-  const { pcapFile, sessionId, isMalicious, jobType, userId } = job.data;
-  
-  // Check if this is a DPI job or feature extraction job
-  const isDPIJob = jobType === 'dpi';
-  const jobTypeLabel = isDPIJob ? 'DPI analysis' : 'feature extraction';
-  
-  logInfo(`[Worker] Processing ${jobTypeLabel} job ${job.id} for session ${sessionId}`);
-  
+const MMT_TIMEOUT_MS = 15 * 60 * 1000;
+
+/**
+ * Runs mmt-probe on a PCAP into report-<sessionId>/ and resolves once it has finished; progress
+ * moves from `from` towards `to` meanwhile (the probe gives no progress of its own).
+ */
+async function runMMT(job, { pcapFile, sessionId, userId, ownerId, from, to }) {
+  const status = await new Promise((resolve) => startMMTOffline(pcapFile, resolve, sessionId, true, userId));
+  if (!status || status.error) throw new Error((status && status.error) || 'Failed to start MMT offline');
+  const mmtSessionId = status.sessionId;
+  setOwner('report', `report-${mmtSessionId}`, ownerId || userId);
+  let pct = from;
+  const ticker = setInterval(() => {
+    pct = Math.min(to, pct + Math.max(1, Math.round((to - pct) / 10)));
+    job.progress(pct).catch(() => {});
+  }, 5000);
+  let run;
   try {
-    // Resolve pcap path from samples or user uploads
+    run = await waitForMMT(mmtSessionId, { timeoutMs: MMT_TIMEOUT_MS });
+  } finally {
+    clearInterval(ticker);
+  }
+  if (run && run.isRunning) throw new Error('Traffic analysis timed out');
+  if (run && run.error) throw new Error(`Traffic analysis failed: ${run.error}`);
+  const outputDir = path.join(REPORT_PATH, `report-${mmtSessionId}`);
+  if (!fs.existsSync(outputDir)) throw new Error('Output directory not found after MMT completion');
+  // generated report: removed by the retention of old outputs (unlike the bundled demo reports)
+  try { fs.writeFileSync(path.join(outputDir, GENERATED_MARKER), ''); } catch (e) { /* not critical */ }
+  return { mmtSessionId, outputDir };
+}
+
+featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
+  const { pcapFile, sessionId, isMalicious, jobType, userId, ownerId } = job.data;
+  // DPI jobs (DPI page, POST /api/mmt/offline) only run MMT; feature jobs also extract features
+  const isDPIJob = jobType === 'dpi';
+  logInfo(`[Worker] Processing ${isDPIJob ? 'DPI analysis' : 'feature extraction'} job ${job.id} for session ${sessionId}`);
+
+  try {
     const inputPcap = resolvePcapPath(pcapFile, userId) || path.join(PCAP_PATH, pcapFile);
     if (!fs.existsSync(inputPcap)) {
       throw new Error(`PCAP not found: ${pcapFile}`);
     }
-
     await job.progress(5);
 
-    // For DPI jobs, just run MMT and return session info (no feature extraction)
+    const { mmtSessionId, outputDir } = await runMMT(job, {
+      pcapFile, sessionId, userId, ownerId, from: isDPIJob ? 10 : 20, to: isDPIJob ? 95 : 60,
+    });
     if (isDPIJob) {
-      return new Promise((resolve, reject) => {
-        // Pass custom sessionId to MMT so it uses our DPI session ID
-        // skipLockCheck=true allows concurrent processing with online DPI
-        startMMTOffline(pcapFile, async (status) => {
-          if (status && status.error) {
-            return reject(new Error(status.error));
-          }
-          
-          // Use the custom sessionId from DPI request
-          const mmtSessionId = status.sessionId;
-          if (!mmtSessionId) {
-            return reject(new Error('Failed to start MMT offline'));
-          }
-
-          logInfo(`[Worker] DPI job ${job.id} - MMT started with session: ${mmtSessionId}`);
-          await job.progress(50);
-          
-          const outputDir = path.join(REPORT_PATH, `report-${mmtSessionId}`);
-          setOwner('report', `report-${mmtSessionId}`, job.data.ownerId || job.data.userId);
-          
-          // Poll for MMT completion (optimized intervals)
-          const intervalMs = 5000;
-          const maxAttempts = 60;
-          let attempts = 0;
-          
-          const poll = setInterval(async () => {
-            const s = getMMTStatus(mmtSessionId); // this run, not the last one started
-            const done = !s || !s.isRunning;
-            attempts += 1;
-            
-            const progress = Math.min(50 + (attempts / maxAttempts) * 50, 100);
-            await job.progress(progress);
-            
-            if (done || attempts >= maxAttempts) {
-              clearInterval(poll);
-              
-              if (!fs.existsSync(outputDir)) {
-                logInfo(`[Worker] Waiting for output directory: ${outputDir}`);
-                // Give it a bit more time
-                setTimeout(() => {
-                  if (fs.existsSync(outputDir)) {
-                    logInfo(`[Worker] DPI job ${job.id} completed for session ${mmtSessionId}`);
-                    resolve({
-                      success: true,
-                      sessionId: mmtSessionId,
-                      outputDir: outputDir,
-                      message: 'DPI analysis completed'
-                    });
-                  } else {
-                    reject(new Error('Output directory not found after MMT completion'));
-                  }
-                }, 2000);
-                return;
-              }
-              
-              console.log(`[Worker] DPI job ${job.id} completed for session ${mmtSessionId}`);
-              resolve({
-                success: true,
-                sessionId: mmtSessionId,
-                outputDir: outputDir,
-                message: 'DPI analysis completed'
-              });
-            }
-          }, intervalMs);
-        }, sessionId, true, userId);  // Pass custom sessionId, skipLockCheck=true, and userId
-      });
+      await job.progress(100);
+      logInfo(`[Worker] DPI job ${job.id} completed for session ${mmtSessionId}`);
+      return { success: true, sessionId: mmtSessionId, outputDir, message: 'DPI analysis completed' };
     }
 
-    // For feature extraction jobs, continue with full pipeline
-    return new Promise((resolve, reject) => {
-      // Pass skipLockCheck=true to allow concurrent offline processing
-      // Pass overrideOutputSessionId to use our custom session ID instead of MMT's
-      startMMTOffline(pcapFile, async (status) => {
-        if (status && status.error) {
-          return reject(new Error(status.error));
-        }
-        
-        const { sessionId: mmtSessionId } = status;
-        if (!mmtSessionId) {
-          return reject(new Error('Failed to start MMT offline'));
-        }
-
-        await job.progress(20);
-        
-        const outputDir = path.join(REPORT_PATH, `report-${mmtSessionId}`);
-        setOwner('report', `report-${mmtSessionId}`, job.data.ownerId || job.data.userId);
-        const logFile = path.join(outputDir, `features_${mmtSessionId}.log`);
-        
-        // Poll for MMT completion (optimized intervals for feature extraction)
-        const intervalMs = 3000;  // Faster polling for feature extraction (was 5000)
-        const maxAttempts = 100;  // More attempts for complex processing (was 60)
-        let attempts = 0;
-        
-        const poll = setInterval(async () => {
-          const s = getMMTStatus(mmtSessionId);
-          const done = !s || !s.isRunning;
-          attempts += 1;
-          
-          // Update progress during MMT processing
-          const progress = Math.min(20 + (attempts / maxAttempts) * 40, 60);
-          await job.progress(progress);
-          
-          if (done || attempts >= maxAttempts) {
-            clearInterval(poll);
-            
-            if (!fs.existsSync(outputDir)) {
-              return reject(new Error('Output directory not found'));
-            }
-            
-            try {
-              await job.progress(70);
-              const { csvFile, csvContent, featureCount } = await extractFeatures(outputDir, isMalicious, logFile);
-              await job.progress(100);
-              logInfo(`[Worker] Feature extraction completed for job ${job.id}: ${featureCount} flows`);
-              resolve({
-                success: true,
-                sessionId: mmtSessionId,
-                reportDir: outputDir,
-                csvFile,
-                csvContent,
-                featureCount,
-                message: 'Feature extraction completed'
-              });
-            } catch (e) {
-              reject(new Error(`Feature extraction failed: ${e.message}`));
-            }
-          }
-        }, intervalMs);
-      }, sessionId, true, userId);  // Pass custom sessionId from feature extraction, skipLockCheck=true, and userId
-    });
-    
+    await job.progress(70);
+    const logFile = path.join(outputDir, `features_${mmtSessionId}.log`);
+    let extracted;
+    try {
+      extracted = await extractFeatures(outputDir, isMalicious, logFile);
+    } catch (e) {
+      throw new Error(`Feature extraction failed: ${e.message}`);
+    }
+    const { csvFile, csvContent, featureCount } = extracted;
+    await job.progress(100);
+    logInfo(`[Worker] Feature extraction completed for job ${job.id}: ${featureCount} flows`);
+    return {
+      success: true,
+      sessionId: mmtSessionId,
+      reportDir: outputDir,
+      csvFile,
+      csvContent,
+      featureCount,
+      message: 'Feature extraction completed'
+    };
   } catch (error) {
-    logError(`[Worker] Feature extraction failed for job ${job.id}:`, error);
+    logError(`[Worker] ${isDPIJob ? 'DPI analysis' : 'Feature extraction'} failed for job ${job.id}:`, error);
     throw error;
   }
 });
@@ -353,6 +276,9 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
     await job.progress(100);
     
     logInfo(`[Worker] Rule-based detection job ${job.id} completed for session ${sessionId}`);
+    // GET /api/security/rule-based/{status,alerts}?sessionId= read the session
+    sessionManager.updateSession('attacks', sessionId, { outputDir: outDir, outputFile: file, ruleVerdicts });
+    sessionManager.completeSession('attacks', sessionId);
     
     return {
       success: true,
@@ -365,6 +291,8 @@ ruleBasedQueue.process('detect', CONCURRENCY.ruleBasedDetection, async (job) => 
     
   } catch (error) {
     console.error(`[Worker] Rule-based detection failed for job ${job.id}:`, error);
+    sessionManager.updateSession('attacks', sessionId, { error: error.message });
+    sessionManager.completeSession('attacks', sessionId);
     throw error;
   }
 });
@@ -431,7 +359,6 @@ xaiQueue.process('*', CONCURRENCY.xaiExplanations, async (job) => {
     }
     await job.progress(100);
     logInfo(`[Worker] ${xaiType.toUpperCase()} job ${job.id} completed for model ${modelId}`);
-    setImmediate(pruneXaiJobDirs);
     return {
       success: true,
       xaiType,
@@ -464,82 +391,24 @@ xaiQueue.on('failed', (job, err) => {
  */
 attackQueue.process('*', CONCURRENCY.adversarialAttacks, async (job) => {
   const { modelId, selectedAttack, poisoningRate, targetClass } = job.data;
-  
   logInfo(`[Worker] Processing ${selectedAttack} attack job ${job.id} for model ${modelId}`);
-  
+  await job.progress(10);
+  let result;
   try {
-    await job.progress(10);
-    
-    return new Promise((resolve, reject) => {
-      const executeAttack = (callback) => {
-        switch (selectedAttack) {
-          case 'ctgan':
-            const ctganConfig = {
-              poisoningAttacksConfig: {
-                modelId,
-                poisoningRate,
-              },
-            };
-            performPoisoningCTGAN(ctganConfig, callback, { wait: true });
-            break;
-          case 'rsl':
-            const rslConfig = {
-              poisoningAttacksConfig: {
-                modelId,
-                poisoningRate,
-              },
-            };
-            performPoisoningRSL(rslConfig, callback, { wait: true });
-            break;
-          case 'tlf':
-            const tlfConfig = {
-              poisoningAttacksConfig: {
-                modelId,
-                poisoningRate,
-              },
-              targetClass,
-            };
-            performPoisoningTLF(tlfConfig, callback, { wait: true });
-            break;
-          default:
-            callback({ error: `Unknown attack type: ${selectedAttack}` });
-        }
-      };
-      
-      executeAttack(async (result) => {
-        if (result.error) {
-          return reject(new Error(`Attack failed: ${result.error}`));
-        }
-        
-        await job.progress(100);
-        
-        logInfo(`[Worker] ${selectedAttack} attack job ${job.id} completed for model ${modelId}`);
-        
-        resolve({
-          success: true,
-          selectedAttack,
-          modelId,
-          poisoningRate,
-          result,
-          message: `${selectedAttack.toUpperCase()} attack completed successfully`
-        });
-      });
-      
-      // Update progress periodically while running
-      const progressInterval = setInterval(async () => {
-        const currentProgress = await job.progress();
-        if (currentProgress < 90) {
-          await job.progress(currentProgress + 10);
-        } else {
-          clearInterval(progressInterval);
-        }
-      }, 5000);
-    });
-    
+    result = await poison(selectedAttack, { modelId, poisoningRate, targetClass });
   } catch (error) {
-    console.error(`[Worker] ${selectedAttack} attack job ${job.id} failed:`, error);
-    throw error;
+    console.error(`[Worker] ${selectedAttack} attack job ${job.id} failed:`, error.message);
+    throw new Error(`Attack failed: ${error.message}`);
   }
+  await job.progress(100);
+  return {
+    success: true,
+    selectedAttack,
+    modelId,
+    poisoningRate,
+    result,
+    message: `${String(selectedAttack).toUpperCase()} attack completed successfully`
+  };
 });
 
 attackQueue.on('completed', (job, result) => {
@@ -576,7 +445,9 @@ retrainQueue.process('retrain', CONCURRENCY.modelRetraining, async (job) => {
       modelId,
       trainingDataset,
       testingDataset,
-      training_parameters
+      training_parameters,
+      ownerId: job.data.ownerId || null, // GET /api/retrain/predictions, DELETE /api/retrain/:id
+      createdAt: Date.now(),
     };
     
     const retrainConfigPath = path.join(retrainPath, 'retrain-config.json');
@@ -646,6 +517,58 @@ retrainQueue.on('completed', (job, result) => {
 
 retrainQueue.on('failed', (job, err) => {
   console.error(`[Queue] Retrain job ${job.id} failed:`, err.message);
+});
+
+/**
+ * Model training worker: builds (job data: buildId, configPath, config) and CTGAN synthetic flows
+ * (job data: model, args). One job at a time, so concurrent requests wait in the queue.
+ */
+async function buildModel(job) {
+  const { buildId, configPath, config } = job.data;
+  const statusFile = path.join(TRAINING_PATH, buildId, 'buildingStatus.json');
+  // read by the models list (lastBuildAt) and the model page
+  const writeStatus = (extra) => fs.writeFileSync(statusFile, JSON.stringify({
+    lastBuildAt: job.processedOn || Date.now(), lastBuildId: buildId, config, ...extra,
+  }));
+  writeStatus({ isRunning: true });
+  try {
+    await python.run('build', { build_id: buildId, config_path: configPath }, {
+      logFile: path.join(LOG_PATH, `training_${buildId}.log`),
+      onProgress: (pct) => job.progress(Math.min(Math.max(pct, 1), 99)).catch(() => {}),
+    });
+  } catch (error) {
+    writeStatus({ isRunning: false, lastError: error.message });
+    throw error;
+  }
+  if (!fs.existsSync(path.join(MODEL_PATH, `${buildId}.h5`))) {
+    writeStatus({ isRunning: false, lastError: 'no model file' });
+    throw new Error(`The build ${buildId} finished without a model: see training_${buildId}.log`);
+  }
+  writeStatus({ isRunning: false, lastError: null });
+  await job.progress(100);
+  return { buildId, modelId: `${buildId}.h5` };
+}
+
+async function generateCTGAN(job) {
+  const { model, args } = job.data;
+  await python.run('ctgan_generate', args, {
+    logFile: path.join(LOG_PATH, `ctgan_${model}.log`),
+    onProgress: (pct) => job.progress(Math.min(Math.max(pct, 1), 99)).catch(() => {}),
+  });
+  await job.progress(100);
+  return { model };
+}
+
+// One processor for every job type: Bull adds up the concurrency of named processors
+const TRAINING_JOBS = { build: buildModel, ctgan: generateCTGAN };
+trainingQueue.process('*', CONCURRENCY.modelTraining, (job) => {
+  const run = TRAINING_JOBS[job.name];
+  if (!run) throw new Error(`Unknown training job type: ${job.name}`);
+  return run(job);
+});
+
+trainingQueue.on('failed', (job, err) => {
+  console.error(`[Queue] Training job ${job.id} (${job.name}) failed:`, err.message);
 });
 
 console.log('[Workers] Started with concurrency:', CONCURRENCY);

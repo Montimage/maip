@@ -1,22 +1,13 @@
 /**
- * Job events for GET /api/queue/events/:queueName/:jobId (Server-Sent Events).
- * Bull publishes progress/completion of every job through Redis ("global:" events), so this works
- * whether the workers run in this process or elsewhere. Listeners get only the job id and re-read
- * the job (getJobStatus), which also applies the ownership rules of the status endpoint.
+ * Job events for GET /api/queue/events/:queueName/:jobId (Server-Sent Events) and for routes that
+ * wait for a job (waitForJob). Bull publishes progress/completion of every job through Redis
+ * ("global:" events), so this works whether the workers run in this process or elsewhere.
+ * Listeners get only the job id and re-read the job (getJobStatus), which also applies the
+ * ownership rules of the status endpoint.
  */
 const { EventEmitter } = require('events');
-const {
-  featureQueue, predictionQueue, ruleBasedQueue, xaiQueue, attackQueue, retrainQueue,
-} = require('./jobQueue');
+const { QUEUES, getJobStatus } = require('./jobQueue');
 
-const QUEUES = {
-  'feature-extraction': featureQueue,
-  prediction: predictionQueue,
-  'rule-based-detection': ruleBasedQueue,
-  'xai-explanations': xaiQueue,
-  'adversarial-attacks': attackQueue,
-  'model-retraining': retrainQueue,
-};
 const TERMINAL = new Set(['completed', 'failed', 'not-found']);
 
 const bus = new EventEmitter();
@@ -41,4 +32,31 @@ const subscribe = (queueName, jobId, onEvent) => {
   return () => bus.off(key, onEvent);
 };
 
-module.exports = { QUEUES, TERMINAL, subscribe };
+/**
+ * Resolves with the job status once it is completed/failed/not-found, or { status: 'timeout' }
+ * after timeoutMs. Subscribes before the first read, so a job ending in between is not missed.
+ */
+const waitForJob = (queueName, jobId, { timeoutMs = 5 * 60 * 1000 } = {}) => new Promise((resolve) => {
+  let done = false;
+  let unsubscribe = () => {};
+  const finish = (status) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    unsubscribe();
+    resolve(status);
+  };
+  const check = async () => {
+    try {
+      const status = await getJobStatus(jobId, queueName);
+      if (TERMINAL.has(status.status)) finish(status);
+    } catch (e) {
+      finish({ status: 'failed', failedReason: e.message });
+    }
+  };
+  const timer = setTimeout(() => finish({ status: 'timeout' }), timeoutMs);
+  unsubscribe = subscribe(queueName, jobId, (ev) => { if (ev !== 'progress') check(); });
+  check();
+});
+
+module.exports = { QUEUES, TERMINAL, subscribe, waitForJob };

@@ -128,8 +128,9 @@ test('signed-in users run offline analyses but not admin endpoints', async () =>
   for (const [m, p] of [['POST', '/api/build'], ['DELETE', '/api/models'], ['DELETE', '/api/models/m1'], ['PUT', '/api/models/m1'],
     ['POST', '/api/online/start'], ['POST', '/api/dpi/start/online'], ['GET', '/api/predict/interfaces'],
     ['POST', '/api/assistant/explain/xai'], ['GET', '/api/queue/stats'], ['POST', '/api/retrain/offline'],
-    ['POST', '/api/attacks/poisoning/gan'], ['POST', '/api/queue/attack'], ['POST', '/api/dpi/stop'],
-    ['POST', '/api/online/stop'], ['GET', '/api/online/status'], ['POST', '/api/predict'],
+    ['POST', '/api/attacks/ctgan/m1'], ['POST', '/api/queue/attack'], ['POST', '/api/dpi/stop'],
+    ['POST', '/api/online/stop'], ['GET', '/api/online/status'], ['DELETE', '/api/retrain/r1'],
+    ['GET', '/api/retention'], ['POST', '/api/retention/run'],
     ['POST', '/api/security/rule-based/online/stop'], ['GET', '/api/edges'], ['POST', '/api/edges'],
     ['GET', '/api/edges/e1/status'], ['POST', '/api/edges/e1/provision'], ['POST', '/api/edges/e1/sessions'],
     ['DELETE', '/api/edges/e1'], ['GET', '/api/edges/e1/sessions/s1/alerts']]) {

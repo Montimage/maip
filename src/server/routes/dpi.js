@@ -1,11 +1,11 @@
 const express = require('express');
-const { setOwner, ownsSession } = require('../utils/ownership');
+const { ownsSession } = require('../utils/ownership');
 const { getShared, setShared } = require('../utils/sampleCache');
 const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const { REPORT_PATH } = require('../constants');
-const { startMMTOffline, startMMTOnline, stopMMT, getMMTStatus } = require('../services/mmt');
+const { startMMTOnline, stopMMT, getMMTStatus } = require('../services/mmt');
 const { listFilesByTypeAsync } = require('../utils/fileUtils');
 const { interfaceExist } = require('../utils/utils');
 const { queueFeatureExtraction, getJobStatus } = require('../queue/jobQueue');
@@ -720,7 +720,7 @@ router.get('/status', async (req, res, next) => {
 // POST /api/dpi/start/offline - Start DPI analysis on a PCAP file
 router.post('/start/offline', async (req, res) => {
   try {
-    const { pcapFile, useQueue } = req.body;
+    const { pcapFile } = req.body;
     const userId = req.userId; // From identifyUser middleware
     
     if (!pcapFile) {
@@ -753,72 +753,45 @@ router.post('/start/offline', async (req, res) => {
       }
     }
 
-    // Queue-based approach is ENABLED BY DEFAULT for better performance with 30+ users
-    // (always for anonymous visitors, so their run is recorded as the shared one)
-    const shouldUseQueue = shared || (useQueue !== undefined ? useQueue : true);
     // Shared runs have no owner: every visitor can read them
     const ownerId = shared ? null : userId;
     
-    if (shouldUseQueue) {
-      console.log('[DPI] Using queue-based processing for:', pcapFile);
-      
-      const sessionId = `dpi_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      
-      // Queue the DPI job (reuse feature extraction queue for now)
-      const result = await queueFeatureExtraction({
-        pcapFile,
-        sessionId,
-        isMalicious: null,
-        priority: 5,
-        jobType: 'dpi', // Mark as DPI job
-        userId: ownerId, // Pass userId for path resolution (samples need none)
-        ownerId,
-      });
-      if (shared) setShared('dpi', pcapFile, sessionId);
-      
-      const jobId = result.jobId;
-      console.log('[DPI] Job queued:', jobId, 'Session:', sessionId);
-      
-      // Create session in session manager
-      sessionManager.createSession('dpi', sessionId, 'offline', {
-        ownerId,
-        pcapFile,
-        interface: null,
-        hierarchyData: null,
-        trafficData: [],
-        queued: true,
-        jobId: jobId
-      });
-      
-      // Return immediately with session ID (non-blocking)
-      return res.json({ 
-        success: true, 
-        sessionId: sessionId,
-        queued: true,
-        jobId: jobId,
-        message: 'DPI analysis queued. Use /api/dpi/data?sessionId=' + sessionId + ' to get results when ready.'
-      });
-    }
+    const sessionId = `dpi_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     
-    // OLD: Direct processing (blocking) - only if useQueue=false
-    console.log('[DPI] Using direct processing (blocking) for:', pcapFile);
-    startMMTOffline(pcapFile, async (status) => {
-      if (status.error) {
-        return res.status(500).json({ error: status.error });
-      }
-      
-      setOwner('report', `report-${status.sessionId}`, req.userId);
-      // Create session in session manager
-      sessionManager.createSession('dpi', status.sessionId, 'offline', {
-        ownerId: req.userId,
-        pcapFile,
-        interface: null,
-        hierarchyData: null,
-        trafficData: [],
-      });
-      
-      res.json({ success: true, sessionId: status.sessionId });
-    }, null, false, userId);
+    // Queue the DPI job (reuse feature extraction queue for now)
+    const result = await queueFeatureExtraction({
+      pcapFile,
+      sessionId,
+      isMalicious: null,
+      priority: 5,
+      jobType: 'dpi', // Mark as DPI job
+      userId: ownerId, // Pass userId for path resolution (samples need none)
+      ownerId,
+    });
+    if (shared) setShared('dpi', pcapFile, sessionId);
+    
+    const jobId = result.jobId;
+    console.log('[DPI] Job queued:', jobId, 'Session:', sessionId);
+    
+    // Create session in session manager
+    sessionManager.createSession('dpi', sessionId, 'offline', {
+      ownerId,
+      pcapFile,
+      interface: null,
+      hierarchyData: null,
+      trafficData: [],
+      queued: true,
+      jobId: jobId
+    });
+    
+    // Return immediately with session ID (non-blocking)
+    return res.json({ 
+      success: true, 
+      sessionId: sessionId,
+      queued: true,
+      jobId: jobId,
+      message: 'DPI analysis queued. Use /api/dpi/data?sessionId=' + sessionId + ' to get results when ready.'
+    });
   } catch (error) {
     console.error('[DPI] Error starting offline analysis:', error);
     res.status(500).json({ error: error.message });

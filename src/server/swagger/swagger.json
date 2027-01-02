@@ -127,47 +127,12 @@
         "parameters" : [ {
           "name" : "sessionId",
           "in" : "query",
-          "required" : false,
+          "required" : true,
           "description" : "Run to report (404 if unknown or not yours)",
-          "schema" : { "type" : "string" }
-        } ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/mmtStatus"
-                }
-              }
-            }
+          "schema" : {
+            "type" : "string"
           }
-        }
-      }
-    },
-    "/mmt/offline" : {
-      "post" : {
-        "tags" : [ "mmt" ],
-        "summary" : "Start analysing a pcap file",
-        "description" : "Analysing a pcap file",
-        "operationId" : "runMMTOffline",
-        "requestBody" : {
-          "description" : "The name of the pcap file",
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "fileName" : {
-                    "type" : "string",
-                    "example" : "tcp_bbc-out-of-order.pcap"
-                  }
-                }
-              }
-            }
-          },
-          "required" : true
-        },
+        } ],
         "responses" : {
           "200" : {
             "description" : "Successful operation",
@@ -180,7 +145,78 @@
             }
           },
           "400" : {
-            "description" : "Cannot launch MMT Tool"
+            "description" : "Missing sessionId"
+          }
+        }
+      }
+    },
+    "/mmt/offline" : {
+      "post" : {
+        "tags" : [ "mmt" ],
+        "summary" : "Queue an MMT analysis of a pcap file",
+        "description" : "Queues mmt-probe on the pcap (feature-extraction queue, DPI job); the report is report-<sessionId>. Follow the job with GET /queue/events/{queueName}/{jobId} (Server-Sent Events) or /queue/status/{queueName}/{jobId}.",
+        "operationId" : "runMMTOffline",
+        "requestBody" : {
+          "description" : "The name of the pcap file",
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "fileName" : {
+                    "type" : "string",
+                    "example" : "tcp_bbc-out-of-order.pcap"
+                  },
+                  "filePath" : {
+                    "type" : "string",
+                    "description" : "Online capture slice under the pcap folder (admins)"
+                  },
+                  "outputSessionId" : {
+                    "type" : "string",
+                    "description" : "Name of the report (report-<outputSessionId>)"
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Analysis queued",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "jobId" : {
+                      "type" : "string"
+                    },
+                    "queueName" : {
+                      "type" : "string"
+                    },
+                    "position" : {
+                      "type" : "integer"
+                    },
+                    "estimatedWait" : {
+                      "type" : "object"
+                    },
+                    "sessionId" : {
+                      "type" : "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Missing fileName or invalid outputSessionId / filePath"
+          },
+          "403" : {
+            "description" : "filePath without admin rights, or outputSessionId of another user's report"
+          },
+          "404" : {
+            "description" : "Unknown pcap file"
           }
         }
       }
@@ -327,29 +363,10 @@
       }
     },
     "/build/" : {
-      "get" : {
-        "tags" : [ "models" ],
-        "summary" : "The building model process status",
-        "description" : "Get the status of building model process",
-        "operationId" : "getBuildingStatus",
-        "parameters" : [ ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/buildingStatus"
-                }
-              }
-            }
-          }
-        }
-      },
       "post" : {
         "tags" : [ "models" ],
-        "summary" : "Start building a model",
-        "description" : "Request building a model",
+        "summary" : "Queue a model build (admins only)",
+        "description" : "Checks the datasets, writes the build configuration and queues the build on the model-training queue (one job at a time, builds and CTGAN). The model is models/<buildId>.h5 once the job has completed. Follow the job with GET /queue/events/{queueName}/{jobId} (Server-Sent Events) or /queue/status/{queueName}/{jobId}.",
         "operationId" : "requestBuildModel",
         "requestBody" : {
           "content" : {
@@ -362,113 +379,35 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
-            "description" : "Successful operation",
+          "202" : {
+            "description" : "Build queued",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/buildingStatus"
+                  "type" : "object",
+                  "properties" : {
+                    "jobId" : {
+                      "type" : "string"
+                    },
+                    "queueName" : {
+                      "type" : "string"
+                    },
+                    "position" : {
+                      "type" : "integer"
+                    },
+                    "estimatedWait" : {
+                      "type" : "object"
+                    },
+                    "buildId" : {
+                      "type" : "string"
+                    }
+                  }
                 }
               }
             }
           },
-          "500" : {
-            "description" : "Failed to process building a model"
-          }
-        }
-      }
-    },
-    "/retrain/" : {
-      "get" : {
-        "tags" : [ "models" ],
-        "summary" : "The retraining model process status",
-        "description" : "Get the status of retraining model process",
-        "operationId" : "getRetrainStatus",
-        "parameters" : [ ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/retrainStatus"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post" : {
-        "tags" : [ "models" ],
-        "summary" : "Retraining models using different training datasets",
-        "description" : "Retraining models using different training datasets",
-        "operationId" : "requestRetrainModel",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/retrainConfig"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/retrainStatus"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "Failed to process retraining a model"
-          }
-        }
-      }
-    },
-    "/retrain/{modelId}" : {
-      "post" : {
-        "tags" : [ "models" ],
-        "summary" : "Retraining a specific model using different training datasets",
-        "description" : "Retraining a specific model using different training datasets",
-        "operationId" : "requestRetrainADModel",
-        "parameters" : [ {
-          "name" : "modelId",
-          "in" : "path",
-          "description" : "Name of the model file to return",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "example" : "sae-dense-cicids2017.h5"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/retrainADConfig"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/retrainStatus"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "Failed to process retraining a model"
+          "400" : {
+            "description" : "Bad configuration (unknown dataset, fewer than 2 datasets)"
           }
         }
       }
@@ -496,9 +435,6 @@
                   },
                   "training_parameters" : {
                     "$ref" : "#/components/schemas/trainingParameters"
-                  },
-                  "useQueue" : {
-                    "type" : "boolean"
                   }
                 }
               }
@@ -957,58 +893,6 @@
         }
       }
     },
-    "/predict/" : {
-      "get" : {
-        "tags" : [ "predictions" ],
-        "summary" : "The prediction process status",
-        "description" : "Get the status of the latest prediction process",
-        "operationId" : "getPredictionStatus",
-        "parameters" : [ ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/predictingStatus"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post" : {
-        "tags" : [ "predictions" ],
-        "summary" : "Start predicting",
-        "description" : "Request predicting for an input traffic",
-        "operationId" : "requestPredicting",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/predictConfig"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/predictingStatus"
-                }
-              }
-            }
-          },
-          "500" : {
-            "description" : "Failed to process a prediction"
-          }
-        }
-      }
-    },
     "/predict/interfaces" : {
       "get" : {
         "tags" : [ "predictions" ],
@@ -1062,10 +946,6 @@
                   "reportFileName" : {
                     "type" : "string",
                     "example" : "1675893004.993760_0_honeypot.pcap.csv"
-                  },
-                  "useQueue" : {
-                    "type" : "boolean",
-                    "example" : true
                   }
                 }
               }
@@ -1200,32 +1080,11 @@
         }
       }
     },
-    "/xai/" : {
-      "get" : {
-        "tags" : [ "xai" ],
-        "summary" : "The XAI process status",
-        "description" : "Get the status of the latest XAI process",
-        "operationId" : "getXAIStatus",
-        "parameters" : [ ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/xaiStatus"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/xai/shap" : {
       "post" : {
         "tags" : [ "xai" ],
         "summary" : "Start explaining the model using SHAP",
-        "description" : "Request producing explanations of a model using SHAP",
+        "description" : "Request producing explanations of a model using SHAP. Queued on the xai-explanations queue; results with GET /xai/jobs/{jobId}/{file}.",
         "operationId" : "requestSHAP",
         "requestBody" : {
           "content" : {
@@ -1239,11 +1098,25 @@
         },
         "responses" : {
           "200" : {
-            "description" : "Successful operation",
+            "description" : "Explanation queued",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/xaiStatus"
+                  "type" : "object",
+                  "properties" : {
+                    "jobId" : {
+                      "type" : "string"
+                    },
+                    "queueName" : {
+                      "type" : "string"
+                    },
+                    "position" : {
+                      "type" : "integer"
+                    },
+                    "estimatedWait" : {
+                      "type" : "object"
+                    }
+                  }
                 }
               }
             }
@@ -1303,7 +1176,7 @@
       "post" : {
         "tags" : [ "xai" ],
         "summary" : "Start explaining the model using LIME",
-        "description" : "Request producing explanations of a model using LIME",
+        "description" : "Request producing explanations of a model using LIME. Queued on the xai-explanations queue; results with GET /xai/jobs/{jobId}/{file}.",
         "operationId" : "requestLIME",
         "requestBody" : {
           "content" : {
@@ -1317,11 +1190,25 @@
         },
         "responses" : {
           "200" : {
-            "description" : "Successful operation",
+            "description" : "Explanation queued",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/xaiStatus"
+                  "type" : "object",
+                  "properties" : {
+                    "jobId" : {
+                      "type" : "string"
+                    },
+                    "queueName" : {
+                      "type" : "string"
+                    },
+                    "position" : {
+                      "type" : "integer"
+                    },
+                    "estimatedWait" : {
+                      "type" : "object"
+                    }
+                  }
                 }
               }
             }
@@ -1381,7 +1268,7 @@
       "post" : {
         "tags" : [ "xai" ],
         "summary" : "Run SHAP for specific flow",
-        "description" : "Generate SHAP explanations for a specific network flow",
+        "description" : "Generate SHAP explanations for a specific network flow. Queued on the xai-explanations queue; results with GET /xai/jobs/{jobId}/{file}.",
         "operationId" : "shapFlow",
         "requestBody" : {
           "content" : {
@@ -1406,25 +1293,25 @@
         },
         "responses" : {
           "200" : {
-            "description" : "Successful operation"
-          }
-        }
-      }
-    },
-    "/attacks/" : {
-      "get" : {
-        "tags" : [ "attacks" ],
-        "summary" : "The attack injection process status",
-        "description" : "Get the status of the process of performing adversarial attacks",
-        "operationId" : "getAttacks",
-        "parameters" : [ ],
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
+            "description" : "Explanation queued",
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/attacksStatus"
+                  "type" : "object",
+                  "properties" : {
+                    "jobId" : {
+                      "type" : "string"
+                    },
+                    "queueName" : {
+                      "type" : "string"
+                    },
+                    "position" : {
+                      "type" : "integer"
+                    },
+                    "estimatedWait" : {
+                      "type" : "object"
+                    }
+                  }
                 }
               }
             }
@@ -1436,135 +1323,105 @@
       "get" : {
         "tags" : [ "attacks" ],
         "summary" : "Synthetic flows of a model for GAN-driven poisoning",
-        "description" : "Whether attacks/<model>/ctgan_samples.csv exists, its size, and the state of a running generation",
+        "description" : "Whether attacks/<model>/ctgan_samples.csv exists, its size, and its generation job (jobId, isRunning while queued or running)",
         "operationId" : "getCTGANDataset",
         "parameters" : [ {
-          "name" : "modelId", "in" : "path", "required" : true,
-          "schema" : { "type" : "string", "example" : "sae-dense-cicids2017.h5" }
+          "name" : "modelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "example" : "sae-dense-cicids2017.h5"
+          }
         } ],
         "responses" : {
           "200" : {
             "description" : "Successful operation",
-            "content" : { "application/json" : { "schema" : { "type" : "object", "properties" : {
-              "exists" : { "type" : "boolean" },
-              "samples" : { "type" : "integer" },
-              "createdAt" : { "type" : "number" },
-              "isRunning" : { "type" : "boolean" },
-              "lastError" : { "type" : "string", "nullable" : true }
-            } } } }
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "exists" : {
+                      "type" : "boolean"
+                    },
+                    "samples" : {
+                      "type" : "integer"
+                    },
+                    "createdAt" : {
+                      "type" : "number"
+                    },
+                    "isRunning" : {
+                      "type" : "boolean"
+                    },
+                    "lastError" : {
+                      "type" : "string",
+                      "nullable" : true
+                    },
+                    "jobId" : {
+                      "type" : "string"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },
       "post" : {
         "tags" : [ "attacks" ],
         "summary" : "Generate synthetic flows with a CTGAN (admins only)",
-        "description" : "Fits a CTGAN on the training flows of sourceClass (default 1, malicious) and writes samples that look like that class but carry the other label. Runs in the background and takes minutes on CPU; poll the GET endpoint. The CTGAN poisoning attack then adds rate% of these flows to the training set.",
+        "description" : "Fits a CTGAN on the training flows of sourceClass (default 1, malicious) and writes samples that look like that class but carry the other label. Queued on the model-training queue (one job at a time) and takes minutes on CPU; follow the jobId with GET /queue/events/model-training/{jobId}. The CTGAN poisoning attack then adds rate% of these flows to the training set.",
         "operationId" : "generateCTGANDataset",
         "parameters" : [ {
-          "name" : "modelId", "in" : "path", "required" : true,
-          "schema" : { "type" : "string", "example" : "sae-dense-cicids2017.h5" }
+          "name" : "modelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "example" : "sae-dense-cicids2017.h5"
+          }
         } ],
         "requestBody" : {
-          "content" : { "application/json" : { "schema" : { "type" : "object", "properties" : {
-            "epochs" : { "type" : "integer", "default" : 100, "minimum" : 1, "maximum" : 1000 },
-            "samples" : { "type" : "integer", "description" : "Default: as many as the training set", "minimum" : 10, "maximum" : 100000 },
-            "sourceClass" : { "type" : "integer", "enum" : [ 0, 1 ], "default" : 1 }
-          } } } }
-        },
-        "responses" : {
-          "202" : { "description" : "Generation started" },
-          "400" : { "description" : "Invalid parameters" },
-          "404" : { "description" : "Unknown model" },
-          "409" : { "description" : "A generation is already running for this model" }
-        }
-      }
-    },
-    "/attacks/poisoning/ctgan" : {
-      "post" : {
-        "tags" : [ "attacks" ],
-        "summary" : "Perform poisoning attacks with CTGAN",
-        "description" : "Perform poisoning attacks with CTGAN",
-        "operationId" : "performPoisoningCTGAN",
-        "requestBody" : {
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/ctganConfig"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/attacksStatus"
+                "type" : "object",
+                "properties" : {
+                  "epochs" : {
+                    "type" : "integer",
+                    "default" : 100,
+                    "minimum" : 1,
+                    "maximum" : 1000
+                  },
+                  "samples" : {
+                    "type" : "integer",
+                    "description" : "Default: as many as the training set",
+                    "minimum" : 10,
+                    "maximum" : 100000
+                  },
+                  "sourceClass" : {
+                    "type" : "integer",
+                    "enum" : [ 0, 1 ],
+                    "default" : 1
+                  }
                 }
               }
             }
           }
-        }
-      }
-    },
-    "/attacks/poisoning/random-swapping-labels" : {
-      "post" : {
-        "tags" : [ "attacks" ],
-        "summary" : "Perform poisoning RSL attack by randomly choosing two samples of the training dataset and swapping their labels",
-        "description" : "Perform random swapping labels attack",
-        "operationId" : "performRandomSwappingLabels",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/randomSwappingLabelsConfig"
-              }
-            }
-          },
-          "required" : true
         },
         "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/attacksStatus"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/attacks/poisoning/target-label-flipping" : {
-      "post" : {
-        "tags" : [ "attacks" ],
-        "summary" : "Perform poisoning TLF attack by flipping labels of some samples from one class to the target class",
-        "description" : "Perform target label flipping attack",
-        "operationId" : "performTargetLabelFlipping",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/targetLabelFlippingConfig"
-              }
-            }
+          "202" : {
+            "description" : "Generation started"
           },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "Successful operation",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/attacksStatus"
-                }
-              }
-            }
+          "400" : {
+            "description" : "Invalid parameters"
+          },
+          "404" : {
+            "description" : "Unknown model"
+          },
+          "409" : {
+            "description" : "A generation is already running for this model"
           }
         }
       }
@@ -1786,7 +1643,7 @@
       "post" : {
         "tags" : [ "security" ],
         "summary" : "Run offline rule-based detection",
-        "description" : "Analyze PCAP file with rule-based detection",
+        "description" : "Queues mmt_security on the PCAP (rule-based-detection queue). With wait:false the reply is the job; otherwise the alerts once the job is done. Follow the job with GET /queue/events/{queueName}/{jobId} (Server-Sent Events) or /queue/status/{queueName}/{jobId}.",
         "operationId" : "runRuleBasedOffline",
         "requestBody" : {
           "content" : {
@@ -1794,12 +1651,34 @@
               "schema" : {
                 "type" : "object",
                 "properties" : {
-                  "pcapFile" : {"type" : "string"},
-                  "filePath" : {"type" : "string"},
-                  "useQueue" : {"type" : "boolean"},
-                  "verbose" : {"type" : "boolean"},
-                  "excludeRules" : {"description" : "Rule ids to skip: array of ids or comma-separated string (e.g. \"1,5,20\")", "oneOf" : [ {"type" : "array", "items" : {"type" : "integer"}}, {"type" : "string"} ]},
-                  "cores" : {"type" : "number"}
+                  "pcapFile" : {
+                    "type" : "string"
+                  },
+                  "filePath" : {
+                    "type" : "string"
+                  },
+                  "verbose" : {
+                    "type" : "boolean"
+                  },
+                  "excludeRules" : {
+                    "description" : "Rule ids to skip: array of ids or comma-separated string (e.g. \"1,5,20\")",
+                    "oneOf" : [ {
+                      "type" : "array",
+                      "items" : {
+                        "type" : "integer"
+                      }
+                    }, {
+                      "type" : "string"
+                    } ]
+                  },
+                  "cores" : {
+                    "type" : "number"
+                  },
+                  "wait" : {
+                    "type" : "boolean",
+                    "default" : true,
+                    "description" : "false: reply 202 at once with the job, then read GET /security/rule-based/alerts?sessionId= (ruleVerdicts are in the job result)"
+                  }
                 }
               }
             }
@@ -1807,7 +1686,46 @@
         },
         "responses" : {
           "200" : {
-            "description" : "Analysis complete"
+            "description" : "Alerts of the PCAP (wait true, or a cached shared result of a sample)"
+          },
+          "202" : {
+            "description" : "Detection queued (wait:false)",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "jobId" : {
+                      "type" : "string"
+                    },
+                    "queueName" : {
+                      "type" : "string"
+                    },
+                    "position" : {
+                      "type" : "integer"
+                    },
+                    "estimatedWait" : {
+                      "type" : "object"
+                    },
+                    "sessionId" : {
+                      "type" : "string"
+                    },
+                    "queued" : {
+                      "type" : "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad options or missing pcapFile"
+          },
+          "404" : {
+            "description" : "Unknown PCAP"
+          },
+          "408" : {
+            "description" : "Still running after 10 minutes (wait true)"
           }
         }
       }
@@ -2217,9 +2135,17 @@
               "schema" : {
                 "type" : "object",
                 "properties" : {
-                  "pcapFile" : {"type" : "string"},
-                  "isMalicious" : {"type" : "boolean"},
-                  "useQueue" : {"type" : "boolean"}
+                  "pcapFile" : {
+                    "type" : "string"
+                  },
+                  "isMalicious" : {
+                    "type" : "boolean"
+                  },
+                  "wait" : {
+                    "type" : "boolean",
+                    "default" : true,
+                    "description" : "false: reply 202 { queued, jobId, sessionId } at once"
+                  }
                 }
               }
             }
@@ -2233,10 +2159,18 @@
                 "schema" : {
                   "type" : "object",
                   "properties" : {
-                    "ok" : {"type" : "boolean"},
-                    "sessionId" : {"type" : "string"},
-                    "csvFile" : {"type" : "string"},
-                    "jobId" : {"type" : "string"}
+                    "ok" : {
+                      "type" : "boolean"
+                    },
+                    "sessionId" : {
+                      "type" : "string"
+                    },
+                    "csvFile" : {
+                      "type" : "string"
+                    },
+                    "jobId" : {
+                      "type" : "string"
+                    }
                   }
                 }
               }
@@ -2281,7 +2215,8 @@
           "in" : "path",
           "required" : true,
           "schema" : {
-            "type" : "string"
+            "type" : "string",
+            "enum" : [ "feature-extraction", "prediction", "rule-based-detection", "xai-explanations", "adversarial-attacks", "model-retraining", "model-training" ]
           }
         }, {
           "name" : "jobId",
@@ -2335,8 +2270,9 @@
               "schema" : {
                 "type" : "object",
                 "properties" : {
-                  "pcapFile" : {"type" : "string"},
-                  "useQueue" : {"type" : "boolean"}
+                  "pcapFile" : {
+                    "type" : "string"
+                  }
                 }
               }
             }
@@ -3157,14 +3093,36 @@
         "description" : "text/event-stream: a `status` event with the same body as GET /queue/status/{queueName}/{jobId} now and on every progress, completion or failure; the stream ends when the job is completed or failed. Comments (`: ping`) keep the connection open. 404 for unknown jobs and jobs of other users.",
         "operationId" : "getJobEvents",
         "parameters" : [ {
-          "name" : "queueName", "in" : "path", "required" : true,
-          "schema" : { "type" : "string", "enum" : [ "feature-extraction", "prediction", "rule-based-detection", "xai-explanations", "adversarial-attacks", "model-retraining" ] }
+          "name" : "queueName",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "feature-extraction", "prediction", "rule-based-detection", "xai-explanations", "adversarial-attacks", "model-retraining", "model-training" ]
+          }
         }, {
-          "name" : "jobId", "in" : "path", "required" : true, "schema" : { "type" : "string" }
+          "name" : "jobId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
-          "200" : { "description" : "Event stream", "content" : { "text/event-stream" : { "schema" : { "type" : "string", "example" : "event: status\ndata: {\"jobId\":\"12\",\"status\":\"completed\",\"progress\":100}\n\n" } } } },
-          "404" : { "description" : "Unknown job, or job of another user" }
+          "200" : {
+            "description" : "Event stream",
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string",
+                  "example" : "event: status\ndata: {\"jobId\":\"12\",\"status\":\"completed\",\"progress\":100}\n\n"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown job, or job of another user"
+          }
         }
       }
     },
@@ -3308,6 +3266,166 @@
           }
         }
       }
+    },
+    "/retrain/{retrainId}" : {
+      "delete" : {
+        "tags" : [ "models" ],
+        "summary" : "Delete a retrain folder (admins)",
+        "description" : "Removes trainings/<retrainId>/ of a retrain (see the result of its job).",
+        "operationId" : "deleteRetrain",
+        "parameters" : [ {
+          "name" : "retrainId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Deleted"
+          },
+          "404" : {
+            "description" : "Unknown retrain"
+          }
+        }
+      }
+    },
+    "/retention" : {
+      "get" : {
+        "tags" : [ "queue" ],
+        "summary" : "Retention of old outputs (admins)",
+        "description" : "Days each kind of generated output is kept (0 = forever; RETENTION_<KIND>_DAYS, RETENTION_DAYS), the run interval and the last run. Models, their training folders, the bundled demo reports and the shared results of the samples are never removed.",
+        "operationId" : "getRetention",
+        "responses" : {
+          "200" : {
+            "description" : "Settings and last run",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "enabled" : {
+                      "type" : "boolean"
+                    },
+                    "intervalHours" : {
+                      "type" : "number"
+                    },
+                    "days" : {
+                      "type" : "object",
+                      "properties" : {
+                        "predictions" : {
+                          "type" : "number"
+                        },
+                        "reports" : {
+                          "type" : "number"
+                        },
+                        "security" : {
+                          "type" : "number"
+                        },
+                        "trainings" : {
+                          "type" : "number"
+                        },
+                        "xai" : {
+                          "type" : "number"
+                        },
+                        "attacks" : {
+                          "type" : "number"
+                        },
+                        "logs" : {
+                          "type" : "number"
+                        }
+                      }
+                    },
+                    "lastRun" : {
+                      "type" : "object",
+                      "nullable" : true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/retention/run" : {
+      "post" : {
+        "tags" : [ "queue" ],
+        "summary" : "Remove old outputs now (admins)",
+        "operationId" : "runRetention",
+        "parameters" : [ {
+          "name" : "dryRun",
+          "in" : "query",
+          "schema" : {
+            "type" : "boolean"
+          },
+          "description" : "List what would be removed, delete nothing"
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Result of the run",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "dryRun" : {
+                      "type" : "boolean"
+                    },
+                    "days" : {
+                      "type" : "object",
+                      "properties" : {
+                        "predictions" : {
+                          "type" : "number"
+                        },
+                        "reports" : {
+                          "type" : "number"
+                        },
+                        "security" : {
+                          "type" : "number"
+                        },
+                        "trainings" : {
+                          "type" : "number"
+                        },
+                        "xai" : {
+                          "type" : "number"
+                        },
+                        "attacks" : {
+                          "type" : "number"
+                        },
+                        "logs" : {
+                          "type" : "number"
+                        }
+                      }
+                    },
+                    "deleted" : {
+                      "type" : "object",
+                      "additionalProperties" : {
+                        "type" : "integer"
+                      }
+                    },
+                    "freedBytes" : {
+                      "type" : "integer"
+                    },
+                    "items" : {
+                      "type" : "object",
+                      "description" : "dryRun: names per kind"
+                    },
+                    "errors" : {
+                      "type" : "array",
+                      "items" : {
+                        "type" : "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components" : {
@@ -3439,46 +3557,6 @@
           }
         }
       },
-      "buildingStatus" : {
-        "type" : "object",
-        "properties" : {
-          "isRunning" : {
-            "type" : "boolean",
-            "example" : true
-          },
-          "lastBuildId" : {
-            "type" : "string",
-            "example" : "5f4ffd91-69ba-4f1c-985d-c3a7f238e8b5"
-          },
-          "config" : {
-            "$ref" : "#/components/schemas/buildConfig"
-          },
-          "lastBuildAt" : {
-            "type" : "string",
-            "example" : "1694705577544"
-          }
-        }
-      },
-      "predictingStatus" : {
-        "type" : "object",
-        "properties" : {
-          "isRunning" : {
-            "type" : "boolean",
-            "example" : true
-          },
-          "lastPredictedId" : {
-            "type" : "string",
-            "example" : "5f4ffd91-69ba-4f1c-985d-c3a7f238e8b5"
-          },
-          "config" : {
-            "$ref" : "#/components/schemas/predictConfig"
-          },
-          "lastPredictedAt" : {
-            "type" : "string",
-            "example" : "1694705577544"
-          }
-        }
-      },
       "trainingParameters" : {
         "type" : "object",
         "properties" : {
@@ -3543,26 +3621,6 @@
                 "$ref" : "#/components/schemas/trainingParameters"
               }
             }
-          }
-        }
-      },
-      "retrainStatus" : {
-        "type" : "object",
-        "properties" : {
-          "isRunning" : {
-            "type" : "boolean",
-            "example" : true
-          },
-          "config" : {
-            "$ref" : "#/components/schemas/retrainConfig"
-          },
-          "lastRetrainId" : {
-            "type" : "string",
-            "example" : "422e5a74-6b14-4ced-a630-b777fbfbb50c"
-          },
-          "lastRetrainAt" : {
-            "type" : "string",
-            "example" : "1694699830518"
           }
         }
       },
@@ -3645,26 +3703,6 @@
                 }
               }
             }
-          }
-        }
-      },
-      "xaiStatus" : {
-        "type" : "object",
-        "properties" : {
-          "isRunning" : {
-            "type" : "boolean",
-            "example" : true
-          },
-          "config" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/shapConfig"
-            }, {
-              "$ref" : "#/components/schemas/limeConfig"
-            } ]
-          },
-          "lastRunAt" : {
-            "type" : "string",
-            "example" : "1694699830518"
           }
         }
       },
@@ -3769,32 +3807,6 @@
                 "example": "1"
               }
             }
-          }
-        }
-      },
-      "attacksStatus": {
-        "type": "object",
-        "properties": {
-          "isRunning": {
-            "type": "boolean",
-            "example": true
-          },
-          "config": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ctganConfig"
-              },
-              {
-                "$ref": "#/components/schemas/randomSwappingLabelsConfig"
-              },
-              {
-                "$ref": "#/components/schemas/targetLabelFlippingConfig"
-              }
-            ]
-          },
-          "lastRunAt": {
-            "type": "string",
-            "example": "1694699830518"
           }
         }
       },

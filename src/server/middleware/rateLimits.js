@@ -18,9 +18,9 @@ const JOB_ROUTES = [
   /^\/dpi\/start\/offline$/,
   /^\/security\/rule-based\/offline$/,
   /^\/features\/extract$/,
-  /^\/predict(\/offline)?\/?$/,
+  /^\/predict\/offline$/,
   /^\/xai\//,
-  /^\/attacks\/poisoning\//,
+  /^\/attacks\/ctgan\//,
   /^\/queue\/attack$/,
 ];
 

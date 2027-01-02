@@ -6,11 +6,6 @@ const { canAccess, ownsSession } = require('../utils/ownership');
 const router = express.Router();
 
 const {
-  getXAIStatus,
-  runSHAP,
-  runLIME,
-  runLIMEForFlow,
-  runSHAPForFlow,
   runSHAPQueued,
   runLIMEQueued,
   runSHAPForFlowQueued,
@@ -25,42 +20,31 @@ const {
 
 const getLabelsListXAI = (modelId) => AD_OUTPUT_LABELS_SHORT;
 
-router.get('/', (_, res) => {
-  res.send({
-    xaiStatus: getXAIStatus(),
-  });
-});
-
 /**
- * Run an explanation: queued by default, or directly with useQueue:false (the reply is the status
- * at once; poll GET /api/xai). Bad configurations get 400, an unknown model or prediction 404.
+ * Queues an explanation: { jobId, queueName: 'xai-explanations', ... }; results with
+ * GET /api/xai/jobs/:jobId/:file. Bad configurations get 400, an unknown model or prediction 404.
  */
-const explain = (configKey, runQueued, runDirect, label) => async (req, res) => {
+const explain = (configKey, runQueued, label) => async (req, res) => {
   const config = req.body && req.body[configKey];
   if (!config) return res.status(400).send({ error: `Missing ${label} configuration. Please read the docs` });
   if (config.predictionId && !canAccess(req, 'prediction', config.predictionId)) {
     return res.status(404).send({ error: 'Prediction not found' });
   }
   const statusOf = (msg) => (/does not exist/.test(msg) ? 404 : 400);
-  if (req.body.useQueue !== false) {
-    try {
-      return res.json(await runQueued(config, req.userId || null));
-    } catch (error) {
-      // validation errors (unknown model, missing fields) are plain Errors; Redis/queue failures are not
-      console.error(`[XAI] ${label}:`, error.message);
-      return res.status(/does not exist|[Mm]issing|[Uu]nknown|required/.test(error.message) ? statusOf(error.message) : 500)
-        .send({ error: error.message });
-    }
+  try {
+    return res.json(await runQueued(config, req.userId || null));
+  } catch (error) {
+    // validation errors (unknown model, missing fields) are plain Errors; Redis/queue failures are not
+    console.error(`[XAI] ${label}:`, error.message);
+    return res.status(/does not exist|[Mm]issing|[Uu]nknown|required/.test(error.message) ? statusOf(error.message) : 500)
+      .send({ error: error.message });
   }
-  return runDirect(config, (status) => (status.error
-    ? res.status(statusOf(status.error)).send(status)
-    : res.send(status)));
 };
 
-router.post('/shap', explain('shapConfig', runSHAPQueued, runSHAP, 'SHAP'));
-router.post('/lime', explain('limeConfig', runLIMEQueued, runLIME, 'LIME'));
-router.post('/shap/flow', explain('shapFlowConfig', runSHAPForFlowQueued, runSHAPForFlow, 'SHAP flow'));
-router.post('/lime/flow', explain('limeFlowConfig', runLIMEForFlowQueued, runLIMEForFlow, 'LIME flow'));
+router.post('/shap', explain('shapConfig', runSHAPQueued, 'SHAP'));
+router.post('/lime', explain('limeConfig', runLIMEQueued, 'LIME'));
+router.post('/shap/flow', explain('shapFlowConfig', runSHAPForFlowQueued, 'SHAP flow'));
+router.post('/lime/flow', explain('limeFlowConfig', runLIMEForFlowQueued, 'LIME flow'));
 
 /** Send xai/<model>/<file>, or 404. */
 const sendXaiFile = (res, modelId, file, what) => {
