@@ -259,10 +259,11 @@ class ComparePage extends Component {
 
               <Panel title="Summary" description="Key metrics averaged over both classes, and the better model for each">
                 <Row gutter={[16, 16]}>
-                  <Col xs={24} lg={12}>
+                  <Col xs={24} xxl={12}>
                     <Table
                       size="small"
                       pagination={false}
+                      scroll={{ x: 'max-content' }}
                       dataSource={summary}
                       columns={[
                         { title: 'Metric', dataIndex: 'metric', key: 'metric', render: (t) => <strong>{t}</strong> },
@@ -273,18 +274,19 @@ class ComparePage extends Component {
                       ]}
                     />
                   </Col>
-                  <Col xs={24} lg={12} style={{ minWidth: 0 }}>
+                  <Col xs={24} xxl={12} style={{ minWidth: 0 }}>
                     <Column
                       data={chartData}
                       xField="metric"
                       yField="value"
                       seriesField="model"
                       isGroup={true}
-                      height={240}
+                      height={260}
+                      appendPadding={[20, 0, 0, 0]}
                       columnStyle={{ radius: [8, 8, 0, 0] }}
                       color={[colors.primary, colors.success]}
-                      legend={{ position: 'top-right' }}
-                      label={{ position: 'top', style: { fill: 'rgba(128, 128, 128, 0.85)' }, formatter: (d) => d.value.toFixed(3) }}
+                      legend={{ position: 'bottom' }}
+                      label={{ position: 'top', style: { fill: 'rgba(128, 128, 128, 0.85)', fontSize: 11 }, formatter: (d) => d.value.toFixed(3) }}
                       yAxis={{ max: 1, label: { formatter: (v) => `${(v * 100).toFixed(0)}%` } }}
                       tooltip={{ formatter: (d) => ({ name: d.model, value: `${(d.value * 100).toFixed(2)}%` }) }}
                     />
