@@ -35,6 +35,8 @@ const edgesRouter = require('./routes/edges');
 
 // Initialize queue workers (this starts all background workers)
 require('./queue/workers');
+// Removal of old generated outputs (services/retention.js)
+require('./services/retention').startRetention();
 
 const app = express();
 var compression = require('compression');
@@ -123,6 +125,7 @@ app.use('/api/queue', queueRouter);
 app.use('/api/dpi', dpiRouter);
 app.use('/api/network', networkRouter);
 app.use('/api/edges', edgesRouter);
+app.use('/api/retention', require('./routes/retention'));
 
 // Swagger UI documentation
 // Swagger UI. "Try it out" is on for local installs; public deployments set
