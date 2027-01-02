@@ -51,6 +51,12 @@ tcpdump rewrites them as classic pcap).
    "context" features, and writes `models/sae-dense-cicids2017.h5` and `trainings/sae-dense-cicids2017/`
    (small Train/Test samples for the pages; metrics on the whole test part in
    `results/evaluation_full_test.json`).
+   One model per attack family, so users can compare them with the all-attacks model:
+   ```
+   for e in dos portscan bruteforce web bot; do
+     python pretrained_model.py --experiment $e --model-id sae-dense-cicids2017-$e
+   done
+   ```
 
 ## Slices
 

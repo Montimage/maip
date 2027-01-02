@@ -1,0 +1,69 @@
+{
+ "experiment": "dos",
+ "fit_seconds": 53.6,
+ "threshold_raw": 0.4935455210506916,
+ "test": {
+  "threshold": 0.5,
+  "n": 122648,
+  "positives": 57244,
+  "tp": 57244,
+  "fp": 0,
+  "fn": 0,
+  "tn": 65404,
+  "recall": 1.0,
+  "fpr": 0.0,
+  "precision": 1.0,
+  "precision_at_base_rate": 1.0,
+  "base_rate": 0.01,
+  "roc_auc": 1.0,
+  "pr_auc": 1.0,
+  "per_attack": {
+   "BENIGN": {
+    "flows": 65404,
+    "false_alarm_rate": 0.0
+   },
+   "DDoS": {
+    "flows": 46131,
+    "recall": 1.0
+   },
+   "DoS GoldenEye": {
+    "flows": 6142,
+    "recall": 1.0
+   },
+   "DoS Slowhttptest": {
+    "flows": 1864,
+    "recall": 1.0
+   },
+   "DoS slowloris": {
+    "flows": 3107,
+    "recall": 1.0
+   }
+  }
+ },
+ "generalization": {
+  "threshold": 0.5,
+  "n": 65168,
+  "positives": 58788,
+  "tp": 58788,
+  "fp": 0,
+  "fn": 0,
+  "tn": 6380,
+  "recall": 1.0,
+  "fpr": 0.0,
+  "precision": 1.0,
+  "precision_at_base_rate": 1.0,
+  "base_rate": 0.01,
+  "roc_auc": 1.0,
+  "pr_auc": 1.0,
+  "per_attack": {
+   "BENIGN": {
+    "flows": 6380,
+    "false_alarm_rate": 0.0
+   },
+   "DoS Hulk": {
+    "flows": 58788,
+    "recall": 1.0
+   }
+  }
+ }
+}

@@ -1,0 +1,61 @@
+{
+ "experiment": "web",
+ "fit_seconds": 32.0,
+ "threshold_raw": 0.9567664563655853,
+ "test": {
+  "threshold": 0.5,
+  "n": 57280,
+  "positives": 1066,
+  "tp": 1065,
+  "fp": 0,
+  "fn": 1,
+  "tn": 56214,
+  "recall": 0.99906191369606,
+  "fpr": 0.0,
+  "precision": 1.0,
+  "precision_at_base_rate": 1.0,
+  "base_rate": 0.01,
+  "roc_auc": 1.0,
+  "pr_auc": 1.0,
+  "per_attack": {
+   "BENIGN": {
+    "flows": 56214,
+    "false_alarm_rate": 0.0
+   },
+   "Web Attack \u0096 Brute Force": {
+    "flows": 726,
+    "recall": 1.0
+   },
+   "Web Attack \u0096 XSS": {
+    "flows": 340,
+    "recall": 0.9970588235294118
+   }
+  }
+ },
+ "generalization": {
+  "threshold": 0.5,
+  "n": 6404,
+  "positives": 24,
+  "tp": 7,
+  "fp": 0,
+  "fn": 17,
+  "tn": 6380,
+  "recall": 0.2916666666666667,
+  "fpr": 0.0,
+  "precision": 1.0,
+  "precision_at_base_rate": 1.0,
+  "base_rate": 0.01,
+  "roc_auc": 0.9764955590386625,
+  "pr_auc": 0.5392596589497116,
+  "per_attack": {
+   "BENIGN": {
+    "flows": 6380,
+    "false_alarm_rate": 0.0
+   },
+   "Web Attack \u0096 Sql Injection": {
+    "flows": 24,
+    "recall": 0.2916666666666667
+   }
+  }
+ }
+}

@@ -1,0 +1,35 @@
+{
+ "experiment": "bruteforce",
+ "fit_seconds": 55.6,
+ "threshold_raw": 0.6618276089429855,
+ "test": {
+  "threshold": 0.5,
+  "n": 100104,
+  "positives": 4660,
+  "tp": 4659,
+  "fp": 1,
+  "fn": 1,
+  "tn": 95443,
+  "recall": 0.9997854077253219,
+  "fpr": 1.0477347973680903e-05,
+  "precision": 0.9997854077253219,
+  "precision_at_base_rate": 0.9989635951647705,
+  "base_rate": 0.01,
+  "roc_auc": 0.9999999977516421,
+  "pr_auc": 0.9999999539600356,
+  "per_attack": {
+   "BENIGN": {
+    "flows": 95444,
+    "false_alarm_rate": 1.0477347973680903e-05
+   },
+   "FTP-Patator": {
+    "flows": 2716,
+    "recall": 1.0
+   },
+   "SSH-Patator": {
+    "flows": 1944,
+    "recall": 0.9994855967078189
+   }
+  }
+ }
+}

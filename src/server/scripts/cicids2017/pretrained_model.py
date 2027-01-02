@@ -14,6 +14,8 @@ Writes, under src/server/deep-learning/:
       evaluation_full_test.json: metrics on the whole test part, per attack and for unseen attacks
 
 Usage: python pretrained_model.py [--experiment all] [--model-id sae-dense-cicids2017] [--epochs 15]
+One model per attack family: --experiment dos --model-id sae-dense-cicids2017-dos (likewise portscan,
+bruteforce, web, bot).
 """
 import argparse
 import json
@@ -35,6 +37,16 @@ import training  # noqa: E402
 from evaluation import binary_metrics  # noqa: E402
 
 FEATURE_SET = 'context'
+# what each experiment's model detects (experiments.json has the windows)
+SCOPES = {
+    'all': 'one model for DoS/DDoS, PortScan, brute force, web attacks and bot',
+    'dos': 'DoS/DDoS only (LOIC DDoS, GoldenEye, Slowloris, Slowhttptest)',
+    'ddos': 'DDoS only (LOIC)',
+    'portscan': 'PortScan only (nmap)',
+    'bruteforce': 'brute force only (FTP-Patator, SSH-Patator)',
+    'web': 'web attacks only (brute force, XSS)',
+    'bot': 'botnet only (Ares)',
+}
 LABEL = training.LABEL
 
 
@@ -115,9 +127,8 @@ def main():
 
     windows = lambda part: sorted(set(split.get(part, [])))
     build_config = {
-        'description': 'Pretrained on CIC-IDS2017: one model for DoS/DDoS, PortScan, brute force, web attacks and '
-                       'bot. Train_samples/Test_samples are small samples; metrics on the whole test part are in '
-                       'results/evaluation_full_test.json.',
+        'description': f'Pretrained on CIC-IDS2017: {SCOPES.get(a.experiment, a.experiment)}. Train_samples/Test_samples '
+                       'are small samples; metrics on the whole test part are in results/evaluation_full_test.json.',
         'datasets': [{'csvPath': f'cicids2017/features/{n}.csv', 'isAttack': '-benign-' not in n}
                      for n in windows('train') + windows('val')],
         'training_ratio': 0.7,
