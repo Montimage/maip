@@ -677,8 +677,21 @@ function aggregateTrafficData(trafficTimeSeries, windowSize = 1, isOnlineMode = 
 
 // GET /api/dpi/status - Get current DPI analysis status
 // ?sessionId=<id>: whether that offline analysis is still queued or running (owner, or shared samples)
+/** Whether a DPI session is still producing data: its queue job (offline) or the live probe (online). */
+const sessionRunning = async (session) => {
+  if (!session) return false;
+  if (session.mode === 'offline') {
+    if (!session.jobId) return false;
+    const job = await getJobStatus(session.jobId, 'feature-extraction');
+    return !!job && ['waiting', 'active', 'delayed'].includes(job.status);
+  }
+  const live = getMMTStatus();
+  return !!(live && live.isOnlineMode && live.isRunning);
+};
+
 router.get('/status', async (req, res, next) => {
-  const mmtStatus = getMMTStatus();
+  const live = getMMTStatus();
+  const liveRunning = !!(live && live.isOnlineMode && live.isRunning);
   const { sessionId } = req.query;
   if (sessionId) {
     const session = sessionManager.getSession('dpi', String(sessionId));
@@ -694,12 +707,13 @@ router.get('/status', async (req, res, next) => {
     }
   }
   // dpiState holds the live (online) capture: only admins see it
+  // (other users' offline runs are not reported: they are followed per session)
   if (!req.isAdmin) {
-    return res.json({ isRunning: false, mode: null, sessionId: null, mmtRunning: mmtStatus.isRunning });
+    return res.json({ isRunning: false, mode: null, sessionId: null, mmtRunning: false });
   }
   res.json({
     ...dpiState,
-    mmtRunning: mmtStatus.isRunning,
+    mmtRunning: liveRunning,
   });
 });
 
@@ -918,9 +932,6 @@ router.get('/data', async (req, res) => {
   try {
     const { sessionId } = req.query;
     
-    // Get MMT status to check if analysis is still running
-    const mmtStatus = getMMTStatus();
-    
     // Determine which session to use
     let session;
     if (sessionId) {
@@ -1108,7 +1119,8 @@ router.get('/data', async (req, res) => {
     session.hierarchyData = hierarchy;
     session.trafficData = aggregatedTraffic;
     session.lastUpdate = new Date().toISOString();
-    session.isRunning = mmtStatus.isRunning;
+    const running = await sessionRunning(session);
+    session.isRunning = running;
     
     // Update in session manager if it's a managed session
     if (sessionId) {
@@ -1116,7 +1128,7 @@ router.get('/data', async (req, res) => {
         hierarchyData: hierarchy,
         trafficData: aggregatedTraffic,
         cumulativeStatistics: statistics,
-        isRunning: mmtStatus.isRunning
+        isRunning: running
       });
     }
     
@@ -1135,7 +1147,7 @@ router.get('/data', async (req, res) => {
   } catch (error) {
     console.error('[DPI] Error fetching data:', error);
     console.error('[DPI] Error stack:', error.stack);
-    res.status(500).json({ error: error.message, stack: error.stack });
+    res.status(500).json({ error: error.message });
   }
 });
 

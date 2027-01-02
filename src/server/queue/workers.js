@@ -22,7 +22,7 @@ const {
 const { getUniqueId } = require('../utils/utils');
 const python = require('../services/pythonWorker');
 const { extractFeatures } = require('../services/deepLearning');
-const { xaiJob, xaiLogFile } = require('../services/xai');
+const { xaiJob, xaiLogFile, xaiJobDir, pruneXaiJobDirs } = require('../services/xai');
 const { startMMTOffline, getMMTStatus } = require('../services/mmt');
 const { resolvePcapPath } = require('../utils/pcapResolver');
 const {
@@ -98,8 +98,8 @@ featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
           let attempts = 0;
           
           const poll = setInterval(async () => {
-            const s = getMMTStatus();
-            const done = !s.isRunning;
+            const s = getMMTStatus(mmtSessionId); // this run, not the last one started
+            const done = !s || !s.isRunning;
             attempts += 1;
             
             const progress = Math.min(50 + (attempts / maxAttempts) * 50, 100);
@@ -166,8 +166,8 @@ featureQueue.process('extract', CONCURRENCY.featureExtraction, async (job) => {
         let attempts = 0;
         
         const poll = setInterval(async () => {
-          const s = getMMTStatus();
-          const done = !s.isRunning && s.sessionId === mmtSessionId;
+          const s = getMMTStatus(mmtSessionId);
+          const done = !s || !s.isRunning;
           attempts += 1;
           
           // Update progress during MMT processing
@@ -412,24 +412,34 @@ xaiQueue.process('*', CONCURRENCY.xaiExplanations, async (job) => {
     
     await job.progress(10);
     
-    const [op, args] = xaiJob(xaiType, { ...config, modelId });
+    // This job's own copy of the results (xai/<model>/<jobId>/), cleared in case of a retry or
+    // of a folder left by a job with the same id before Redis was reset
+    const outDir = xaiJobDir(modelId, job.id);
+    fs.rmSync(outDir, { recursive: true, force: true });
+    const [op, args] = xaiJob(xaiType, { ...config, modelId }, outDir);
     await job.progress(30);
     // explanations print no progress: creep towards 90% while they run
     const creep = setInterval(async () => {
       const current = await job.progress();
       if (current < 90) await job.progress(current + 10);
     }, 5000);
+    let output;
     try {
-      await python.run(op, args, { logFile: xaiLogFile(xaiType, modelId) });
+      output = await python.run(op, args, { logFile: xaiLogFile(xaiType, modelId) });
     } finally {
       clearInterval(creep);
     }
     await job.progress(100);
     logInfo(`[Worker] ${xaiType.toUpperCase()} job ${job.id} completed for model ${modelId}`);
+    setImmediate(pruneXaiJobDirs);
     return {
       success: true,
       xaiType,
       modelId,
+      jobId: String(job.id),
+      // files of this job, read with GET /api/xai/jobs/:jobId/:file
+      files: (output && Array.isArray(output.files)) ? output.files : [],
+      resultsUrl: `/api/xai/jobs/${job.id}`,
       message: `${xaiType.toUpperCase()} explanations generated successfully`
     };
     

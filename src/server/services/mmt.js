@@ -19,9 +19,26 @@ const { resolvePcapPath } = require('../utils/pcapResolver');
 const { ensureEthernetPcap, cleanupConvertedPcap } = require('../utils/pcapConverter');
 
 /**
- * mmtStatus contains the information of the last analysing session
- * With the session id, the reports and the log of analysing session can be reached.
+ * Status of each analysis run, by session id: several offline runs (users, queue workers) can
+ * run at once, so each probe's exit updates its own run. mmtStatus is the last run started
+ * (GET /api/mmt without a sessionId, and the online capture lock).
  */
+const runs = new Map();
+const MAX_RUNS = 500;
+const newRun = (sessionId, isOnlineMode) => {
+  const run = { isRunning: true, sessionId, startedAt: Date.now(), isOnlineMode, finishedAt: null, error: null };
+  runs.set(sessionId, run);
+  if (runs.size > MAX_RUNS) { // forget the oldest finished runs
+    for (const [id, r] of runs) { if (runs.size <= MAX_RUNS) break; if (!r.isRunning) runs.delete(id); }
+  }
+  return run;
+};
+const finishRun = (run, err) => {
+  run.isRunning = false;
+  run.finishedAt = Date.now();
+  run.error = err ? err.message : null;
+};
+
 let mmtStatus = {
   isRunning: false,
   sessionId: null,
@@ -67,21 +84,18 @@ const startMMTOffline = (pcapFileName, callback, overrideOutputSessionId = null,
 
   return createFolder(outputDir, (ret) => {
     if (ret) {
-      mmtStatus = {
-        isRunning: true,
-        sessionId,
-        startedAt: Date.now(),
-        isOnlineMode: false,
-      };
+      const run = newRun(sessionId, false);
+      mmtStatus = run;
       // mmt-probe cannot parse TCP/UDP in LINUX_SLL captures: convert them to Ethernet first
       ensureEthernetPcap(inputPcapFilePath, os.tmpdir(), '[MMT][pcap-preprocess]').then((pcap) => {
-        spawnCommand('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-t', pcap.path, '-X', `file-output.output-dir=${outputDir}`, '-X', `file-output.output-file=${pcapFileName}.csv`], logFilePath, () => {
+        spawnCommand('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-t', pcap.path, '-X', `file-output.output-dir=${outputDir}`, '-X', `file-output.output-file=${pcapFileName}.csv`], logFilePath, (err) => {
           cleanupConvertedPcap(pcap);
-          mmtStatus.isRunning = false;
+          finishRun(run, err);
         }, { suppressOutput: true });  // Suppress verbose mmt-probe output
-      });
+      }).catch((err) => finishRun(run, err));
+      return callback({ ...run });
     }
-    return callback(mmtStatus);
+    return callback({ error: `Cannot create the report folder of ${sessionId}` });
   });
 };
 
@@ -109,14 +123,10 @@ const startMMTOnline = (netInf, callback) => {
   const logFilePath = `${LOG_PATH + sessionId}.log`;
   fs.mkdirSync(outputDir);
 
-  mmtStatus = {
-    isRunning: true,
-    sessionId,
-    isOnlineMode: true,
-    startedAt: Date.now(),
-  };
-  spawnCommand('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-i', netInf, '-X', 'input.mode=ONLINE', '-X', `file-output.output-dir=${outputDir}`, '-X', 'file-output.sample-file=true'], logFilePath, () => {
-    mmtStatus.isRunning = false;
+  const run = newRun(sessionId, true);
+  mmtStatus = run;
+  spawnCommand('mmt-probe', ['-c', MMT_PROBE_CONFIG_PATH, '-i', netInf, '-X', 'input.mode=ONLINE', '-X', `file-output.output-dir=${outputDir}`, '-X', 'file-output.sample-file=true'], logFilePath, (err) => {
+    finishRun(run, err);
   }, { suppressOutput: true });  // Suppress verbose mmt-probe output
   return callback(mmtStatus);
 };
@@ -137,11 +147,24 @@ const stopMMT = (callback) => {
   return callback(null);
 };
 
-const getMMTStatus = () => mmtStatus;
+/** Status of run sessionId (null if unknown), or of the last run started. */
+const getMMTStatus = (sessionId) => (sessionId ? runs.get(String(sessionId)) || null : mmtStatus);
+
+/** Resolves with the run's status when it has finished (or after timeoutMs, with isRunning still true). */
+const waitForMMT = (sessionId, { timeoutMs = 10 * 60 * 1000, pollMs = 500 } = {}) => new Promise((resolve) => {
+  const t0 = Date.now();
+  const check = () => {
+    const run = runs.get(String(sessionId));
+    if (!run || !run.isRunning || Date.now() - t0 > timeoutMs) return resolve(run || null);
+    return setTimeout(check, pollMs);
+  };
+  check();
+});
 
 module.exports = {
   startMMTOffline,
   startMMTOnline,
   stopMMT,
   getMMTStatus,
+  waitForMMT,
 };

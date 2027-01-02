@@ -7,6 +7,9 @@ calibrated score (0.5 = alert threshold). Outputs:
   Malware_lime_values.json          [{feature, value}]
   instance_probs.json               {normal, malware}                (one flow)
   time_stats_shap.txt / time_stats_lime.txt                          seconds taken
+
+With out_dir (queued jobs: xai/<model>/<jobId>/), the explanation files are also written there, so
+that concurrent users each read their own results; the per-model files stay for older callers.
 """
 import json
 import os
@@ -57,9 +60,14 @@ class Bundle:
             raise ValueError('instance must be an object {feature: value} or a list of values')
         return self.detector.pre.transform(np.array([row]))
 
-    def write(self, name, payload):
-        with open(os.path.join(self.out_dir, name), 'w') as f:
-            json.dump(payload, f)
+    def write(self, name, payload, out_dir=None, model_dir=True):
+        """Write xai/<model>/<name> (unless model_dir is False), and <out_dir>/<name> when given."""
+        dirs = ([self.out_dir] if model_dir else []) + ([paths.ensure(out_dir)] if out_dir else [])
+        for d in dirs:
+            tmp = os.path.join(d, f'.{name}.tmp')
+            with open(tmp, 'w') as f:
+                json.dump(payload, f)
+            os.replace(tmp, os.path.join(d, name))      # readers never see a half-written file
 
     def background(self, n, seed=0):
         rng = np.random.default_rng(seed)
@@ -116,7 +124,7 @@ def _shap_pairs(features, values, limit=None):
     return [{'feature': f, 'importance_value': float(v)} for f, v in pairs[:limit]]
 
 
-def shap_global(model_id, n_background=50, n_explained=50, max_display=20):
+def shap_global(model_id, n_background=50, n_explained=50, max_display=20, out_dir=None):
     """Mean |SHAP value| per feature over a sample of test flows."""
     import shap
     b = bundle(model_id)
@@ -128,12 +136,12 @@ def shap_global(model_id, n_background=50, n_explained=50, max_display=20):
         with warnings.catch_warnings():
             warnings.filterwarnings('ignore')
             values = np.asarray(explainer.shap_values(rows, silent=True))
-        b.write('Malware_importance_values.json', _shap_pairs(b.features, np.abs(values).mean(axis=0)))
+        b.write('Malware_importance_values.json', _shap_pairs(b.features, np.abs(values).mean(axis=0)), out_dir)
     _timed(b, 'time_stats_shap.txt', run)
     print('SHAP explanations generated successfully')
 
 
-def shap_instance(model_id, instance, max_features=20):
+def shap_instance(model_id, instance, max_features=20, out_dir=None):
     """SHAP values of one flow, plus its probabilities."""
     import shap
     b = bundle(model_id)
@@ -142,39 +150,43 @@ def shap_instance(model_id, instance, max_features=20):
     with warnings.catch_warnings():
         warnings.filterwarnings('ignore')
         values = np.asarray(explainer.shap_values(x, nsamples='auto', silent=True)).reshape(-1)
-    b.write('Malware_importance_values.json', _shap_pairs(b.features, values, int(max_features)))
+    b.write('Malware_importance_values.json', _shap_pairs(b.features, values, int(max_features)), out_dir)
     p = float(b.malware(x)[0])
-    b.write('instance_probs.json', {'normal': 1 - p, 'malware': p})
+    b.write('instance_probs.json', {'normal': 1 - p, 'malware': p}, out_dir)
     print('SHAP instance explanation generated successfully')
 
 
-def _lime(b, x, n_features):
+def _lime(b, x, n_features, out_dir=None):
     from lime.lime_tabular import LimeTabularExplainer
     explainer = LimeTabularExplainer(b.X_train, training_labels=b.train[LABEL].values, mode='classification',
                                      class_names=CLASSES, feature_names=b.features, discretize_continuous=True,
                                      random_state=0)
     exp = explainer.explain_instance(x.reshape(-1), b.proba, labels=(1,), num_features=len(b.features))
     conditions = exp.as_list(label=1)
-    b.write('Malware_lime_explanations.json', [{'feature': c, 'value': float(v)} for c, v in conditions])
-    b.write('Malware_lime_values.json', [{'feature': b.features[i], 'value': float(v)} for i, v in exp.as_map()[1]])
+    b.write('Malware_lime_explanations.json', [{'feature': c, 'value': float(v)} for c, v in conditions], out_dir)
+    b.write('Malware_lime_values.json', [{'feature': b.features[i], 'value': float(v)} for i, v in exp.as_map()[1]],
+            out_dir)
 
 
-def lime_sample(model_id, sample_id, n_features=10):
+def lime_sample(model_id, sample_id, n_features=10, out_dir=None):
     """LIME for row `sample_id` of the model's Test_samples.csv."""
     b = bundle(model_id)
     idx = int(sample_id)
     if not 0 <= idx < len(b.X_test):
         raise ValueError(f'sample {idx} is out of range (the test set has {len(b.X_test)} flows)')
-    _timed(b, 'time_stats_lime.txt', lambda: _lime(b, b.X_test[idx], n_features))
+    _timed(b, 'time_stats_lime.txt', lambda: _lime(b, b.X_test[idx], n_features, out_dir))
+    p = float(b.malware(b.X_test[idx])[0])
+    # the sample's probabilities for the job only: xai/<model>/instance_probs.json is the last flow's
+    b.write('instance_probs.json', {'normal': 1 - p, 'malware': p}, out_dir, model_dir=False)
     print('LIME explanations generated successfully')
 
 
-def lime_instance(model_id, instance, n_features=10):
+def lime_instance(model_id, instance, n_features=10, out_dir=None):
     """LIME for one flow given as {feature: value}."""
     b = bundle(model_id)
     x = b.scaled_instance(instance)
-    _timed(b, 'time_stats_lime.txt', lambda: _lime(b, x, n_features))
+    _timed(b, 'time_stats_lime.txt', lambda: _lime(b, x, n_features, out_dir))
     p = float(b.malware(x)[0])
-    b.write('instance_probs.json', {'normal': 1 - p, 'malware': p})
+    b.write('instance_probs.json', {'normal': 1 - p, 'malware': p}, out_dir)
     print('LIME instance explanation generated successfully')
 

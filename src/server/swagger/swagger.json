@@ -121,10 +121,16 @@
     "/mmt/" : {
       "get" : {
         "tags" : [ "mmt" ],
-        "summary" : "Get the status of MMT Tool",
-        "description" : "Get the status of MMT Tool",
+        "summary" : "Get the status of an MMT analysis run",
+        "description" : "Status of the run sessionId (returned by POST /mmt/offline), or of the last run started when sessionId is omitted. Several runs can be in progress at once: wait on your own sessionId.",
         "operationId" : "getMMTStatus",
-        "parameters" : [ ],
+        "parameters" : [ {
+          "name" : "sessionId",
+          "in" : "query",
+          "required" : false,
+          "description" : "Run to report (404 if unknown or not yours)",
+          "schema" : { "type" : "string" }
+        } ],
         "responses" : {
           "200" : {
             "description" : "Successful operation",
@@ -3141,6 +3147,43 @@
           "404" : {
             "description" : "Edge or session not found"
           }
+        }
+      }
+    },
+    "/queue/events/{queueName}/{jobId}" : {
+      "get" : {
+        "tags" : [ "queue" ],
+        "summary" : "Follow a queued job (Server-Sent Events)",
+        "description" : "text/event-stream: a `status` event with the same body as GET /queue/status/{queueName}/{jobId} now and on every progress, completion or failure; the stream ends when the job is completed or failed. Comments (`: ping`) keep the connection open. 404 for unknown jobs and jobs of other users.",
+        "operationId" : "getJobEvents",
+        "parameters" : [ {
+          "name" : "queueName", "in" : "path", "required" : true,
+          "schema" : { "type" : "string", "enum" : [ "feature-extraction", "prediction", "rule-based-detection", "xai-explanations", "adversarial-attacks", "model-retraining" ] }
+        }, {
+          "name" : "jobId", "in" : "path", "required" : true, "schema" : { "type" : "string" }
+        } ],
+        "responses" : {
+          "200" : { "description" : "Event stream", "content" : { "text/event-stream" : { "schema" : { "type" : "string", "example" : "event: status\ndata: {\"jobId\":\"12\",\"status\":\"completed\",\"progress\":100}\n\n" } } } },
+          "404" : { "description" : "Unknown job, or job of another user" }
+        }
+      }
+    },
+    "/xai/jobs/{jobId}/{file}" : {
+      "get" : {
+        "tags" : [ "xai" ],
+        "summary" : "Results of one queued explanation",
+        "description" : "Files written by the SHAP/LIME job jobId (xai-explanations queue); the job result lists them. Only the job's owner (or an admin) may read them.",
+        "operationId" : "getXAIJobFile",
+        "parameters" : [ {
+          "name" : "jobId", "in" : "path", "required" : true, "schema" : { "type" : "string" }
+        }, {
+          "name" : "file", "in" : "path", "required" : true,
+          "schema" : { "type" : "string", "enum" : [ "Malware_importance_values.json", "Malware_lime_explanations.json", "Malware_lime_values.json", "instance_probs.json" ] }
+        } ],
+        "responses" : {
+          "200" : { "description" : "The file (JSON)" },
+          "400" : { "description" : "Unknown file name" },
+          "404" : { "description" : "Unknown job, job of another user, or file not written (yet)" }
         }
       }
     },

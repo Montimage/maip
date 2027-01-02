@@ -61,34 +61,49 @@ def _metrics(out_dir):
     return None
 
 
-def op_shap(model, n_background=50, n_explained=50, max_display=20):
+def _xai_result(out_dir):
+    """Files an explanation wrote to its job folder (none for direct runs, which only write xai/<model>/)."""
+    if not out_dir or not os.path.isdir(out_dir):
+        return {'files': []}
+    return {'files': sorted(f for f in os.listdir(out_dir) if not f.startswith('.'))}
+
+
+def op_shap(model, n_background=50, n_explained=50, max_display=20, out_dir=None):
     import xai
-    xai.shap_global(model, int(n_background), int(n_explained), int(max_display))
+    xai.shap_global(model, int(n_background), int(n_explained), int(max_display), out_dir=out_dir)
+    return _xai_result(out_dir)
 
 
-def op_lime(model, sample_id, n_features=10):
+def op_lime(model, sample_id, n_features=10, out_dir=None):
     import xai
-    xai.lime_sample(model, int(sample_id), int(n_features))
+    xai.lime_sample(model, int(sample_id), int(n_features), out_dir=out_dir)
+    return _xai_result(out_dir)
 
 
-def op_shap_instance(model, instance, n_features=20):
+def op_shap_instance(model, instance, n_features=20, out_dir=None):
     import xai
-    xai.shap_instance(model, instance, int(n_features))
+    xai.shap_instance(model, instance, int(n_features), out_dir=out_dir)
+    return _xai_result(out_dir)
 
 
-def op_lime_instance(model, instance, n_features=10):
+def op_lime_instance(model, instance, n_features=10, out_dir=None):
     import xai
-    xai.lime_instance(model, instance, int(n_features))
+    xai.lime_instance(model, instance, int(n_features), out_dir=out_dir)
+    return _xai_result(out_dir)
 
 
-def op_shap_flow(model, prediction_dir, session_id, n_features=20, direction=None):
+def op_shap_flow(model, prediction_dir, session_id, n_features=20, direction=None, out_dir=None):
     import xai
-    xai.shap_instance(model, xai.flow_instance(prediction_dir, session_id, direction), int(n_features))
+    xai.shap_instance(model, xai.flow_instance(prediction_dir, session_id, direction), int(n_features),
+                      out_dir=out_dir)
+    return _xai_result(out_dir)
 
 
-def op_lime_flow(model, prediction_dir, session_id, n_features=10, direction=None):
+def op_lime_flow(model, prediction_dir, session_id, n_features=10, direction=None, out_dir=None):
     import xai
-    xai.lime_instance(model, xai.flow_instance(prediction_dir, session_id, direction), int(n_features))
+    xai.lime_instance(model, xai.flow_instance(prediction_dir, session_id, direction), int(n_features),
+                      out_dir=out_dir)
+    return _xai_result(out_dir)
 
 
 def op_poison(model, attack, rate, target_class=None):

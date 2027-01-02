@@ -1,7 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const { canAccess } = require('../utils/ownership');
+const { canAccess, ownsSession } = require('../utils/ownership');
 
 const router = express.Router();
 
@@ -15,6 +15,8 @@ const {
   runLIMEQueued,
   runSHAPForFlowQueued,
   runLIMEForFlowQueued,
+  xaiJobDir,
+  XAI_JOB_FILES,
 } = require('../services/xai');
 const {
   XAI_PATH,
@@ -42,7 +44,7 @@ const explain = (configKey, runQueued, runDirect, label) => async (req, res) => 
   const statusOf = (msg) => (/does not exist/.test(msg) ? 404 : 400);
   if (req.body.useQueue !== false) {
     try {
-      return res.json(await runQueued(config));
+      return res.json(await runQueued(config, req.userId || null));
     } catch (error) {
       // validation errors (unknown model, missing fields) are plain Errors; Redis/queue failures are not
       console.error(`[XAI] ${label}:`, error.message);
@@ -81,5 +83,36 @@ router.get('/lime/instance-probs/:modelId', (req, res) => sendXaiFile(res, req.p
 router.get('/shap/explanations/:modelId/:labelId', labelFile('importance_values.json', 'SHAP values'));
 router.get('/lime/explanations/:modelId/:labelId', labelFile('lime_explanations.json', 'LIME explanations'));
 router.get('/lime/importance-values/:modelId/:labelId', labelFile('lime_values.json', 'LIME values'));
+
+/**
+ * Results of one queued explanation: GET /api/xai/jobs/:jobId/:file, file one of XAI_JOB_FILES
+ * (the job result lists those it wrote). 404 for unknown jobs, jobs of other users, and files the
+ * job did not write (yet).
+ */
+router.get('/jobs/:jobId/:file', async (req, res) => {
+  const { jobId, file } = req.params;
+  if (!XAI_JOB_FILES.includes(file)) {
+    return res.status(400).send({ error: `Unknown file ${file}. Expected one of ${XAI_JOB_FILES.join(', ')}` });
+  }
+  if (!/^\d+$/.test(String(jobId))) return res.status(404).send({ error: 'Job not found' });
+  let status;
+  try {
+    const { getJobStatus } = require('../queue/jobQueue');
+    status = await getJobStatus(jobId, 'xai-explanations');
+  } catch (error) {
+    console.error('[XAI] job files:', error.message);
+    return res.status(503).send({ error: 'The job queue is not available' });
+  }
+  // Job ids are sequential: only the job's owner (or an admin) may read its results
+  if (!status || status.status === 'not-found' || !status.data || !ownsSession(req, status.data)) {
+    return res.status(404).send({ error: 'Job not found' });
+  }
+  const filePath = path.join(xaiJobDir(status.data.modelId, jobId), file);
+  if (!fs.existsSync(filePath)) {
+    return res.status(404).send({ error: `No ${file} for job ${jobId}${status.status === 'completed' ? '' : ` (job ${status.status})`}` });
+  }
+  res.set('Cache-Control', 'no-store');
+  return res.sendFile(filePath);
+});
 
 module.exports = router;

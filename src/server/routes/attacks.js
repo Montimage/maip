@@ -110,10 +110,11 @@ router.get('/poisoning/:typeAttack/:modelId/download', (req, res, next) => {
 });
 
 router.get('/poisoning/:typeAttack/:modelId/view', (req, res, next) => {
-  const { typeAttack, modelId } = req.params;
-
-  const poisonedDatasetPath = `${ATTACKS_PATH}${modelId.replace('.h5', '')}/${typeAttack}_poisoned_dataset.csv`;
-  const poisonedDatasetToViewPath = `${ATTACKS_PATH}${modelId.replace('.h5', '')}/${typeAttack}_poisoned_dataset_view.csv`;
+  const typeAttack = path.basename(String(req.params.typeAttack));
+  const modelId = path.basename(String(req.params.modelId)); // no path traversal
+  const dir = path.join(ATTACKS_PATH, modelId.replace(/\.h5$/, ''));
+  const poisonedDatasetPath = path.join(dir, `${typeAttack}_poisoned_dataset.csv`);
+  const poisonedDatasetToViewPath = path.join(dir, `${typeAttack}_poisoned_dataset_view.csv`);
   
   if (!fs.existsSync(poisonedDatasetPath)) {
     return res.status(404).send(`The poisoned dataset of model ${modelId} does not exist`);

@@ -53,6 +53,7 @@ router.post('/offline', async (req, res) => {
     if (shouldUseQueue) {
       // Queue the retrain job
       const jobInfo = await queueRetrain({
+        ownerId: req.userId || null,
         modelId,
         trainingDataset,
         testingDataset,

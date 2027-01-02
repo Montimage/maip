@@ -20,12 +20,14 @@ const {
 } = require('../queue/jobQueue');
 
 // POST /api/features/extract
-// Body: { pcapFile: string, isMalicious?: boolean, useQueue?: boolean }
+// Body: { pcapFile: string, isMalicious?: boolean, useQueue?: boolean, wait?: boolean }
+// wait: false (queue only) answers at once with { queued, jobId, sessionId }: follow the job with
+// /api/queue/events|status/feature-extraction/:jobId, its result has { sessionId, csvFile, csvContent }
 // NEW: Queue-based approach (non-blocking) - returns job ID immediately
 // OLD: Direct processing (blocking) - waits for completion
 router.post('/extract', async (req, res) => {
   try {
-    const { pcapFile, isMalicious, useQueue } = req.body || {};
+    const { pcapFile, isMalicious, useQueue, wait } = req.body || {};
     const userId = req.userId; // From identifyUser middleware
     
     if (!pcapFile || typeof pcapFile !== 'string') {
@@ -56,6 +58,10 @@ router.post('/extract', async (req, res) => {
       });
       
       const jobId = result.jobId;
+      if (wait === false) {
+        console.log('[Features] Job queued:', jobId);
+        return res.status(202).json({ ok: true, queued: true, jobId, sessionId });
+      }
       console.log('[Features] Job queued:', jobId, 'Waiting for completion...');
       
       // Poll for job completion (non-blocking for other users, but waits for this request)
@@ -119,8 +125,8 @@ router.post('/extract', async (req, res) => {
       const maxAttempts = 150;
       let attempts = 0;
       const poll = setInterval(() => {
-        const s = getMMTStatus();
-        const done = !s.isRunning && s.sessionId === startedSessionId;
+        const s = getMMTStatus(startedSessionId);
+        const done = !s || !s.isRunning;
         attempts += 1;
         if (done || attempts >= maxAttempts) {
           clearInterval(poll);

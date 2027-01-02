@@ -151,7 +151,7 @@ const startBuildingModel = (buildConfig, callback) => {
   prepareTraining(buildConfig, (ret) => {
     if (ret.error) {
       callback({
-        error: 'Failed to prepare the training location',
+        error: `Failed to prepare the training: ${ret.error}`,
       });
     } else {
       console.log(ret);

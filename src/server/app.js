@@ -49,7 +49,11 @@ const { allowedOrigins } = require('./utils/origins');
 // the same host), so clients cannot fake their IP for rate limiting
 app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 app.disable('x-powered-by');
-app.use(compression()); //Compress all routes
+// Compress responses, except event streams (GET /api/queue/events), which must not be buffered
+app.use(compression({
+  filter: (req, res) => !String(res.getHeader('Content-Type') || '').startsWith('text/event-stream')
+    && compression.filter(req, res),
+}));
 app.use(helmet());
 app.set("port", SERVER_PORT);
 app.use(logger('dev'));

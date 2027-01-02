@@ -15,8 +15,15 @@ const router = express.Router();
 // Attach user identification to enable user-specific PCAP resolution in services/mmt.js
 router.use(identifyUser);
 
-/* GET home page. */
+/* Status of an analysis run (?sessionId=, as returned by POST /offline), or of the last run started */
 router.get('/', (req, res) => {
+  const { sessionId } = req.query;
+  if (sessionId) {
+    if (!canAccess(req, 'report', `report-${sessionId}`)) return res.status(404).send({ error: 'Unknown session' });
+    const run = getMMTStatus(sessionId);
+    if (!run) return res.status(404).send({ error: 'Unknown session' });
+    return res.send({ mmtStatus: run });
+  }
   res.send({
     mmtStatus: getMMTStatus(),
   });

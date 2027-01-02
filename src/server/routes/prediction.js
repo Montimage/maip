@@ -34,6 +34,8 @@ router.get('/:predictionId', (req, res, next) => {
   if (!canAccess(req, 'prediction', predictionId)) return res.status(404).send({ error: 'Prediction not found' });
   readTextFile(`${PREDICTION_PATH}${predictionId}/stats.csv`, (err, prediction) => {
     if (err) {
+      // unknown prediction, or one still running: not a server error
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return res.status(404).send({ error: `Prediction ${predictionId} not found` });
       res.status(500).send({ error: 'Something went wrong!' });
     } else {
       res.send({ prediction });
